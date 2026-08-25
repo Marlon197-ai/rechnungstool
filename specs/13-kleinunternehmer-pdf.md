@@ -1,0 +1,90 @@
+# 13 — Kleinunternehmer-Modus & PDF-Rechnung
+
+**Status:** 🚧 (Code vollständig; verifiziert am 13.08.2026 bis auf `scripts/e2e-pdf-only.ts` — siehe Debrief. Die „offene Faktenfrage" unten ist **entschieden**: `E`, guidelines 019a.)
+
+## Ziel
+Nach diesem Paket sind die beiden Fälle abgedeckt, in denen keine E-Rechnung entsteht oder entstehen muss (Guideline 011). Erstens ist der **Kleinunternehmer-Modus normativ nachgewiesen**: eine §-19-Rechnung ohne USt-Ausweis validiert mit dem korrekten Steuerkategorie-Code und Befreiungsgrund fehlerfrei gegen KoSIT — in beiden Formaten. Zweitens gibt es den zweiten Ausgabepfad **„sonstige Rechnung": dasselbe Beleg-PDF wie bei ZUGFeRD, nur ohne eingebettetes XML** — pro Rechnung wählbar, mit E-Rechnung als Default. Der PDF-Pfad hängt sich in dieselbe Finalisierungs-Maschinerie (07): gleiche gapless Nummer aus demselben Kreis, gleicher Snapshot, gleiche Archivierung, gleiche Unveränderbarkeit — nur mit veraPDF statt KoSIT als Gate.
+
+## Abhängigkeiten
+- **Spec 06** (Generator): liefert den PDF/A-3b-Builder und den CII-Serialisierer. 13 fügt dem Builder einen Modus ohne Anhang hinzu und ergänzt am CII-Mapping die Befreiungsfelder — es entsteht kein zweiter Generator.
+- **Spec 07** (Finalisierung + Validierungs-Container): der PDF-only-Pfad ist ein Zweig **innerhalb** des dort gebauten gap-sicheren Flows, kein eigener. veraPDF läuft bereits im Container.
+- **Spec 05** (`InvoiceDraft`, Steuer-Engine): erzwingt für Kleinunternehmer bereits 0 % und setzt den §19-Hinweis; 13 korrigiert ggf. den Kategoriecode und ergänzt die Ausgabepfad-Wahl im Formular.
+- **Spec 04** (`is_small_business`, `small_business_note`): liefert Flag und Hinweistext; der Text wird hier zum Befreiungsgrund im XML.
+- **Spec 08** (Storno): der Storno einer PDF-only-Rechnung muss demselben Pfad folgen.
+
+## Offene Faktenfrage: `E` oder `Z` für § 19 (Pflicht-Klärung, kein Gedächtnis)
+04/05/06 gehen aktuell von `tax_category = 'Z'` (zero rated) aus, Guideline 011 nennt `Z`/`AE`. Die UNTDID-5305-Liste kennt zusätzlich `E` (exempt from tax) mit Befreiungsgrund BT-120 (Freitext) bzw. BT-121 (VATEX-Code); die EN-16931-Regelgruppen BR-Z-* und BR-E-* stellen an beide **unterschiedliche** Anforderungen.
+
+**Entschieden wird empirisch, nicht per Zitat:** Es werden beide Varianten derselben Kleinunternehmer-Fixture erzeugt und gegen KoSIT (Config `2026-01-31`, XRechnung 3.0.x **und** ZUGFeRD EN 16931) validiert. Die Variante, die fehlerfrei durchläuft, gewinnt; laufen beide durch, gewinnt `E` mit BT-120 (expliziter Befreiungsgrund statt „0 % Steuersatz", der fachlich etwas anderes aussagt). Das Ergebnis wird als Guideline **019a** nachgetragen (019 hält den Rest bereits fest); fällt es auf `E`, werden `guidelines.md` 011 sowie die betroffenen Zeilen in 05 (Steuer-Engine erzwingt `Z`) und 06 (Fixture `Z`/0 %) im selben Arbeitspaket angeglichen. Ohne diesen Nachweis gilt die Kleinunternehmer-Unterstützung als nicht erfüllt.
+
+## Out of Scope
+- **Reverse Charge (`AE`), innergemeinschaftliche Lieferung (`K`), Export (`G`), Nicht-Steuerbares (`O`)** → später. 013 klärt hier nur den §-19-Fall; Guideline 011 nennt `AE` als Beispiel, nicht als MVP-Umfang.
+- **Empfang und Verarbeitung fremder E-Rechnungen** → nicht im Produkt (die Empfangspflicht gilt zwar auch für Kleinunternehmer, ist aber kein Feature dieser App).
+- **Prüfung, ob der PDF-Pfad im Einzelfall rechtlich zulässig ist** (Empfängertyp, Betragsgrenze § 33 UStDV, Auslandsfall) → bewusst nicht. Die App weist auf die Konsequenz hin, entscheidet aber nicht über die Rechtslage des Nutzers.
+- **Automatische Abschaltung des PDF-Pfads zur Vollpflicht 2028** → Backlog. Der Pfad läuft fachlich aus (011), das ist eine spätere Konfigurations-/Hinweisfrage.
+- **Kleinbetragsrechnung mit reduziertem Pflichtfeldsatz (§ 33 UStDV)** → Backlog. Auch PDF-only-Rechnungen tragen hier den vollen Pflichtangabensatz.
+- **Eigene Nummernkreise, eigener Status oder eigene Liste für PDF-Rechnungen** → nein, ausdrücklich. Gleicher Kreis, gleicher Status, gleiche Liste (09), gleiche Umsatzdefinition (018).
+
+## Akzeptanzkriterien
+
+### Kleinunternehmer (E-Rechnungs-Pfad)
+- [x] Beide Kategoriecode-Varianten wurden erzeugt und gegen KoSIT validiert; die Reports **beider** Läufe liegen vor. Die gewählte Variante validiert **fehlerfrei** in XRechnung-CII **und** ZUGFeRD-EN-16931. — sechs Läufe statt vier (`E`+BT-120, `Z`+BT-120, `Z` ohne BT-120 × beide Formate), Rohberichte unter `out/spec13/`, reproduzierbar über `scripts/check-kleinunternehmer-kategorie.ts`.
+- [~] Der Befreiungsgrund im XML stammt aus `small_business_note` (04) — kein zweiter, im Code hartkodierter §19-Text. Ist der Hinweistext leer, blockiert das Finalisieren mit klarer Meldung (statt XML ohne Befreiungsgrund zu erzeugen). — **Herkunft belegt** (DB-Test 5i, Fixture-Läufe); die **Sperre bei leerem Hinweis** ist unbelegt, sie hängt am E2E-Fall „Fehlender Befreiungsgrund".
+- [x] Steueraufschlüsselung: **eine** Gruppe, Basis = Nettosumme, Steuerbetrag `0,00`, Kategoriecode wie entschieden, Steuersatz `0`. `total_tax = 0`, `total_gross = total_net` (Nachweis per `execute_sql`). — `13-pdf-only.test.sql` Abschnitt 5 (5d–5i).
+- [ ] Das Beleg-PDF weist **keine USt-Spalte und keinen USt-Betrag** aus, zeigt stattdessen den §19-Hinweis sichtbar unter den Summen. — **nicht erfüllt (Befund B1).** Der §19-Hinweis steht korrekt unter den Summen, aber `pdf/build.ts:462` zeichnet die Spalte `USt.` immer (Position zeigt `0 %`) und `:546` setzt die Zeile „Umsatzsteuer (steuerfrei) 0,00 €". Bewusst so gebaut, laut Code-Kommentar — widerspricht aber dem Kriterium. Entscheidung offen: Layout anpassen oder Kriterium umformulieren.
+- [x] Guideline **019a** ist geschrieben (Kategoriecode mit Begründung + Report-Verweis); bei Ergebnis `E` sind 011, 05 und 06 angeglichen (inkl. Steuer-Engine und Fixtures). — `guidelines.md` 019a, 011 als überholt markiert, `SMALL_BUSINESS_CATEGORY = "E"` in `draft/schema.ts`, Fixture `kleinunternehmer-e`.
+
+### Ausgabepfad „sonstige Rechnung" (PDF-only)
+- [ ] Migration ergänzt `invoices.output_mode` (`erechnung` | `pdf_only`, Default `erechnung`, `not null`, Check-Constraint). Der Immutability-Trigger aus 01 schützt die Spalte nach dem Finalisieren wie jede andere.
+- [ ] Die Wahl passiert **pro Rechnung im Formular** (05), vorbelegt mit E-Rechnung, mit einem Satz Erklärung. Sie ist nur im Entwurf änderbar.
+- [ ] Der PDF-only-Pfad erzeugt **PDF/A-3b mit demselben Builder** wie 06 — es entfallen ausschließlich XML-Einbettung, `/AF`-Eintrag, `AFRelationship` und das ZUGFeRD-XMP-Extension-Schema. Layout, Fonts, OutputIntent, Beträge sind identisch.
+- [ ] **Gate-Ersetzung, explizit:** Für `pdf_only` entfällt das KoSIT-Gate; an seine Stelle treten **veraPDF (PDF/A-3b fehlerfrei)** und der Pflichtangaben-Check (§ 14 UStG: Verkäufer, Käufer, Nummer, Datum, Leistungsbeschreibung, Entgelt, Steuerbetrag bzw. Befreiungshinweis, Steuernummer/USt-IdNr.). Kein Pfad finalisiert ohne Gate. `rules/invoicing.md` benennt diese Ausnahme ausdrücklich (sonst widerspricht 13 der Regel „kein Bypass").
+- [ ] **Gap-Sicherheit gilt unverändert:** scheitert veraPDF oder der Pflichtangaben-Check im Preflight, wird **keine Nummer gezogen** (`invoice_counters.last_value` unverändert, Nachweis).
+- [ ] Archiviert wird genau **eine** Datei (PDF). Es entsteht **kein** XML-Artefakt und kein leerer Storage-Platzhalter.
+- [ ] Das Finalisieren-Modal (07) benennt bei `pdf_only` zusätzlich, dass keine E-Rechnung entsteht — in einem Satz, ohne Rechtsberatung.
+- [ ] **Storno** (08) einer PDF-only-Rechnung erbt `output_mode` vom Original und läuft durch denselben Pfad: PDF-Storno ohne XML, eigene Nummer, negierte Beträge.
+- [ ] **Liste/Detail (09):** PDF-only-Rechnungen erscheinen normal in der Liste (kein eigener Status, keine eigene Ansicht) und sind in der Detailansicht als „ohne XML" gekennzeichnet; angeboten wird dort nur der PDF-Download, nie ein toter XML-Button. Der Sammel-Download liefert für diese Rechnungen nur das PDF.
+- [ ] **Umsatz (12/018):** PDF-only-Rechnungen zählen wie jede andere nicht-Entwurf-Rechnung — keine Sonderbehandlung, kein Filter.
+- [ ] Kombination **Kleinunternehmer + PDF-only** funktioniert (der häufigste reale Fall) und ist verifiziert.
+- [ ] `npm run typecheck`, `npm run build`, `npm run lint` grün.
+
+## Tasks
+1. **Context7 (Pflicht):** UNTDID-5305-Kategoriecodes und die EN-16931-Regelgruppen BR-E-* vs. BR-Z-* (welche Pflichtfelder je Kategorie: BT-120/BT-121, Steuersatz), Abbildung des Befreiungsgrunds in CII (`ApplicableTradeTax` → `ExemptionReason`/`ExemptionReasonCode`), sowie PDF/A-3b **ohne** eingebettete Datei (XMP ohne ZUGFeRD-Extension, kein `/AF` — bestätigen, dass das konform bleibt). Nichts aus dem Gedächtnis.
+2. **Kleinunternehmer-Nachweis:** Fixture aus 06 in beiden Kategorie-Varianten erzeugen, KoSIT über beide × beide Formate laufen lassen, Reports sichern, Entscheidung treffen.
+3. **Guideline 019a** nachtragen; bei Ergebnis `E`: Steuer-Engine (05) und Fixtures (06) angleichen, Migration nur falls ein Check-Constraint auf `tax_category` das erfordert.
+4. **CII-Mapping ergänzen** (06er Serialisierer): Befreiungsgrund aus `small_business_note`, harter Fehler bei leerem Grund, wenn die gewählte Kategorie ihn verlangt.
+5. **Migration `output_mode`** auf `invoices` (Default `erechnung`, Check, `not null`), Typen via MCP neu generieren, `get_advisors`.
+6. **PDF-Builder-Modus** (`attachXml: false`): XML-Einbettung, `/AF`, `AFRelationship` und ZUGFeRD-XMP-Extension überspringen; identisches Layout. Ein Schalter, kein zweiter Codepfad.
+7. **Finalisierungs-Verzweigung** (07er Route Handler): `output_mode` bestimmt Erzeugung, Gate (KoSIT vs. veraPDF + Pflichtangaben-Check) und Archivierung. Preflight-Reihenfolge und Gap-Sicherheit bleiben unverändert.
+8. **Pflichtangaben-Check** (`src/lib/invoice/mandatory-fields.ts`): reine Funktion über `InvoiceDraft` + Verkäufer-Snapshot, liefert fehlende Felder als Liste. Unit-getestet, wird im Gate und im Formular-Banner genutzt.
+9. **UI:** Ausgabepfad-Wahl im Formular (05), Hinweis im Finalisieren-Modal (07), Kennzeichnung + Download-Anpassung in der Detailansicht (09).
+10. **Verifikation** nach `rules/verification.md`, Typ „E-Rechnung-Erzeugung" + „Schema/RLS".
+
+## Validation
+- **Kategorie-Entscheid:** vier KoSIT-Läufe (`E`/`Z` × XRechnung/ZUGFeRD) — Reports vollständig zeigen, nicht zusammenfassen. Entscheidung mit Begründung in 019a und im Debrief.
+- **Kleinunternehmer-Beleg:** Rechnung mit `is_small_business` finalisieren → `execute_sql`: `total_tax = 0`, `total_gross = total_net`, `tax_breakdown` mit einer Gruppe und dem gewählten Code; extrahiertes XML enthält den Befreiungsgrund aus `small_business_note`; PDF zeigt keinen USt-Betrag, aber den §19-Hinweis.
+- **Fehlender Befreiungsgrund:** Hinweistext leeren (DB-seitig) → Finalisieren scheitert mit klarer Meldung, **keine** Nummer gezogen.
+- **PDF-only Happy Path:** Entwurf mit `output_mode = 'pdf_only'` finalisieren → veraPDF-Report fehlerfrei zeigen; im Storage liegt genau **eine** Datei; `number` gapless gesetzt; PDF enthält **kein** eingebettetes XML (Struktur-Dump zeigt kein `/AF`, kein `/EmbeddedFiles`).
+- **Gate greift:** PDF-only-Entwurf mit fehlender Pflichtangabe (z. B. Steuernummer im Profil leer) → Abbruch mit Feldliste, `invoice_counters.last_value` unverändert; danach gültige Finalisierung → erwartete nächste Nummer, keine Lücke.
+- **Kein stiller Bypass:** E-Rechnungs-Entwurf mit absichtlich ungültigem XML → scheitert weiterhin am KoSIT-Gate (Nachweis, dass 13 das bestehende Gate nicht aufgeweicht hat).
+- **Storno:** PDF-only-Rechnung stornieren → Storno-Beleg ist ebenfalls PDF-only, eigene Nummer, negierte Beträge, Original `cancelled`.
+- **Kombination:** Kleinunternehmer **und** `pdf_only` → PDF ohne USt, ohne XML, veraPDF grün.
+- **Liste/Detail:** PDF-only-Rechnung in der Liste sichtbar; Detailansicht kennzeichnet „ohne XML" und bietet keinen XML-Download; Sammel-ZIP enthält für sie nur das PDF.
+- **Umsatz:** PDF-only-Rechnung taucht in `revenue_totals` auf wie jede andere (018).
+- **Immutability/RLS:** `output_mode` nach dem Finalisieren ändern → `42501`; zweiter Mandant sieht Rechnung und Artefakt nicht.
+- **Visual Verification Loop** (`browser-use --headed`, Light + Dark): Ausgabepfad-Wahl im Formular (beide Zustände), Finalisieren-Modal mit PDF-only-Hinweis, Kleinunternehmer-Beleg als helles Blatt, Detailansicht mit „ohne XML", Fehlerzustand des Pflichtangaben-Checks.
+- **Advisors:** `get_advisors` ohne neue Findings.
+- **Build-Gate:** `npm run typecheck`, `npm run build`, `npm run lint` grün — Ausgabe zeigen.
+- Danach die Checkliste aus `rules/verification.md` durchlaufen.
+
+## Relevante Rules/Skills
+- `rules/invoicing.md` — KOSIT als Pflicht-Gate **mit der hier eingeführten, ausdrücklich benannten Ausnahme** für `pdf_only` (veraPDF + Pflichtangaben-Check statt KoSIT); Nummernkreis gilt für beide Pfade; Unveränderbarkeit unverändert.
+- `rules/code-conventions.md` — ein Builder mit Schalter statt zweitem Codepfad, keine Rechenlogik im Generator, reine Funktionen für den Pflichtangaben-Check.
+- `rules/design-system.md` — Beleg als helles Blatt, `tabular-nums`, deutsche Notation, Finalisieren-Modal mit expliziter Konsequenz.
+- `rules/security.md` — Artefakte mandantengetrennt, Signed URLs server-seitig, keine PII/Beträge in Logs.
+- `rules/verification.md` — Typ „E-Rechnung-Erzeugung" (KoSIT-/veraPDF-Ausgabe zeigen) + „Schema/RLS".
+- `guidelines.md` 011 (Kleinunternehmer-Modus + zweiter Ausgabepfad, Kostenrahmen: darf den E-Rechnungs-Pfad nicht verkomplizieren), **019** (Ausgabepfad pro Rechnung, PDF/A-3b ohne Anhang, veraPDF + Pflichtangaben statt KoSIT), **019a** (Kategoriecode — hier zu entscheiden), 009 (Container als Gate), 007 (Nummernkreis), 018 (Umsatzdefinition — PDF-only zählt normal).
+- Context7 MCP — Pflicht bei UNTDID 5305, BR-E-*/BR-Z-*, Befreiungsgrund im CII, PDF/A-3b ohne Anhang.
+
+## Debrief
+_Nach Abschluss ausfüllen._ Was hat länger gedauert als gedacht, welche Annahme war falsch, was gehört daraus in `learning.md` oder `guidelines.md`?

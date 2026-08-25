@@ -1,0 +1,79 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.local.example
+
+# Die Worker-Umgebung ist von `.env.*` oben bereits erfasst. Sie steht hier
+# trotzdem beim Namen, weil sie als einzige Datei im Projekt den
+# Service-Role-Key traegt (rules/security.md, guidelines 008) — ein
+# versehentliches `!`-Muster darueber soll auffallen, bevor es wirkt.
+.env.worker
+
+# lokale Tool-/Agent-Konfiguration (kann Tokens enthalten)
+.claude/settings.local.json
+.mcp.json
+.mcp.local.json
+
+# generierter Zustand der Supabase-CLI. Der pgdelta-Katalog ist reines DDL
+# (geprueft am 23.08.2026: keine Zeilendaten, kein Gate-Secret) — er gehoert
+# trotzdem nicht ins Repo: Die CLI legt hier je nach Befehl auch Projekt-Refs
+# und Pooler-URLs ab, und der Katalog veraltet mit jeder Migration.
+supabase/.temp/
+supabase/.branches/
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# lokale Pruefwerkzeuge (JDK, KoSIT-Validator, veraPDF) — mehrere hundert MB,
+# werden ueber tools/setup-validators.sh beschafft, nicht eingecheckt
+tools/bin/
+
+# Screenshots aus dem Visual Verification Loop
+shots/
+
+# erzeugte Belege aus den Generator-Fixtures
+out/
+
+# aus node_modules kopiert (scripts/sync-pdf-worker.ts, laeuft als postinstall).
+# Eingecheckt wuerde die Datei beim naechsten Update von pdfjs-dist still
+# veralten — und ein Worker, dessen Version nicht zur Bibliothek passt, bricht
+# erst zur Laufzeit ab.
+public/pdf.worker.min.mjs

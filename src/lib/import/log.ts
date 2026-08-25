@@ -1,0 +1,59 @@
+/**
+ * Metrik-Protokoll der Import-Pipeline.
+ *
+ * `rules/security.md`: „Import-Jobs metrisch mitloggen (Latenz, Token,
+ * Erfolg/Fehler) — **ohne Dokumentinhalt**" und „Keine PII, keine Betraege,
+ * keine Secrets in Logs."
+ *
+ * Diese Datei ist die einzige Stelle, an der die Pipeline etwas ausgibt — und
+ * sie nimmt ein **geschlossenes** Feld-Set entgegen statt eines beliebigen
+ * Objekts. Das ist der Punkt: Wer hier etwas Neues loggen will, muss den Typ
+ * erweitern, und dabei faellt auf, wenn das neue Feld ein Name, ein Betrag
+ * oder ein Dateiinhalt ist. Ein `log(msg, data: unknown)` haette diese
+ * Bremse nicht.
+ *
+ * Der `original_filename` steht bewusst **nicht** drin: Rechnungsdateien
+ * heissen regelmaessig nach dem Empfaenger.
+ */
+
+export type ImportLogEvent = {
+  event:
+    | "uploaded"
+    | "upload_rejected"
+    | "upload_failed"
+    | "stage_started"
+    | "stage_succeeded"
+    | "stage_failed"
+    | "claimed"
+    | "claim_missed"
+    | "extraction_pass"
+    | "extraction_retry";
+  organizationId?: string;
+  jobId?: string;
+  fileType?: "pdf" | "markdown";
+  /** Groesse in Bytes — eine Zahl, kein Inhalt. */
+  bytes?: number;
+  durationMs?: number;
+  /** Modellname und Token-Zaehler; beides ist Betrieb, nicht Inhalt. */
+  model?: string;
+  promptTokens?: number;
+  responseTokens?: number;
+  attempt?: number;
+  /**
+   * Klassifikation, nie der Originaltext einer Fehlermeldung — die kann eine
+   * Zeile aus dem Dokument enthalten.
+   */
+  reason?:
+    | "schema_invalid"
+    | "template_mismatch"
+    | "model_unreachable"
+    | "storage_unreadable"
+    | "render_failed"
+    | "retries_exhausted";
+};
+
+export function logImportEvent(entry: ImportLogEvent): void {
+  // Eine Zeile JSON: in der Vercel-Konsole lesbar und maschinell auswertbar,
+  // ohne dass ein Logging-Dienst dazwischen muss.
+  console.info(JSON.stringify({ scope: "import", ...entry }));
+}

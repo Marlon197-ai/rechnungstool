@@ -1,0 +1,128 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   tweakcn-Export, unverändert (geliefert 26.07.2026).
+
+   Das ist die Quelle der Palette, nicht die Datei, die gebaut wird — die
+   Übernahme nach src/app/globals.css ist bewusst selektiv (Entscheidung vom
+   26.07.2026, siehe guidelines.md):
+
+   - übernommen: Farbfamilie (Petrol/Cyan als Interaktiv-Akzent, blaugraue
+     Neutrals, Chart-Rampe, Sidebar-Rollen)
+   - ergänzt, weil der Export sie nicht kennt: Flächen 1–3, Final-Messing,
+     Dokumentblatt, Inset-Ring, border-hover, ease-standard
+   - nicht übernommen: Courier New / Source Code Pro als UI-Schrift (Inter +
+     JetBrains Mono bleiben, via next/font), Radius 2px (bleibt 8px),
+     reinweiße Rahmen/Flächen im Light Mode (nicht sichtbar), das blasse
+     Apricot als destructive (auf Weiß nicht lesbar)
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: oklch(1.0000 0 0);
+  --foreground: oklch(0.4250 0.0707 236.3779);
+  --card: oklch(1.0000 0 0);
+  --card-foreground: oklch(0.4250 0.0707 236.3779);
+  --popover: oklch(1.0000 0 0);
+  --popover-foreground: oklch(0.4250 0.0707 236.3779);
+  --primary: oklch(0.6146 0.1072 229.4952);
+  --primary-foreground: oklch(1.0000 0 0);
+  --secondary: oklch(1.0000 0 0);
+  --secondary-foreground: oklch(0.4250 0.0707 236.3779);
+  --muted: oklch(1.0000 0 0);
+  --muted-foreground: oklch(0.6786 0.0405 222.0637);
+  --accent: oklch(1.0000 0 0);
+  --accent-foreground: oklch(0.4250 0.0707 236.3779);
+  --destructive: oklch(0.8337 0.0399 35.7128);
+  --destructive-foreground: oklch(1.0000 0 0);
+  --border: oklch(1.0000 0 0);
+  --input: oklch(1.0000 0 0);
+  --ring: oklch(0.6146 0.1072 229.4952);
+  --chart-1: oklch(0.6146 0.1072 229.4952);
+  --chart-2: oklch(0.7112 0.0800 223.9555);
+  --chart-3: oklch(0.8108 0.0425 221.7830);
+  --chart-4: oklch(0.9288 0.0155 222.6883);
+  --chart-5: oklch(1.0000 0 0);
+  --sidebar: oklch(1.0000 0 0);
+  --sidebar-foreground: oklch(0.4250 0.0707 236.3779);
+  --sidebar-primary: oklch(0.6146 0.1072 229.4952);
+  --sidebar-primary-foreground: oklch(1.0000 0 0);
+  --sidebar-accent: oklch(1.0000 0 0);
+  --sidebar-accent-foreground: oklch(0.4250 0.0707 236.3779);
+  --sidebar-border: oklch(1.0000 0 0);
+  --sidebar-ring: oklch(0.6146 0.1072 229.4952);
+  --font-sans: Courier New, monospace;
+  --font-serif: Courier New, monospace;
+  --font-mono: Courier New, monospace;
+  --radius: 0.125rem;
+  --shadow-x: 1px;
+  --shadow-y: 1px;
+  --shadow-blur: 2px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.15;
+  --shadow-color: #3f8cad;
+  --shadow-2xs: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.07);
+  --shadow-xs: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.07);
+  --shadow-sm: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.15), 1px 1px 2px -1px hsl(198 46.6102% 46.2745% / 0.15);
+  --shadow: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.15), 1px 1px 2px -1px hsl(198 46.6102% 46.2745% / 0.15);
+  --shadow-md: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.15), 1px 2px 4px -1px hsl(198 46.6102% 46.2745% / 0.15);
+  --shadow-lg: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.15), 1px 4px 6px -1px hsl(198 46.6102% 46.2745% / 0.15);
+  --shadow-xl: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.15), 1px 8px 10px -1px hsl(198 46.6102% 46.2745% / 0.15);
+  --shadow-2xl: 1px 1px 2px 0px hsl(198 46.6102% 46.2745% / 0.38);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+}
+
+.dark {
+  --background: oklch(0.2420 0.0271 246.8230);
+  --foreground: oklch(0.9549 0.0158 216.6732);
+  --card: oklch(0.2686 0.0289 240.9635);
+  --card-foreground: oklch(0.9549 0.0158 216.6732);
+  --popover: oklch(0.2686 0.0289 240.9635);
+  --popover-foreground: oklch(0.9549 0.0158 216.6732);
+  --primary: oklch(0.9549 0.0158 216.6732);
+  --primary-foreground: oklch(0.2420 0.0271 246.8230);
+  --secondary: oklch(0.4441 0.0623 241.0307);
+  --secondary-foreground: oklch(0.9549 0.0158 216.6732);
+  --muted: oklch(0.3378 0.0451 243.5514);
+  --muted-foreground: oklch(0.7574 0.0521 217.0458);
+  --accent: oklch(0.4441 0.0623 241.0307);
+  --accent-foreground: oklch(0.9549 0.0158 216.6732);
+  --destructive: oklch(0.9009 0.0295 36.1531);
+  --destructive-foreground: oklch(0.9612 0 0);
+  --border: oklch(0.4441 0.0623 241.0307);
+  --input: oklch(0.4441 0.0623 241.0307);
+  --ring: oklch(0.9549 0.0158 216.6732);
+  --chart-1: oklch(0.9549 0.0158 216.6732);
+  --chart-2: oklch(0.7574 0.0521 217.0458);
+  --chart-3: oklch(0.6803 0.0678 217.4491);
+  --chart-4: oklch(0.5007 0.0633 225.7848);
+  --chart-5: oklch(0.3608 0.0466 229.4276);
+  --sidebar: oklch(0.2420 0.0271 246.8230);
+  --sidebar-foreground: oklch(0.9549 0.0158 216.6732);
+  --sidebar-primary: oklch(0.9549 0.0158 216.6732);
+  --sidebar-primary-foreground: oklch(0.2420 0.0271 246.8230);
+  --sidebar-accent: oklch(0.4441 0.0623 241.0307);
+  --sidebar-accent-foreground: oklch(0.9549 0.0158 216.6732);
+  --sidebar-border: oklch(0.4441 0.0623 241.0307);
+  --sidebar-ring: oklch(0.9549 0.0158 216.6732);
+  --font-sans: Source Code Pro, monospace;
+  --font-serif: Source Code Pro, monospace;
+  --font-mono: Source Code Pro, monospace;
+  --radius: 0.125rem;
+  --shadow-x: 1px;
+  --shadow-y: 1px;
+  --shadow-blur: 2px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.2;
+  --shadow-color: #e3f1f5;
+  --shadow-2xs: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.10);
+  --shadow-xs: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.10);
+  --shadow-sm: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.20), 1px 1px 2px -1px hsl(193.3333 47.3684% 92.5490% / 0.20);
+  --shadow: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.20), 1px 1px 2px -1px hsl(193.3333 47.3684% 92.5490% / 0.20);
+  --shadow-md: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.20), 1px 2px 4px -1px hsl(193.3333 47.3684% 92.5490% / 0.20);
+  --shadow-lg: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.20), 1px 4px 6px -1px hsl(193.3333 47.3684% 92.5490% / 0.20);
+  --shadow-xl: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.20), 1px 8px 10px -1px hsl(193.3333 47.3684% 92.5490% / 0.20);
+  --shadow-2xl: 1px 1px 2px 0px hsl(193.3333 47.3684% 92.5490% / 0.50);
+}

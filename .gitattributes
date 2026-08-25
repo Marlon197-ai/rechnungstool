@@ -1,0 +1,25 @@
+# Zeilenenden (Spec 15).
+#
+# Entwickelt wird auf Windows, die Pipeline laeuft auf ubuntu-latest. Ohne diese
+# Datei landen die Dateien mit CRLF im Repo — und ein Shell-Skript mit CRLF
+# stirbt im Runner mit `bad interpreter: /bin/bash^M`. Im Repo steht deshalb
+# immer LF; im Arbeitsverzeichnis darf Git weiter umsetzen.
+* text=auto eol=lf
+
+# Ausfuehrbares fuer den Runner: LF ist hier nicht Geschmack, sondern Bedingung.
+*.sh text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sql text eol=lf
+
+# Binaeres nie anfassen.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.jar binary
+*.zip binary

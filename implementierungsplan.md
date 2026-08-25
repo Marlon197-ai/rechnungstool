@@ -1,0 +1,54 @@
+# Implementierungsplan
+
+## Projekt
+Web-App, die aus mehreren Eingabequellen (Formular, Datei-Import, später CRM) EN-16931-konforme E-Rechnungen erzeugt — ZUGFeRD (PDF/A-3 mit eingebettetem XML) und XRechnung (reines XML), validiert gegen das KOSIT-Prüftool. Dazu ein Dashboard über alle Rechnungen mit Zeitfiltern und eine separate Umsatz-Ansicht.
+
+Architektonischer Kern: Die Eingabequelle ist von der Rechnungserzeugung entkoppelt. Jede Quelle liefert über einen Adapter dasselbe normalisierte `InvoiceDraft`; nur dieses geht in den Generator.
+
+## Arbeitspakete
+
+Schnitt und Reihenfolge beruhen auf den Findings aus `references/discovery.md` und den Entscheidungen 001–017 in `guidelines.md` (Phase 4, 23.07.2026). Jede Spec baut nur auf Specs mit kleinerer Nummer auf.
+
+| # | Feature | Spec | Abhängigkeiten | Status |
+|---|---------|------|----------------|--------|
+| 01 | Datenbank-Fundament & GoBD-Trigger | `specs/01-datenbank-fundament.md` | — | ✅ |
+| 02 | Auth & Mandanten-Bootstrap | `specs/02-auth-mandanten-bootstrap.md` | 01 | ✅ |
+| 03 | App-Shell, Theme & Mandanten-Kontext | `specs/03-app-shell-theme.md` | 02 | ✅ |
+| 04 | Verkäufer-Stammdaten | `specs/04-verkaeufer-stammdaten.md` | 03 | ✅ |
+| 05 | InvoiceDraft & Rechnungs-Formular | `specs/05-invoicedraft-formular.md` | 04 | ✅ |
+| 06 | E-Rechnung-Generator (CII + PDF/A-3b) | `specs/06-erechnung-generator.md` | 05 | ✅ |
+| 07 | Validierungs-Container & Finalisierung | `specs/07-validierung-finalisierung.md` | 06 | ✅ (Review 04.08.2026: S1–S7 behoben; End-to-End-Lauf und Visual Loop am 05.08.2026 grün — offen bleibt nur der Container-Bau → 16) |
+| 08 | Storno | `specs/08-storno.md` | 07 | 🚧 (Reviews 06.08.2026 B1–B6 und 07.08.2026 R1 behoben, DB-seitig belegt; Fixtures stehen seit 22.08.2026 als `supabase/fixtures/08-storno-e2e.sql` — offen bleibt allein der End-to-End-Lauf für B2/B3/B4 und R1, er braucht `FINALIZE_GATE_SECRET` im Dev-Server) |
+| 09 | Rechnungsliste, Detail & Export | `specs/09-rechnungsliste-export.md` | 07 | ✅ |
+| 10 | Import-Pipeline (Worker, Extraktion, Parser) | `specs/10-import-pipeline.md` | 05, 03 | 🚧 |
+| 11 | Import-Review (Split-View) | `specs/11-import-review.md` | 10, 05 | ✅ |
+| 12 | Dashboard & Umsatz-Ansicht | `specs/12-dashboard-umsatz.md` | 09 | ✅ |
+| 13 | Kleinunternehmer-Modus & PDF-Rechnung | `specs/13-kleinunternehmer-pdf.md` | 06, 07 | ⏳ |
+| 14 | DSGVO Soft-Delete & Admin-Pfad | `specs/14-dsgvo-soft-delete.md` | 01 | 🚧 (13.08.2026 gebaut und verifiziert: DB-Tests, E2E, Visual Loop, Prüfungszugriff geübt; offen bleibt allein der `--apply`-Lauf von `tools/purge-storage.ts` — braucht den Service-Role-Key) |
+| 15 | Git, GitHub & CI | `specs/15-git-ci.md` | — | ⏳ |
+| 16 | Deployment (Vercel, Container, Prod-DB) | `specs/16-deployment.md` | 15, 07 | ⏸️ zurückgestellt |
+
+Specs werden **just-in-time** ausgeschrieben, kurz bevor das Paket dran ist — nur Spec 01 ist bereits voll detailliert (Phase-4-Entscheidung: ausführliche Specs veralten, bevor sie gebaut werden). Die Datei-Referenz oben existiert erst, sobald die Spec geschrieben ist.
+
+## Status-Legende
+
+| Symbol | Bedeutung |
+|---|---|
+| ⏳ | offen |
+| 🚧 | in Arbeit |
+| ✅ | fertig und nach `rules/verification.md` verifiziert |
+| ⏸️ | zurückgestellt |
+
+**Zurückgestellt:** Ausgesetzt ist nur noch **Spec 16 (Deployment)** — das Projekt wird zunächst nicht deployt (evtl. später). Deployment-bezogene Verweise in anderen Specs (z. B. „→ 15" in 06/07 für Container-Deployment, `includeFiles`, Env/Secrets in Produktion) zielen jetzt auf 16; lokale Verifikation ist davon unberührt. **Spec 15 (Git, GitHub & CI) ist ausdrücklich nicht mehr zurückgestellt** (guidelines 021): Versionskontrolle ist keine Deployment-Voraussetzung, und bis dahin liegt der Stand ungesichert lokal.
+
+## Phasen-Fortschritt
+
+| Phase | Inhalt | Status |
+|---|---|---|
+| 0 | Projekt-Skeleton (Next.js + Doku-Struktur) | ✅ |
+| — | Supabase-Setup, UI-Theme, MCPs, Ollama (manuell) | ⏳ |
+| 1 | Discovery — 4 parallele Recherchen → `references/discovery.md` | ✅ |
+| 2 | Sparringssession auf Basis der Findings | ✅ |
+| 3 | Live-Design-Exploration → `references/design-analysis.md` | ✅ |
+| 4 | Arbeitspaket-Tabelle + nummerierte Specs | ✅ |
+| 5 | Umsetzung pro Spec (Plan → Build → Check) | 🚧 |

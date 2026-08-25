@@ -1,0 +1,228 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Theme — Single Source of Truth fuer Farben (rules/design-system.md).
+   Keine Hex-/OKLCH-Werte in Komponenten, immer Tokens.
+
+   Der Block ":root" + ".dark" unten wird durch den tweakcn-Export ersetzt,
+   sobald er vorliegt. Die Werte hier stammen 1:1 aus der Token-Tabelle in
+   rules/design-system.md (dort aus Linear/Raycast gemessen bzw. fuer dieses
+   Projekt festgelegt); die Slots, die die Tabelle nicht nennt (card, popover,
+   muted, destructive, chart-*, sidebar-*, kompletter Light-Mode der App),
+   sind daraus konsistent abgeleitet.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
+
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+
+    /* Projektspezifisch (rules/design-system.md) */
+    --color-surface-1: var(--surface-1);
+    --color-surface-2: var(--surface-2);
+    --color-surface-3: var(--surface-3);
+    --color-border-hover: var(--border-hover);
+    --color-final: var(--final);
+    --color-final-foreground: var(--final-foreground);
+    --color-sheet: var(--sheet);
+    --color-sheet-foreground: var(--sheet-foreground);
+
+    --shadow-sheet: var(--shadow-sheet);
+    --shadow-float: var(--shadow-float);
+    --inset-ring-elevated: var(--ring-inset);
+
+    /* Motion: Farbe 100-120ms, Transform/Opacity 160-200ms, ein Easing. */
+    --ease-standard: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+    /* Radien: 8px Default, 6px kleine Controls, 12-16px grosse Container. */
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Light Mode — helle Arbeitsflaeche. Abgeleitet: die Tabelle in
+   design-system.md spezifiziert Light nur fuer den Dokument-Layer. */
+:root {
+    --radius: 0.5rem; /* 8px */
+
+    --background: oklch(0.985 0.002 265);
+    --foreground: oklch(0.22 0.01 265);
+
+    --surface-1: oklch(1 0 0);
+    --surface-2: oklch(0.975 0.003 265);
+    --surface-3: oklch(0.955 0.004 265);
+    --border-hover: oklch(0.88 0.006 265);
+
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.22 0.01 265);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.22 0.01 265);
+
+    --primary: oklch(0.55 0.15 273);
+    --primary-foreground: oklch(0.99 0.002 265);
+    --secondary: oklch(0.965 0.004 265);
+    --secondary-foreground: oklch(0.28 0.012 265);
+    --muted: oklch(0.965 0.004 265);
+    --muted-foreground: oklch(0.52 0.012 265);
+    --accent: oklch(0.955 0.006 273);
+    --accent-foreground: oklch(0.28 0.012 265);
+    --destructive: oklch(0.55 0.2 27);
+
+    --border: oklch(0.92 0.004 265);
+    --input: oklch(0.92 0.004 265);
+    --ring: oklch(0.55 0.15 273 / 0.5);
+
+    /* Final = Messing. Bewusst kein Gruen: Gruen hiesse "bezahlt",
+       Zahlungen sind out of scope. */
+    --final: oklch(0.58 0.09 78);
+    --final-foreground: oklch(0.99 0.002 265);
+
+    /* Dokument-Layer: das Blatt bleibt in beiden Modi hell. */
+    --sheet: oklch(0.985 0.003 85);
+    --sheet-foreground: oklch(0.24 0.008 265);
+
+    --chart-1: oklch(0.55 0.15 273);
+    --chart-2: oklch(0.62 0.11 273);
+    --chart-3: oklch(0.58 0.09 78);
+    --chart-4: oklch(0.68 0.07 265);
+    --chart-5: oklch(0.45 0.05 265);
+
+    --sidebar: oklch(0.975 0.003 265);
+    --sidebar-foreground: oklch(0.22 0.01 265);
+    --sidebar-primary: oklch(0.55 0.15 273);
+    --sidebar-primary-foreground: oklch(0.99 0.002 265);
+    --sidebar-accent: oklch(0.95 0.008 273);
+    --sidebar-accent-foreground: oklch(0.28 0.012 265);
+    --sidebar-border: oklch(0.92 0.004 265);
+    --sidebar-ring: oklch(0.55 0.15 273 / 0.5);
+
+    --ring-inset: inset 0 0 0 1px oklch(0.22 0.01 265 / 0.06);
+    --shadow-sheet: 0 30px 60px -12px rgba(50, 50, 93, 0.25),
+        0 18px 36px -18px rgba(0, 0, 0, 0.3);
+    --shadow-float: 0 10px 15px -3px rgba(0, 0, 0, 0.08),
+        0 4px 6px -4px rgba(0, 0, 0, 0.06);
+}
+
+/* Dark Mode — die Arbeitsflaeche. Grund ist kein hartes #000, Flaechen sind
+   halbtransparentes Weiss darueber (design-system.md). */
+.dark {
+    --background: oklch(0.155 0.006 265);
+    --foreground: oklch(0.965 0.003 265);
+
+    --surface-1: oklch(1 0 0 / 2%);
+    --surface-2: oklch(1 0 0 / 4%);
+    --surface-3: oklch(1 0 0 / 6%);
+    --border-hover: oklch(1 0 0 / 10%);
+
+    --card: oklch(1 0 0 / 2%);
+    --card-foreground: oklch(0.965 0.003 265);
+    /* Popover/Dropdown schweben ueber Inhalt und sind deshalb deckend —
+       halbtransparent waere ueber einer Tabelle unlesbar. */
+    --popover: oklch(0.205 0.007 265);
+    --popover-foreground: oklch(0.965 0.003 265);
+
+    --primary: oklch(0.66 0.13 273);
+    --primary-foreground: oklch(0.155 0.006 265);
+    --secondary: oklch(1 0 0 / 6%);
+    --secondary-foreground: oklch(0.965 0.003 265);
+    --muted: oklch(1 0 0 / 4%);
+    --muted-foreground: oklch(0.66 0.012 265);
+    --accent: oklch(1 0 0 / 6%);
+    --accent-foreground: oklch(0.965 0.003 265);
+    --destructive: oklch(0.68 0.18 25);
+
+    --border: oklch(1 0 0 / 6%);
+    --input: oklch(1 0 0 / 10%);
+    --ring: oklch(0.66 0.13 273 / 0.5);
+
+    --final: oklch(0.74 0.085 78);
+    --final-foreground: oklch(0.155 0.006 265);
+
+    --sheet: oklch(0.985 0.003 85);
+    --sheet-foreground: oklch(0.24 0.008 265);
+
+    --chart-1: oklch(0.66 0.13 273);
+    --chart-2: oklch(0.72 0.13 273);
+    --chart-3: oklch(0.74 0.085 78);
+    --chart-4: oklch(0.6 0.05 265);
+    --chart-5: oklch(0.45 0.03 265);
+
+    --sidebar: oklch(0.175 0.006 265);
+    --sidebar-foreground: oklch(0.965 0.003 265);
+    --sidebar-primary: oklch(0.66 0.13 273);
+    --sidebar-primary-foreground: oklch(0.155 0.006 265);
+    --sidebar-accent: oklch(1 0 0 / 6%);
+    --sidebar-accent-foreground: oklch(0.965 0.003 265);
+    --sidebar-border: oklch(1 0 0 / 6%);
+    --sidebar-ring: oklch(0.66 0.13 273 / 0.5);
+
+    /* Elevation im Dark Mode ueber Inset-Ring statt Schatten. */
+    --ring-inset: inset 0 0 0 1px oklch(1 0 0 / 0.06);
+    --shadow-sheet: 0 30px 60px -12px rgba(50, 50, 93, 0.25),
+        0 18px 36px -18px rgba(0, 0, 0, 0.3);
+    --shadow-float: 0 16px 32px -12px rgba(0, 0, 0, 0.5),
+        0 4px 12px -4px rgba(0, 0, 0, 0.4);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+    }
+
+    html {
+        @apply font-sans;
+    }
+
+    /* Tastaturbedienbarkeit ist Pflicht, nicht optional. */
+    :focus-visible {
+        @apply outline-ring outline-2 outline-offset-2;
+    }
+}
+
+@utility ring-elevated {
+    box-shadow: var(--ring-inset);
+}

@@ -1,0 +1,225 @@
+# CI — die maschinelle Fassung von `rules/verification.md` (Spec 15).
+#
+# Drei Jobs, die absichtlich getrennt bleiben und parallel laufen:
+#
+#   verify              statische Pruefungen und Unit-Tests der App
+#   db                  alle Migrationen von Null auf eine leere Datenbank
+#   einvoice-fixtures   das normative KoSIT/veraPDF-Gate (guidelines 009)
+#
+# Der dritte Job stand vor Spec 15 bereits hier — Spec 07 hat ihn geschrieben
+# und `npm run gate` lokal verifiziert, inklusive Nachweis, dass er bei einem
+# Regelverstoss mit Exit-Code 1 abbricht. Spec 15 sah dafuer nur einen toten
+# Platzhalter vor („kein gruener Schein fuer ein Gate, das noch nichts
+# prueft"); der Grund dafuer ist mit 07 entfallen, deshalb laeuft er scharf.
+#
+# Keine Repository-Secrets: Der db-Job faehrt eine lokale Supabase-Instanz im
+# Runner, das Gate braucht nur oeffentlich beziehbare Werkzeuge. Es gibt in
+# diesem Workflow nichts, was ein Fork ausleiten koennte.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KOSIT_VERSION: "1.6.2"
+  KOSIT_CONFIG: "v2026-01-31"
+  KOSIT_CONFIG_FILE: "xrechnung-3.0.2-validator-configuration-2026-01-31.zip"
+
+jobs:
+  # ===========================================================================
+  # verify — Schritte 3 bis 6 der Checkliste aus rules/verification.md
+  # ===========================================================================
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Die Node-Version kommt aus `.nvmrc`, nicht aus einer Zahl im Workflow:
+      # `package.json` verlangt `>=24`, und zwei Orte, die dasselbe behaupten,
+      # laufen frueher oder spaeter auseinander.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+      # `build` steht zuletzt (rules/verification.md, Schritt 6). Im Runner ist
+      # `.next` ohnehin leer — das dortige `rm -rf .next` entfaellt hier.
+      - run: npm run build
+
+  # ===========================================================================
+  # db — Reproduzierbarkeit des Schemas
+  # ===========================================================================
+  # Das Schema ist ueber den Supabase MCP inkrementell gewachsen. Dieser Job ist
+  # der Nachweis, dass derselbe Stand aus den Dateien in `supabase/migrations/`
+  # von Null erzeugbar ist — der offene Punkt aus dem Spec-01-Debrief.
+  #
+  # Die CLI kommt bewusst aus den devDependencies (`npx supabase`) statt aus
+  # `supabase/setup-cli`: So faehrt die Pipeline exakt die Version, gegen die
+  # lokal gearbeitet wird, und ein Versionssprung faellt im Lockfile auf statt
+  # still im Runner.
+  db:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # `supabase start` wendet beim Hochfahren alle Migrationen der Reihe nach
+      # an. Schlaegt eine fehl, bricht der Job hier ab — genau das ist der Test.
+      - name: Supabase lokal starten (wendet alle Migrationen an)
+        run: npx supabase start
+
+      - name: psql sicherstellen
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+
+      # Zweiter, unabhaengiger Nachweis: Die Zahl der angewandten Migrationen
+      # muss der Zahl der Dateien entsprechen. Ohne diesen Schritt waere ein
+      # stillschweigend uebersprungenes File von einem Erfolg nicht zu
+      # unterscheiden.
+      - name: Angewandte Migrationen gegen die Dateien zaehlen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          set -euo pipefail
+          FILES=$(ls supabase/migrations/*.sql | wc -l)
+          APPLIED=$(psql "$PGURL" -tAc "select count(*) from supabase_migrations.schema_migrations")
+          echo "Dateien: $FILES — angewandt: $APPLIED"
+          test "$FILES" -eq "$APPLIED"
+
+      # Das Gate-Secret aus Spec 07 ist ein geteiltes Geheimnis zwischen App und
+      # Datenbank; `01-fundament.test.sql` liest es, statt es hartzukodieren.
+      # Im Runner wird es deshalb frisch erzeugt und lebt genau so lange wie der
+      # Container — es ist KEIN Repository-Secret und existiert nirgends sonst.
+      - name: Gate-Secret fuer den Testlauf setzen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          set -euo pipefail
+          SECRET=$(openssl rand -hex 24)
+          psql "$PGURL" -v ON_ERROR_STOP=1 -q -c \
+            "insert into private.gate_secrets (name, secret) values ('finalize', '$SECRET')
+             on conflict (name) do update set secret = excluded.secret;"
+          echo "Gate-Secret gesetzt (Laenge ${#SECRET})."
+
+      # Vorerst nur 01. Die uebrigen neun Skripte unter supabase/tests/ setzen
+      # teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures); sie
+      # kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
+      # wegen fremder Annahmen dauerhaft rot steht, wird ignoriert statt gelesen.
+      - name: SQL-Test 01 — Fundament
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/01-fundament.test.sql
+
+      - name: Supabase stoppen
+        if: always()
+        run: npx supabase stop --no-backup
+
+  # ===========================================================================
+  # einvoice-fixtures — das normative Pflicht-Gate (guidelines 009, Spec 07)
+  # ===========================================================================
+  # Derselbe Befehl, den Entwickler lokal aufrufen, und dieselbe Abstraktion,
+  # die der Finalisierungs-Flow der App nutzt (`src/lib/validation`). Ein Gate,
+  # das in CI etwas anderes prueft als die laufende Anwendung, waere kein Gate.
+  einvoice-fixtures:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # Der KoSIT-Validator ab 1.6 verlangt Java 11+; veraPDF laeuft auf
+      # derselben JVM. Lokal liegt ein portables Temurin unter tools/bin — hier
+      # stellt es die Umgebung, und `LocalProcessValidator` faellt auf `java`
+      # vom PATH zurueck.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - run: npm ci
+
+      # --- Pruefwerkzeuge beschaffen ---------------------------------------
+      # Versionen identisch mit tools/setup-validators.sh und validator/Dockerfile.
+      # Weichen sie ab, prueft die Pipeline gegen einen anderen Regelstand als
+      # Entwicklung und Produktion (Risiko 3 der Discovery).
+      - name: Pruefwerkzeuge cachen
+        id: tools-cache
+        uses: actions/cache@v4
+        with:
+          path: tools/bin
+          key: validators-${{ env.KOSIT_VERSION }}-${{ env.KOSIT_CONFIG }}-verapdf
+
+      - name: KoSIT-Validator und veraPDF beschaffen
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p tools/bin/kosit/config tools/bin/verapdf
+
+          curl -fsSL -o tools/bin/kosit/validator-${KOSIT_VERSION}-standalone.jar \
+            "https://github.com/itplr-kosit/validator/releases/download/v${KOSIT_VERSION}/validator-${KOSIT_VERSION}-standalone.jar"
+
+          curl -fsSL -o /tmp/xr-config.zip \
+            "https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/${KOSIT_CONFIG}/${KOSIT_CONFIG_FILE}"
+          unzip -q /tmp/xr-config.zip -d tools/bin/kosit/config
+
+          curl -fsSL -o /tmp/verapdf.zip "https://software.verapdf.org/rel/verapdf-installer.zip"
+          unzip -q /tmp/verapdf.zip -d /tmp/vp
+          INSTALLER=$(find /tmp/vp -name "*izpack-installer*.jar" | head -1)
+          cat > /tmp/vp-auto.xml <<EOF
+          <?xml version="1.0" encoding="UTF-8" standalone="no"?>
+          <AutomatedInstallation langpack="eng">
+            <com.izforge.izpack.panels.htmlhello.HTMLHelloPanel id="welcome"/>
+            <com.izforge.izpack.panels.target.TargetPanel id="install_dir">
+              <installpath>$(pwd)/tools/bin/verapdf</installpath>
+            </com.izforge.izpack.panels.target.TargetPanel>
+            <com.izforge.izpack.panels.packs.PacksPanel id="sdk_pack_select">
+              <pack index="0" name="veraPDF GUI" selected="true"/>
+              <pack index="1" name="veraPDF Batch files" selected="true"/>
+            </com.izforge.izpack.panels.packs.PacksPanel>
+            <com.izforge.izpack.panels.install.InstallPanel id="install"/>
+            <com.izforge.izpack.panels.finish.FinishPanel id="finish"/>
+          </AutomatedInstallation>
+          EOF
+          java -jar "$INSTALLER" /tmp/vp-auto.xml
+
+      # --- Das normative Gate ---------------------------------------------
+      # Bricht bei jedem Schematron- oder veraPDF-Fehler mit Exit-Code 1 ab.
+      - name: Normatives Gate (KoSIT + veraPDF)
+        run: npm run gate
+
+      # Beweist in jedem Lauf mit, dass das Gate ueberhaupt greifen kann: Ein
+      # absichtlich gegen BR-DE-15 verstossendes Dokument MUSS abgelehnt werden.
+      # Ohne diesen Schritt waere ein still kaputtgegangenes Gate (etwa weil die
+      # Konfiguration fehlt) von einem gruenen Lauf nicht zu unterscheiden.
+      - name: Gegenprobe — das Gate muss brechen
+        run: |
+          if npm run gate -- --inject-broken; then
+            echo "Das Gate hat ein ungültiges Dokument durchgelassen." >&2
+            exit 1
+          fi
+          echo "Gegenprobe bestanden: ungültiges Dokument wurde abgelehnt."

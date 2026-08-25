@@ -1,0 +1,55 @@
+import { getActiveOrg } from "@/lib/tenant/active-org";
+import { createClient } from "@/lib/supabase/server";
+import { advanceImportJob } from "@/lib/import/stage";
+import { ADVANCE_LIMIT, checkRateLimit } from "@/lib/rate-limit";
+
+/**
+ * Eine Stufe weiter (guidelines 003).
+ *
+ * Das Frontend stoesst diese Route an und beobachtet den Status ueber Realtime
+ * — es gibt keinen Scheduler und keine Queue. Was die Stufe tut, haengt am
+ * Dateityp und steht in `lib/import/stage.ts`; dieser Handler macht nur die
+ * drei Dinge, die zu einem Handler gehoeren: anmelden, begrenzen, zuordnen.
+ *
+ * `POST` und nicht `GET`, weil der Aufruf Zustand aendert.
+ */
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(_request: Request, ctx: RouteContext<"/api/imports/[id]/advance">) {
+  const { id } = await ctx.params;
+
+  const activeOrg = await getActiveOrg();
+  if (!activeOrg) {
+    return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
+  }
+
+  const limit = checkRateLimit(`advance:${activeOrg.id}`, ADVANCE_LIMIT);
+  if (!limit.allowed) {
+    return Response.json(
+      { error: "Zu viele Anfragen in kurzer Zeit. Bitte kurz warten." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
+  }
+
+  const supabase = await createClient();
+
+  // Zusaetzlich zur RLS explizit auf den Mandanten filtern (Defense in Depth,
+  // wie in `active-org.ts`). Ein fremder Job ist damit nicht „verboten",
+  // sondern schlicht nicht vorhanden — 404 statt 403 verraet auch nicht, dass
+  // es ihn gibt.
+  const { data: job } = await supabase
+    .from("import_jobs")
+    .select("*")
+    .eq("id", id)
+    .eq("organization_id", activeOrg.id)
+    .maybeSingle();
+
+  if (!job) {
+    return Response.json({ error: "Dieser Import existiert nicht." }, { status: 404 });
+  }
+
+  const outcome = await advanceImportJob(job, activeOrg.id);
+
+  return Response.json(outcome, { status: outcome.error === null ? 200 : 422 });
+}

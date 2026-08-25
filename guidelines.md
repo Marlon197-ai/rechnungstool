@@ -1,0 +1,388 @@
+# Architektur-Entscheidungen
+
+Format je Eintrag: **Kontext / Entscheidung / Warum / Alternativen**. Einträge werden nicht gelöscht — überholte Entscheidungen werden als *überholt durch NNN* markiert.
+
+---
+
+## 001 — Stack
+
+**Kontext:** Solo-Build, Erfahrung mit Next.js/Supabase/Vercel vorhanden. Finanzdaten, EU-Datenschutz, MVP-Tempo.
+
+**Entscheidung:** Next.js 16 (App Router) + Supabase (EU-Region) + Vercel + lokales LLM via Ollama + npm. Standalone-App, kein Monorepo.
+
+**Warum:** Ein einziger Deploy-Pfad, Auth/DB/Storage/Realtime aus einer Hand mit RLS als Sicherheitsfundament, und vorhandene Erfahrung schlägt theoretisch bessere Alternativen. Kein separater Backend-Service, solange Route Handler und Server Actions reichen.
+
+**Alternativen:** Separates Backend (Nest/Fastify) — mehr Betrieb ohne Mehrwert im MVP. Turborepo von Anfang an — verworfen, kommt erst mit der Mobile-Phase.
+
+---
+
+## 002 — Eingabe-Adapter-Architektur
+
+**Kontext:** Rechnungsdaten sollen aus Formular, Datei-Import und später aus einem CRM kommen.
+
+**Entscheidung:** Jede Quelle liefert über einen Adapter dasselbe normalisierte `InvoiceDraft`. Nur `InvoiceDraft` geht in den Generator. Der CRM-Adapter wird im MVP nicht gebaut, aber die Schnittstelle muss ihn ohne Umbau aufnehmen.
+
+**Warum:** Entkoppelt Eingabe von Erzeugung. Eine neue Quelle ist ein neuer Adapter, kein Umbau der Rechnungslogik. Außerdem gibt es damit genau eine Stelle, an der Steuer- und Summenberechnung passiert.
+
+**Alternativen:** Pro Quelle ein eigener Pfad bis zur Ausgabe — schneller im ersten Feature, doppelte Rechenlogik und divergierendes Verhalten danach.
+
+---
+
+## 003 — Background-Jobs als selbstgebaute Status-Maschine
+
+**Kontext:** Die LLM-Extraktion dauert länger als ein Request-Timeout erlaubt.
+
+**Entscheidung:** Tabelle `import_jobs` als Status-Maschine. **Eine Stufe pro Request** über `/api/imports/[id]/advance`. Das Frontend triggert die nächste Stufe und abonniert den Status via Supabase Realtime. Kein Trigger.dev, kein Inngest im MVP.
+
+**Warum:** Keine zusätzliche Infrastruktur, keine Daten bei einem weiteren Anbieter (DSGVO), und jede Stufe bleibt unter dem Serverless-Timeout. Jede Stufe ist idempotent, damit ein Retry sauber überschreibt.
+
+**Alternativen:** Externe Job-Queue — besserer Komfort, aber ein weiterer Auftragsverarbeiter und mehr Betriebsfläche für einen einzigen Job-Typ.
+
+---
+
+## 004 — GoBD-Unveränderbarkeit auf DB-Ebene
+
+**Kontext:** Finalisierte Rechnungen müssen unveränderbar sein.
+
+**Entscheidung:** Kein UPDATE auf finalisierten Zeilen — erzwungen in Postgres über Policy bzw. Trigger, nicht nur in der App-Logik. Korrektur ausschließlich via Storno + Neuausstellung mit `replaces_invoice_id`.
+
+**Warum:** App-Logik lässt sich umgehen, vergessen oder durch einen künftigen Code-Pfad aushebeln. Die Datenbank ist die einzige Stelle, an der die Garantie tatsächlich hält.
+
+**Alternativen:** Prüfung nur im Server Action — reicht für den Happy Path, aber nicht als Compliance-Aussage.
+
+---
+
+## 005 — Lokale KI für die Extraktion
+
+**Kontext:** Der PDF-Import braucht ein vision-fähiges Modell. Die Dokumente enthalten personenbezogene Finanzdaten.
+
+**Entscheidung:** Selbstgehostetes Modell via Ollama, ausschließlich server-side, Endpoint nicht öffentlich erreichbar. Cloud-Fallback nur als bewusst konfigurierbare, standardmäßig deaktivierte Option.
+
+**Warum:** Rechnungsinhalte verlassen die eigene Infrastruktur nicht — die stärkste DSGVO-Position, die hier möglich ist. Geringere Extraktionsqualität und höherer Betriebsaufwand werden dafür bewusst akzeptiert. Das Markdown-Template wird deterministisch geparst und braucht gar kein Modell.
+
+**Alternativen:** Cloud-LLM als Default — bessere Qualität, aber Rechnungsinhalte bei einem Dritten und ein Auftragsverarbeitungsvertrag mehr.
+
+---
+
+## 006 — Dual-Format-Output: ZUGFeRD und XRechnung
+
+**Kontext:** B2B-Empfänger erwarten meist ZUGFeRD, öffentliche Auftraggeber XRechnung.
+
+**Entscheidung:** Beide Formate werden erzeugt, **pro Rechnung wählbar**. Der fachliche Kern wird einmal aus `InvoiceDraft` gebaut und für beide wiederverwendet. Ob dafür ein gemeinsamer CII-Kern reicht oder XRechnung eine eigene UBL-Serialisierung braucht, entscheidet die Discovery — das Ergebnis wird hier als 006a nachgetragen.
+
+**Warum:** Sich auf ein Format festzulegen schließt eine ganze Empfängerklasse aus. Der gemeinsame Kern hält die Mehrkosten des zweiten Formats klein, solange das Datenmodell EN 16931 folgt.
+
+**Alternativen:** Nur ZUGFeRD im MVP — weniger Arbeit, aber für öffentliche Auftraggeber unbrauchbar. Nur XRechnung — kein menschenlesbares PDF.
+
+---
+
+## 007 — Rechnungsnummern mit Präfix und Jahr
+
+**Kontext:** GoBD verlangt gapless, sequenzielle Nummern.
+
+**Entscheidung:** Format `<Präfix>-<Jahr>-<Zähler>`, z. B. `RE-2026-0001`. Präfix pro User konfigurierbar, Zähler jährlich zurückgesetzt. Vergabe **atomar in der Datenbank** und erst **beim Finalisieren**, nicht beim Anlegen des Entwurfs.
+
+**Warum:** Vergabe in der App-Logik erzeugt unter Nebenläufigkeit Lücken oder Duplikate — beides ist ein GoBD-Problem. Vergabe erst beim Finalisieren verhindert, dass verworfene Entwürfe Lücken reißen.
+
+**Alternativen:** Globaler fortlaufender Zähler ohne Präfix — einfacher, aber ohne Jahresbezug und weniger üblich in der Buchhaltungspraxis.
+
+---
+
+## 006a — Gemeinsamer CII-Kern für beide Formate
+
+**Kontext:** Offen gelassen in 006: Reicht ein gemeinsamer Kern für ZUGFeRD und XRechnung, oder braucht XRechnung eine eigene UBL-Serialisierung? Die Discovery hat es beantwortet.
+
+**Entscheidung:** **Ein CII-Serialisierer mit Profil-Flag.** XRechnung wird in CII-Syntax ausgeliefert, nicht in UBL. `InvoiceDraft` bekommt dafür die optionalen Felder `buyerReference` (Leitweg-ID, BT-10) und `sellerContact`. ZUGFeRD-Zielprofil ist EN 16931 (COMFORT).
+
+**Warum:** XRechnung erlaubt ausdrücklich beide Syntaxen — der Sender wählt, Empfänger müssen beide verarbeiten. ZUGFeRD-EN16931 und XRechnung-CII sind beide EN-16931-CIUS auf identischer Syntax und unterscheiden sich nur im Guideline-URN und in wenigen Zusatzfeldern. Damit entfällt ein zweites Datenmodell vollständig. MINIMUM und BASIC WL scheiden aus, weil sie im deutschen Steuerrecht keine Rechnungen sind.
+
+**Alternativen:** UBL für XRechnung — zwei Serialisierer, zwei Testmatrizen, kein fachlicher Gewinn. Nachrüstbar, falls ein Empfänger im Peppol-Umfeld auf UBL besteht; alternativ Mustang als CII→UBL-Konverter.
+
+---
+
+## 008 — Extraktion über einen pull-basierten lokalen Worker
+
+**Kontext:** Guideline 005 fordert ein lokales Modell mit nicht öffentlich erreichbarem Endpoint. Eine Vercel-Function kann `localhost:11434` beim User aber prinzipiell nicht ansprechen — 005 beschrieb das Ziel, nicht den Weg.
+
+**Entscheidung:** Ein eigenständiger Node-Worker läuft dort, wo auch Ollama läuft. Er abonniert `import_jobs` via Supabase Realtime, zieht die Quelldatei aus Storage, ruft Ollama lokal und schreibt das Ergebnis zurück. Die Vercel-Route macht nur noch Upload und Statuswechsel. `import_jobs` bekommt dafür `claimed_by` und `claimed_at` mit Lease-Timeout, damit ein abgestürzter Worker den Job wieder freigibt.
+
+**Warum:** Keine eingehende Verbindung, kein offener Port, kein Tunnel — die stärkste Auslegung von 005. Nebeneffekt: die Serverless-Timeout-Frage entfällt vollständig, weil kein Request auf die Extraktion wartet. Derselbe Worker-Code läuft später unverändert auf einem EU-Server mit GPU.
+
+**Alternativen:** Reverse-Tunnel (Cloudflare) — schnell, macht den Endpoint aber faktisch doch erreichbar und widerspricht 005. EU-GPU-Server sofort — sauber, aber laufende Kosten ab Tag eins; bleibt das Produktivziel.
+
+---
+
+## 009 — Validierungs-Container als Runtime-Gate
+
+**Kontext:** KOSIT-Validierung ist Pflicht-Gate vor `finalized`. KoSIT-Validator und veraPDF sind Java-Tools und laufen weder auf Vercel-Functions noch in Supabase Edge Functions (Deno). Zusätzlich gilt: PDF/A-3b lässt sich in reinem JS erzeugen, aber in Node überhaupt nicht verifizieren.
+
+**Entscheidung:** Ein Docker-Container (Fly.io/Railway/Cloud Run) mit KoSIT-Validator ≥ v1.6.0, Validierungskonfiguration `2026-01-31`, veraPDF und Mustang als interner HTTP-Dienst. Die Finalisierungs-Route ruft ihn synchron vor dem Statuswechsel. Zusätzlich läuft derselbe Validator in CI gegen eine Fixture-Sammlung; der Build bricht bei jedem Schematron-Fehler.
+
+**Warum:** Ohne Runtime-Gate ist „KOSIT-validiert" eine Behauptung, keine Garantie — und PDF/A-3b bliebe dauerhaft ungeprüft. Beide Probleme haben dieselbe Lösung, also kostet der Container nur einmal.
+
+**Alternativen:** Nur CI-Gate — keine zusätzliche Infrastruktur, aber ungültige Rechnungen können finalisiert werden. Erzeugung ebenfalls in den Container verlagern — löst zusätzlich das Font/ICC-Bundle-Problem auf Vercel; bleibt als Option offen, falls die Bundle-Größe zum Problem wird.
+
+**Nachtrag 04.08.2026 — wo das Gate wirkt, und wodurch.** Ein Runtime-Gate in der Anwendung ist nur so stark wie der schmalste Weg an die Wirkung. `finalize_invoice` ist eine `SECURITY DEFINER`-RPC im Schema `public` und damit über `/rest/v1/rpc` für jede angemeldete Sitzung erreichbar — die Prüfung im Route Handler war zu umgehen, ohne RLS oder Trigger anzufassen. Die Datenbank kann KoSIT nicht ausführen (das ist ja der Grund für den Container), aber sie kann verlangen, dass der Aufruf **aus dem Serverpfad** kommt: App und Datenbank teilen ein Geheimnis in `private.gate_secrets`, das die Rolle `authenticated` nicht lesen kann, und `finalize_invoice` wie `cancel_invoice` weisen jeden Aufruf ohne es ab. Bewusst **kein** Service-Role-Key — der liefe an RLS und Immutability-Trigger vorbei und widerspräche `rules/security.md`; hier bleibt jeder Zugriff RLS-geprüft, es kommt nur eine Bedingung hinzu. Betriebliche Folge: `FINALIZE_GATE_SECRET` ist eine Pflicht-Env-Variable, und ohne sie lässt sich nichts festschreiben (fail closed, in beide Richtungen — App und DB).
+
+---
+
+## 010 — Storno als eigene Rechnung
+
+**Kontext:** 004 legt Storno + Neuausstellung fest, aber nicht, ob der Storno ein eigener Beleg ist. Der Markt kennt beide Modelle.
+
+**Entscheidung:** Der Storno ist eine **eigene Rechnung** mit eigener Nummer aus demselben Kreis, negativen Beträgen und `document_type = 384`. Sie trägt `cancels_invoice_id`; das Original bekommt `cancelled_at` und `cancelled_by_invoice_id` und geht auf Status `cancelled`. Der DB-Trigger erlaubt beim Übergang `finalized → cancelled` **ausschließlich** die Änderung dieser beiden Felder. Keine separate `cancellations`-Tabelle.
+
+**Warum:** Nur ein eigener Gegenbeleg lässt sich in EN 16931 abbilden — ein Stornostempel auf dem Original ist kein maschinenlesbares Dokument. Außerdem bleibt so die Unveränderbarkeit aus 004 intakt: das Original wird nicht inhaltlich angefasst.
+
+**Alternativen:** Stornovermerk am Original ohne Gegenbeleg (lexoffice-Modell) — weniger Datenmodell, aber nicht als E-Rechnung darstellbar. Separate `cancellations`-Tabelle — verdoppelt jede Statusabfrage ohne Gewinn.
+
+---
+
+## 011 — Nicht-E-Rechnungs-Fälle werden unterstützt
+
+*Ausgabepfad und Gate präzisiert durch 019; Kategoriecode entschieden in 019a — **`E`**, nicht `Z`/`AE` wie unten angenommen.*
+
+**Kontext:** § 19 UStG befreit Kleinunternehmer von der Ausstellungspflicht (nicht vom Empfang); Kleinbetragsrechnungen ≤ 250 € nach § 33 UStDV dürfen weiterhin „sonstige Rechnung" sein. Die allgemeine Ausstellungspflicht greift ab 01.01.2027 (> 800.000 € Vorjahresumsatz) bzw. 01.01.2028 (alle).
+
+**Entscheidung:** Die App unterstützt beides: einen **Kleinunternehmer-Modus** (kein USt-Ausweis, `tax_category` `Z`/`AE` statt `S`, Pflicht-Hinweistext) und einen zweiten Ausgabepfad **„sonstige Rechnung" als reines PDF ohne XML**. E-Rechnung bleibt in beiden Fällen der Default.
+
+**Warum:** Bewusst gegen den engeren Zuschnitt entschieden — die Fälle sind real, und der Kleinunternehmer-Modus greift ohnehin ins Datenmodell und in die Steuerberechnung ein, ist also nachträglich teurer als sofort.
+
+**Kosten, bewusst akzeptiert:** Ein zweiter Ausgabepfad braucht eigene Verifikation und läuft mit der Vollpflicht 2028 fachlich aus. Der reine PDF-Pfad ist deshalb ein eigenes, spät eingeplantes Arbeitspaket und darf den E-Rechnungs-Pfad nicht verkomplizieren — er nutzt dasselbe Layout-PDF, überspringt nur XML-Einbettung und KOSIT-Gate.
+
+---
+
+## 012 — Mandanten ab Tag eins: `organization_id` statt `user_id`
+
+**Kontext:** Der Kickoff-Scope sah eine Verkäufer-Identität pro User vor und listete Mandanten explizit als „draußen". Die Discovery hat gezeigt, dass eine nachträgliche Umstellung eine RLS-Migration über jede Tabelle plus Backfill bedeutet. Entscheidung in der Sparringssession revidiert.
+
+**Entscheidung:** RLS läuft überall über `organization_id`, nicht über `user_id`. Es gibt `organizations`, `memberships (user_id, organization_id, role)` und `profiles` als Stammdaten **pro Organisation**, nicht pro User. Nummernkreise sind mandantenspezifisch: der Zählerschlüssel wird `(organization_id, prefix, year)`. Die UI bekommt einen Mandanten-Umschalter; Dashboard und Umsatz-Ansicht filtern auf den aktiven Mandanten. Jeder Sign-Up legt automatisch eine erste Organisation an.
+
+**Warum:** Der teure Teil ist das RLS-Modell, nicht die UI — und der ist jetzt fast gratis, nachträglich aber schmerzhaft. `role` wird im Schema mitgeführt, aber im MVP nicht ausgewertet: jedes Mitglied hat volle Rechte. Damit sind Team-Features später eine Auswertung statt einer Migration.
+
+**Kosten, bewusst akzeptiert:** Stammdaten-Verwaltung, Nummernkreise, Dashboard und Umsatz-Ansicht brauchen alle einen Mandanten-Kontext. Das ist eine spürbare MVP-Erweiterung gegenüber dem Kickoff. Gegenmaßnahme: der Umschalter ist die letzte UI-Arbeit, nicht die erste — bis dahin arbeitet alles gegen die automatisch angelegte erste Organisation.
+
+**Alternativen:** Bei `user_id` bleiben — einfachste Policies, aber eine Migration über alle Tabellen, sobald ein zweiter Mandant gebraucht wird. Nur vorbereiten ohne UI — hätte den Umschalter gespart, aber der User will es im MVP nutzbar.
+
+---
+
+## 013 — Umsatz zählt zum Rechnungsdatum
+
+**Kontext:** lexoffice lässt zwischen Beleg-, Leistungs- und Zahldatum wählen; die Dashboard-Zahlen ändern sich entsprechend. Es ist eine Produktentscheidung, keine Implementierungsfrage.
+
+**Entscheidung:** Die Umsatz-Ansicht aggregiert **fest über `issue_date`** (Rechnungsdatum). Kein Umschalter im MVP.
+
+**Warum:** Deckt sich mit der Soll-Versteuerung als Regelfall, braucht genau einen Index und macht jede Kennzahl eindeutig. `service_date` wird trotzdem erfasst und in die E-Rechnung geschrieben (BT-72) — die Umstellung auf einen Umschalter bleibt damit jederzeit möglich, ohne Daten nachzuziehen.
+
+**Alternativen:** Leistungsdatum fest — betriebswirtschaftlich präziser, weicht bei Jahresübergängen ab. Umschaltbar — mehr Aufwand in Query und UI; im Backlog, falls der Bedarf entsteht.
+
+---
+
+## 014 — Extraktionsmodell und Aufbewahrung der Quelldateien
+
+**Kontext:** Die Modellwahl war laut Kickoff in Phase 1 festzulegen. Verfügbar sind ≥ 12 GB VRAM.
+
+**Entscheidung:** Erstwahl **`qwen3.5:9b`** (Apache-2.0, Ollama-nativ, Vision + Structured Outputs) — **Q8 statt Q4, wenn das VRAM reicht**. `NuExtract3-4B` bleibt hinter einem Env-Flag als evaluierbarer Zweitpfad. Vor dem Festschreiben eines Modells wird ein Golden Set aus 20–30 echten, anonymisierten Rechnungen aufgebaut und die Feldgenauigkeit pro Feld gemessen. **Hochgeladene Quelldateien werden 10 Jahre aufbewahrt**, parallel zur Rechnung.
+
+**Warum:** Q4_K_M kostet berichtete 3–5% auf OCR-lastigen Tasks — bei einem Cent-Betrag ist das kein 3%-Problem, sondern ein Totalausfall. Die Quelldatei ist der Nachweis, woher die Rechnungsdaten stammen, und damit bei einer Prüfung wertvoll; sie fällt ohnehin unter dieselbe Aufbewahrungslogik wie die Rechnung.
+
+**Kosten, bewusst akzeptiert:** Mehr Storage und ein größerer Datenbestand, der bei einem DSGVO-Löschantrag mitbehandelt werden muss. Die Quelldateien liegen deshalb im selben mandantengetrennten Bucket-Pfad wie die Rechnungsdateien und unterliegen derselben Soft-Delete-Regel.
+
+**Alternativen:** Nach Bestätigung löschen — Datenminimierung, aber kein Nachweis bei Extraktionsstreit. 30-Tage-Fenster — Kompromiss, braucht einen geplanten Bereinigungs-Job.
+
+---
+
+## 015 — Löschung: Soft-Delete plus Archiv
+
+*Ablauf, Umfang und Admin-Pfad präzisiert durch 020.*
+
+**Kontext:** GoBD verlangt 10 Jahre Aufbewahrung für finalisierte Rechnungen, die DSGVO gibt ein Löschrecht. Beides gilt gleichzeitig.
+
+**Entscheidung:** Bei einem Löschantrag wird der Account soft-deleted (`accounts.deleted_at`), `profiles` anonymisiert, `invoices` und die zugehörigen Dateien bleiben **10 Jahre unverändert** liegen. FKs auf `auth.users` sind `on delete restrict`, nicht `cascade`. Der Zugriff auf archivierte Daten im Prüfungsfall läuft über einen dokumentierten, protokollierten Admin-Pfad — nicht über die normale Anwendung.
+
+**Warum:** Erfüllt beide Pflichten, ohne dass eine die andere bricht. Datenminimierung greift dort, wo sie darf: die personenbezogenen Stammdaten des Kontoinhabers werden anonymisiert, die Rechnungen selbst sind gesetzlich aufbewahrungspflichtig und damit von der Löschung ausgenommen.
+
+**Fallstrick, explizit:** Fällt der `auth.users`-Eintrag weg, greift **keine RLS-Policy mehr** — die Zeilen sind für niemanden mehr sichtbar, existieren aber weiter. Das ist datenschutzrechtlich brauchbar, aber es heißt auch: ohne den Admin-Pfad sind die Daten faktisch unerreichbar. Der Pfad ist deshalb Teil des Arbeitspakets, nicht eine spätere Ergänzung.
+
+**Alternativen:** Export + harte Löschung — sauber aus DSGVO-Sicht, verlagert die Aufbewahrungspflicht aber auf den User und lässt beim Betreiber ein dokumentiertes Restrisiko.
+
+---
+
+## 016 — Import-Pipeline: deterministisch scheitern, konsistenzbasiert prüfen
+
+**Kontext:** Zwei Detailfragen aus der Discovery, die zusammengehören, weil beide festlegen, wie ehrlich die Pipeline über ihre eigene Unsicherheit ist.
+
+**Entscheidung:**
+- Der Markdown-Parser **scheitert hart** bei jeder Abweichung vom Template — Fehlermeldung mit Zeilennummer und Link auf das Template, kein Fuzzy-Fallback und kein automatischer Wechsel in den LLM-Pfad.
+- Die LLM-Extraktion läuft als **Zweitpass**: dieselbe Seite zweimal (temperature 0 und 0.3), abweichende Felder werden im Review-UI markiert. Ergänzend deterministische Regel-Confidence (USt-IdNr. fehlt, Datum nicht parsebar, Positionssumme weicht > 1 Cent von einer im Dokument gefundenen Gesamtsumme ab).
+
+**Warum:** Für beide gilt derselbe Grund — es muss jederzeit erkennbar sein, woher ein Wert stammt und wie sicher er ist. Ein stiller Fallback in den LLM-Pfad würde genau das verwischen. Der Zweitpass ist mit 0.78 ROC AUC das stärkste Signal, das ohne Logprobs erreichbar ist; Ollamas OpenAI-Endpoint liefert keine.
+
+**Kosten, bewusst akzeptiert:** Der Import dauert doppelt so lange. Lokal kostet das nur Wartezeit, keine Tokens.
+
+**Alternativen:** Automatisch in den LLM-Pfad umschalten — komfortabler, aber der User weiß dann nicht mehr, ob ein Wert geparst oder geraten wurde. Nur Regel-Confidence — halbe Wartezeit, aber subtile Lesefehler bleiben unmarkiert.
+
+---
+
+## 017 — Rechnungsliste: eine Liste, Status-Chips als Filter
+
+*Kennzahl-Definition präzisiert durch 018.*
+
+**Kontext:** Drei Muster im Markt — eine Liste mit Chips (Stripe), Entwürfe getrennt, oder Reiter je Status (sevDesk).
+
+**Entscheidung:** Eine Tabelle für alles. Status-Chips oben als Filter, Suchfeld, Zeitraum-Preset. Ein Klick auf einen Entwurf öffnet direkt den Editor, ein Klick auf eine finalisierte Rechnung die Detailansicht. Die Kennzahlen über der Liste zählen **ausschließlich finalisierte Rechnungen** — Entwürfe sind kein Umsatz. Genau eine Bulk-Aktion: „Ausgewählte herunterladen"; Bulk-Löschen trifft nur Entwürfe.
+
+**Warum:** Wenigste Navigation, und Status ist ohnehin der dominante Filter. Dass Entwürfe im selben Raster erscheinen, aber nicht in die Kennzahlen zählen, ist die einzige Stelle, an der es ein Missverständnis geben kann — deshalb sind die Kennzahlen explizit als „finalisiert" beschriftet.
+
+**Alternativen:** Entwürfe getrennt — klarere Trennung von Arbeit und Archiv, ein Navigationsschritt mehr. Reiter je Status — explizitester Zustand, aber die Gesamtübersicht geht verloren.
+
+---
+
+## 018 — Umsatz: Netto über alle nicht-Entwürfe, Storno verrechnet sich
+
+**Kontext:** 017 formuliert die Kennzahlen als „zählt ausschließlich finalisierte Rechnungen". Mit 010 stimmt das nicht mehr: beim Storno wechselt das **Original** auf `cancelled`, während der **Storno-Beleg** eine eigene, `finalized` Rechnung mit negativen Beträgen ist. Ein Filter auf `finalized` nähme das Original heraus, behielte den negativen Gegenbeleg und würde den Umsatz doppelt mindern. Offen war außerdem Discovery-Frage 10 (Storno im Umsatz) und die Netto-/Brutto-Frage.
+
+**Entscheidung:** Umsatz ist die **Summe `total_net` über alle Rechnungen mit `status <> 'draft'`**, aggregiert über `issue_date` (013). Stornos verrechnen sich netto **in der Periode ihres eigenen `issue_date`**, nicht rückwirkend beim Original. `total_tax` wird als eigene Kennzahl ausgewiesen und nie in den Umsatz addiert. Die Aggregation lebt in zwei SQL-Funktionen (`revenue_series`, `revenue_totals`, `security invoker`) — Dashboard, Umsatz-Ansicht **und** die Kennzahlen der Rechnungsliste nutzen dieselbe Quelle. Vergleichsgröße ist das unmittelbar vorangehende, gleich lange Fenster.
+
+**Warum:** Nur so zeigen Liste und Umsatz-Ansicht dieselbe Zahl. Die periodengerechte Verrechnung hält vergangene Perioden stabil — ein 2027 ausgestellter Storno darf die 2026er-Zahl nicht nachträglich ändern, sonst widerspricht die Auswertung der GoBD-Disziplin aus 004. Netto ist der buchhalterische Umsatzbegriff; die USt ist ein durchlaufender Posten.
+
+**Kosten, bewusst akzeptiert:** Der ausgewiesene Umsatz einer Periode kann negativ sein, wenn Stornos die Neuausstellungen überwiegen. Das ist korrekt, muss im Chart aber unter der Nulllinie darstellbar sein.
+
+**Alternativen:** Stornierte Paare komplett herausrechnen — „bereinigter" Umsatz, macht vergangene Perioden aber rückwirkend veränderlich. Storno separat ausweisen — transparenter, gibt der Frage „was ist mein Umsatz?" jedoch zwei Antworten. Brutto als Hauptgröße — konsistent zur Liste, aber falsch beschriftet.
+
+---
+
+## 019 — Ausgabepfad pro Rechnung, PDF-only mit eigenem Gate
+
+**Kontext:** 011 hat den zweiten Ausgabepfad („sonstige Rechnung" als reines PDF) beschlossen, aber offen gelassen, wo er gewählt wird, welches PDF er liefert und was an die Stelle des KOSIT-Gates tritt. Letzteres ist keine Detailfrage: `rules/invoicing.md` verbietet jeden Bypass des Gates.
+
+**Entscheidung:**
+- Der Ausgabepfad (`invoices.output_mode`: `erechnung` | `pdf_only`) wird **pro Rechnung im Formular** gewählt, Default `erechnung`, nur im Entwurf änderbar. Kein Profil-Schalter, keine harte Zulässigkeitsprüfung durch die App.
+- PDF-only liefert **PDF/A-3b aus demselben Builder** wie ZUGFeRD; es entfallen ausschließlich XML-Einbettung, `/AF`, `AFRelationship` und das ZUGFeRD-XMP-Extension-Schema.
+- Statt KoSIT gilt für `pdf_only` ein **gleichwertig hartes Gate: veraPDF (PDF/A-3b) + Pflichtangaben-Check (§ 14 UStG)**. Kein Pfad finalisiert ohne Gate; Gap-Sicherheit, Nummernkreis, Snapshot, Archivierung und Unveränderbarkeit sind identisch.
+
+**Warum:** Die E-Rechnungspflicht trifft inländisches B2B — B2C, Auslandsfälle, § 19 und Kleinbeträge nach § 33 UStDV sind legitime PDF-Fälle, und die App kennt den Empfängertyp nicht zuverlässig genug für einen harten Gate. Ein Profil-Schalter wäre für den Kleinunternehmer mit einem B2B-Kunden falsch. Ein Schalter im bestehenden Builder hält die Auflage aus 011 ein, den E-Rechnungs-Pfad nicht zu verkomplizieren.
+
+**Offen:** ~~Welcher UNTDID-5305-Code für § 19 gilt.~~ → **entschieden in 019a** (Spec 05, vorgezogen: die Steuer-Engine musste die Kategorie kennen).
+
+**Alternativen:** Harter Gate auf `is_small_business` oder ≤ 250 € — sperrt den größten legitimen Fall (B2C) aus. PDF/A-2b — formal sauberer ohne Anhänge, kostet einen zweiten Konformitätspfad ohne praktischen Gewinn. Einfaches PDF — spart Aufwand, verliert jedes Gate und schwächt die 10-Jahres-Aufbewahrung.
+
+---
+
+## 019a — § 19 UStG bekommt Steuerkategorie `E`, nicht `Z`
+
+*Nachtrag zu 011 und 019. Vorgezogen von Spec 13 nach Spec 05 — die Steuer-Engine musste die Kategorie kennen, bevor sie den ersten Betrag rechnen konnte.*
+
+**Kontext:** 011 hatte `Z`/`AE` angenommen, 019 die Frage ausdrücklich offen gelassen und eine **empirische** Entscheidung über KoSIT-Läufe beider Varianten in beiden Formaten verlangt — nicht per Zitat. `Z` (zero rated) und `E` (exempt from VAT) unterliegen im EN-16931-Schematron gegenläufigen Regeln.
+
+**Entscheidung:** Der Kleinunternehmer-Modus nutzt **`E` mit Befreiungsgrund BT-120**. Der § 19-Hinweis aus den Stammdaten ist dieser Befreiungsgrund; er ist damit strukturiert im XML und nicht bloß Freitext. Konstante: `SMALL_BUSINESS_CATEGORY` in `src/lib/invoice/draft/schema.ts`. `Z` bleibt im Schema zugelassen (BR-DE-16 listet es), wird vom Kleinunternehmer-Pfad aber nicht verwendet; die Engine setzt für `Z` bewusst **keinen** Befreiungsgrund.
+
+**Warum — gemessen, nicht abgeleitet** (Validator 1.6.2, Config-Release `v2026-01-31`, XRechnung 3.0.2, beide Formate):
+
+| Variante | XRechnung (CII) | ZUGFeRD | Befund |
+|---|---|---|---|
+| `E` + BT-120 (§ 19-Hinweis) | `valid="true"` | `valid="true"` | gewählt |
+| `Z` + BT-120 (§ 19-Hinweis) | `valid="false"` | `valid="false"` | **BR-Z-10** |
+| `Z` ohne BT-120 | `valid="true"` | `valid="true"` | validiert, trägt den Hinweis aber nicht |
+
+Der Wortlaut der verletzten Regel: *„[BR-Z-10]-A VAT Breakdown (BG-23) with VAT Category code (BT-118) »Zero rated« shall not have a VAT exemption reason code (BT-121) or VAT exemption reason text (BT-120)."* Umgekehrt verlangt **BR-E-10** für `E` genau diesen Befreiungsgrund. Die ursprünglich angenommene Kombination „`Z` + § 19-Hinweis" ist damit nicht validierbar — und die validierbare `Z`-Variante kann den gesetzlich verlangten Hinweis strukturell gar nicht führen. `E` erfüllt beides gleichzeitig.
+
+**Alternativen:** `Z` ohne BT-120, § 19-Hinweis nur als Freitext BT-22 — validiert, verlagert eine Pflichtangabe aber in ein unstrukturiertes Feld, das kein Empfängersystem auswerten muss. `AE` (Reverse Charge) — fachlich falsch, § 19 ist keine Umkehr der Steuerschuld.
+
+**Folgen:** 011 („`tax_category` `Z`/`AE` statt `S`") ist damit überholt; maßgeblich ist 019a.
+
+---
+
+## 020 — Löschantrag: 30 Tage Karenz, Auth-Konto anonymisieren statt löschen
+
+**Kontext:** 015 legt Soft-Delete plus Archiv fest, lässt aber offen, wer die Löschung auslöst, was mit dem `auth.users`-Eintrag geschieht, wie der Admin-Pfad konkret aussieht und wie Daten **ohne** Aufbewahrungspflicht behandelt werden. Außerdem spricht 015 von `accounts.deleted_at` — diese Tabelle gibt es nicht; das Schema aus 01 kennt `organizations.deleted_at`, `memberships` und `profiles`.
+
+**Entscheidung:**
+- **Self-Service mit 30 Tagen Karenz:** Der Antrag läuft in der App, sperrt das Konto sofort (durchgesetzt in `proxy.ts`) und ist bis zur Ausführung widerrufbar. Ausgeführt wird zeitgesteuert in der DB.
+- **`auth.users` wird anonymisiert und gesperrt, nicht gelöscht.** Das erfüllt die Datenminimierung und vermeidet den in 015 benannten Fallstrick, dass ohne die Zeile keine RLS-Policy mehr greift und die aufbewahrungspflichtigen Rechnungen für niemanden mehr sichtbar sind.
+- **Dreiteilung des Datenbestands:** anonymisieren (`profiles`, `organizations`, Konto-Identität) · **hart löschen** (Entwürfe, Import-Jobs, Quelldateien ohne finalisierte Rechnung — keine Aufbewahrungspflicht, also greift Datenminimierung) · unberührt aufbewahren (finalisierte/stornierte Rechnungen, Artefakte, zugehörige Quelldateien, 10 Jahre).
+- **Admin-Pfad = versioniertes Runbook + append-only `admin_access_log`**, keine Admin-UI. Die physische Storage-Löschung ist ein protokollierter Runbook-Schritt, weil der App-Code keinen Service-Role-Key tragen darf; die Arbeitsliste steht in `pending_storage_deletions`.
+- **Verbindlich zusätzlich:** ein PII-Inventar mit Drift-Test, der fehlschlägt, sobald eine unklassifizierte Spalte existiert.
+
+**Warum:** Die Karenz hält die DSGVO-Monatsfrist ein und gibt ein Fenster gegen versehentliche oder durch ein übernommenes Konto ausgelöste Löschung. Der Drift-Test ist der eigentliche Kern: 14 wird vor 05/07/10 gebaut, und eine Löschroutine, die neue PII-Spalten stillschweigend übersieht, ist schlimmer als keine — sie sieht erfüllt aus.
+
+**Kosten, bewusst akzeptiert:** Ein zeitgesteuerter Lauf (pg_cron o. ä.) als zusätzliche bewegliche Komponente, und ein manueller Storage-Schritt, bis der Worker aus 10 ihn übernehmen kann.
+
+**Alternativen:** Sofortige Ausführung — kein Scheduler, aber unwiderruflich in einem Klick. `auth.users` hart löschen — sauberste Löschung der Konto-PII, macht die Archivdaten aber ausschließlich über den Admin-Pfad erreichbar. Admin-Route in der App — komfortabler, neue Angriffsfläche im selben Deployment. Alles soft-deleten — einheitlich, hält aber Daten ohne Rechtsgrundlage vor.
+
+---
+
+## 021 — Versionskontrolle vor Deployment: 15 (Git & CI) und 16 (Deployment) getrennt
+
+**Kontext:** Das ursprüngliche Paket 15 bündelte Git, GitHub, CI und Deployment. Weil das Deployment zurückgestellt wurde, hätte das bedeutet: kein Commit und kein CI-Gate, solange nicht deployt wird — der wachsende Stand liegt ungesichert lokal. Offen war außerdem der Container-Host (009 nennt drei Optionen, entscheidet nicht) und ob Prod dieselbe Supabase-Instanz nutzt wie die Entwicklung.
+
+**Entscheidung:**
+- **Aufteilung:** 15 = Git, GitHub, Branch-/PR-Regime, CI (⏳, sofort machbar). 16 = Vercel, Validierungs-Container-Betrieb, Prod-Supabase (⏸️, bis das Deployment freigegeben wird). CLAUDE.md-Prinzip 7 ist mit 15 eingelöst, nicht erst mit 16.
+- **Branch pro Spec (`spec/NN-<slug>`), PR gegen `main`, Merge nur bei grüner CI**, Branch-Protection erzwingt es. Auch solo: der PR ist die einzige Stelle, an der `typecheck`/`build`/`lint`/Tests und später das KOSIT-Fixture-Gate zwingend greifen statt optional lokal.
+- **Container-Host: Fly.io, Region fra.** Scale-to-zero passt zum Lastprofil (der Dienst läuft nur beim Finalisieren). Der Schutz ist ein Bearer-Token über HTTPS, keine IP-Allowlist — Vercel-Functions haben keine festen IPs, das gilt bei allen drei Kandidaten gleichermaßen.
+- **Eigenes Prod-Supabase-Projekt**, das bestehende bleibt Dev. Migrationen laufen in Prod ausschließlich per CLI aus dem Repo, nicht per MCP von Hand.
+- **CI führt zusätzlich alle Migrationen von Null auf eine leere DB aus** und lässt die SQL-Tests laufen — der Nachweis, dass der über den MCP gewachsene Schemastand aus den Repo-Dateien reproduzierbar ist (offener Punkt aus dem 01-Debrief).
+
+**Warum:** Versionskontrolle ist keine Deployment-Voraussetzung, sondern Arbeitsschutz — sie zuerst zu haben kostet nichts und verhindert den Totalverlust. Getrennte Prod-Daten sind bei zehn Jahre aufbewahrungspflichtigen Rechnungen der einzige vertretbare Weg; Testläufe dürfen nicht in derselben Datenbank landen.
+
+**Kosten, bewusst akzeptiert:** Ein zweites Supabase-Projekt (Kosten/Verwaltung) und ein PR-Overhead im Solo-Betrieb. Beides gering gegenüber dem, was es absichert.
+
+**Alternativen:** Alles in einem Paket lassen — konsistent zum ursprünglichen Plan, hält den Code aber unversioniert. Direkt auf `main` committen — kein Overhead, aber die CI blockiert dann nichts mehr. Cloud Run/Railway — beide tragfähig; Cloud Run bringt mehr Plattformfläche für einen Dienst, Railway hat kein echtes scale-to-zero.
+
+---
+
+## 022 — tweakcn-Export wird selektiv übernommen, nicht 1:1
+
+**Kontext:** Der für Spec 03 ausstehende tweakcn-Export lag am 26.07.2026 vor. Er widerspricht `rules/design-system.md` an mehreren Stellen und kennt die Projekt-Tokens nicht, die die in 03 gebaute Shell bereits benutzt (`--surface-1..3`, `--final`, `--sheet`, `--ring-inset`, `--border-hover`, `--ease-standard`). Eine 1:1-Übernahme hätte im Light Mode unsichtbare Rahmen und Kartenflächen erzeugt (border/card/muted/input = reines Weiß), Fehlermeldungen unlesbar gemacht (destructive = blasses Apricot), die UI auf Courier New umgestellt und den Radius auf 2px gesetzt.
+
+**Entscheidung:** Übernommen wird die **Farbfamilie** — Petrol/Cyan als Interaktiv-Akzent (löst das bisherige Indigo ab), blaugraue Neutrals, Chart-Rampe, Sidebar-Rollen. Ergänzt werden die Projekt-Tokens. Repariert werden drei Slot-Gruppen: die reinweißen Light-Mode-Flächen (Stufen derselben Farbfamilie), `destructive` (Farbton behalten, Helligkeit auf Textniveau) und `primary` im Dark Mode (der Export setzt Fast-Weiß — damit wäre der Interaktiv-Akzent farblos und die Fokus-Rolle nicht mehr erkennbar). Nicht übernommen: Schrift (Inter + JetBrains Mono über `next/font` bleiben) und Radius (8px bleibt). Der Rohexport liegt unverändert unter `references/tweakcn-export.css`, jede Abweichung ist im Kopf und an den Slots von `globals.css` markiert.
+
+**Warum:** Ein tweakcn-Theme ist auf eine Standard-shadcn-Demo hin gebaut, nicht auf ein System mit geschichteten Flächen und einem zweiten, bedeutungstragenden Akzent. Die Palette ist die eigentliche Designentscheidung; Radius, Schrift und Elevation sind in `design-system.md` gemessen begründet (`references/design-analysis.md`) und werden nicht von einem Generator überstimmt. Das Messing bleibt, weil es eine Bedeutung trägt (Final-Siegel, bewusst kein Grün) — gegen das kalte Petrol steht es jetzt sogar klarer.
+
+**Kosten, bewusst akzeptiert:** `globals.css` ist kein reiner Kopiervorgang mehr; bei einem künftigen Export muss dieselbe Slot-für-Slot-Prüfung erneut laufen. Dafür ist im Dateikopf dokumentiert, was woher stammt.
+
+**Alternativen:** 1:1 übernehmen und `design-system.md` nachziehen — konsistent zum Generator, liefert aber eine nachweislich kaputte Light-Variante und wirft die gemessenen Werte weg.
+
+---
+
+## 023 — Betragsintegrität hängt an der Datenbank, nicht an der Server Action
+
+*Ergebnis des Spec-05-Reviews am 03.08.2026. Präzisiert 004 (Unveränderbarkeit) und 007 (Nummernkreis).*
+
+**Kontext:** Spec 05 sicherte zu, dass der Server die maßgeblichen Summen neu rechnet und Client-Werte nie übernimmt. Das galt für `createDraft`/`updateDraft` — und nur dort. Die Schreiboberfläche dieser App ist PostgREST: `authenticated` hatte volles DML auf `invoices`/`invoice_items`, `invoice_insert` prüft ausschließlich Mitgliedschaft und `status = 'draft'`, und `finalize_invoice` schrieb die im Preflight neu gerechneten Summen **nicht** in die Zeile zurück. Ein angemeldeter Nutzer konnte damit eine Zeile mit erfundenen Beträgen anlegen, sie regulär finalisieren und hatte anschließend einen unveränderbaren Datensatz, der seinem eigenen Beleg widersprach. Rechnungsliste, Detailansicht, Export und `revenue_totals` lesen die Zeile, der Empfänger bekommt das Dokument.
+
+**Entscheidung:** Betragsintegrität wird in drei Schichten erzwungen, und die verbindliche ist die Datenbank.
+
+1. **Zeilenweise Wahrheiten sind CHECKs.** `line_net = round(quantity * unit_price, 2)`, Einzelpreis ≥ 0 (BR-27), Steuersatz 0–100, Wertebereiche, Ländercode-Muster, Datumsrahmen, Feldlängen. Sie gelten sofort und für jeden Aufrufer.
+2. **Belegweite Wahrheiten prüft der Übergang, der die Zeile festschreibt.** `private.assert_invoice_totals` rechnet Summen und Steueraufschlüsselung unabhängig in SQL aus den Positionen nach; `finalize_invoice` ruft sie auf, **bevor** der Zähler gezogen wird — eine abgewiesene Rechnung reißt damit keine Lücke in den Nummernkreis.
+3. **`finalize_invoice` schreibt die Summen des Preflights mit fest**, sodass Zeile und Dokument aus derselben Berechnung stammen.
+
+Der Kleinunternehmer-Zustand gehört aus demselben Grund auf die Rechnungszeile (`is_small_business`, `small_business_note`) und nicht ins Profil: Er ist eine Eigenschaft des Belegs zum Zeitpunkt seiner Entstehung.
+
+**Warum:** Eine Zusicherung über Daten muss dort verankert sein, wo die Daten festgeschrieben werden. Solange nur die eigene UI prüft, gilt sie für jeden, der die eigene UI benutzt — und für niemanden sonst. Dass eine nachrechnende SQL-Funktion ein *zweiter Rechenweg* ist, ist hier kein Widerspruch zu „ein Rechenweg für Beträge": Der Grundsatz gilt der **Erzeugung**. Beim **Prüfen** ist die Unabhängigkeit genau der Punkt — eine Kontrolle, die dieselbe Funktion aufruft wie das Original, kontrolliert nichts.
+
+**Kosten, bewusst akzeptiert:** Die Rundungsregel steht jetzt zweimal da (TypeScript-Engine und SQL-Prüfung) und muss bei einer Änderung an beiden Stellen nachgezogen werden. Ebenso die Wertegrenzen (zod-Schema und CHECKs). Der Riegel dagegen ist heute nur der Kommentar; ein Skript, das die Quellen gegeneinander hält, steht im Backlog.
+
+**Alternativen:** Nur die Grants beschneiden (`revoke update (total_net, …)`) — geht nicht, die App muss dieselben Spalten schreiben. Erst beim Lesen prüfen — verlagert den Fehler in die Anzeige und lässt den falschen Datensatz bestehen. Auf die Server Action vertrauen — genau die Annahme, die dieser Befund widerlegt hat.
+
+---
+
+## 024 — Der Beleg zeigt alles oder er entsteht nicht
+
+*Ergebnis des Spec-06-Reviews am 03.08.2026. Präzisiert 006 (Dual-Format).*
+
+**Kontext:** Ein ZUGFeRD-Beleg besteht aus zwei Darstellungen desselben Sachverhalts — dem Blatt für den Menschen und dem XML für die Maschine. Die normativen Prüfwerkzeuge decken nur die zweite ab: KoSIT prüft das XML, veraPDF die Formatkonformität des PDF. **Was auf dem Blatt steht, prüft keines von beiden.** Genau dort lagen alle fünf Befunde des Reviews: Ab 21 Positionen fehlte der Gesamtbetrag (kein Seitenumbruch), lange Wörter liefen über die Betragsspalten, und Zeichen ohne Glyphe verschwanden lautlos — ein Beleg an einen chinesischen Kunden zeigte den Empfängernamen gar nicht an. In allen Fällen: beide Validatoren grün.
+
+**Entscheidung:** Der Generator erzeugt entweder einen Beleg, der die Rechnung vollständig zeigt, oder gar keinen.
+
+1. **Vollständigkeit ist Layoutpflicht.** Der Satz bricht um, statt über den Blattrand zu laufen — Positionen, Summenblock, § 19-Hinweis und Bemerkung. Positionszeilen und der Summenblock werden nie über zwei Blätter zerrissen; mehrseitige Belege tragen eine Seitenzählung.
+2. **Was sich nicht darstellen lässt, wird abgelehnt, nicht ersetzt.** Zeichen ohne Glyphe in der Belegschrift führen zu `UnsupportedGlyphError` mit Nennung des Zeichens. Lieber kein Dokument als eines, dessen sichtbarer Teil eine Pflichtangabe verschweigt.
+3. **Was sich nicht schreiben lässt, wird vorher abgelehnt.** In XML unzulässige Zeichen führen zu `UnsupportedCharacterError` mit Feld- und Codepoint-Angabe — nicht zu einem `SXXP0003` aus dem Validator, das weder Feld noch Zeichen nennt.
+
+Alle drei sind Unterfälle derselben Regel wie AK „klarer Fehler statt stumm unvollständiges XML": Der Generator liefert ein vollständiges Ergebnis oder eine Begründung, nie etwas dazwischen.
+
+**Warum:** Ein Beleg, dessen Bild und Daten auseinanderfallen, ist genau das, was das Hybridformat ausschließen soll — und im Zweifel derjenige Teil, auf den sich der Empfänger beruft. Ein fehlender Gesamtbetrag ist zudem ein Verstoß gegen § 14 UStG, den kein Formatvalidator meldet.
+
+**Kosten, bewusst akzeptiert:** Nicht-lateinische Empfängernamen (CJK, Emoji, Arabisch, Hebräisch) sind damit bis auf Weiteres nicht abrechenbar. Die Lösung wäre eine Fallback-Schrift; Noto Sans CJK wiegt rund 16 MB und ginge in jedes Serverless-Bundle ein. Für einen heute deutschen Empfängerkreis ist das unverhältnismäßig — der Punkt steht im Backlog, mit dem Weg dorthin (Fallback nur für die betroffenen Felder).
+
+**Alternativen:** Überlaufenden Text abschneiden — macht die Unvollständigkeit unsichtbar statt sie zu verhindern. Fehlende Glyphen durch `?` ersetzen — verändert eine Pflichtangabe stillschweigend. Auf KoSIT und veraPDF vertrauen — genau die Annahme, die dieser Review widerlegt hat. Export verwerfen — hält 03 weiter blockiert, ohne dass die Palette dadurch besser wird.

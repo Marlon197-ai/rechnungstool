@@ -1,0 +1,148 @@
+import { logImportEvent } from "@/lib/import/log";
+import { ollamaConfigFromEnv, ping } from "@/lib/llm/ollama-client";
+
+import { createWorkerClient, readWorkerEnv } from "./env";
+import { claimAndProcess } from "./process";
+
+/**
+ * Der lokale Extraktions-Worker (guidelines 008).
+ *
+ * Er laeuft dort, wo auch Ollama laeuft, und **zieht** seine Arbeit: keine
+ * eingehende Verbindung, kein offener Port, kein Tunnel. Genau das macht
+ * guidelines 005 („Endpoint nicht oeffentlich erreichbar") einhaltbar, und
+ * nebenbei entfaellt jede Serverless-Timeout-Frage — kein Request wartet auf
+ * die Extraktion.
+ *
+ * Zwei Wege hinein, und beide werden gebraucht:
+ *
+ *  1. **Realtime** meldet neue und wieder freigegebene Jobs in Sekunden.
+ *     Realtime ist aber eine *Benachrichtigung*, keine Warteschlange: Ein
+ *     Ereignis, das waehrend eines Verbindungsabbruchs faellt, ist weg.
+ *  2. **Die Aufraeum-Runde** faehrt periodisch dieselbe Abfrage, die der
+ *     Claim benutzt. Sie holt nach, was Realtime verpasst hat, arbeitet den
+ *     Rueckstand vom Start ab und gibt abgelaufene Leases wieder frei.
+ *
+ * Der Worker verarbeitet **einen Job zur Zeit**. Das ist keine Vereinfachung,
+ * sondern die Hardware: Ein Pass belegt die GPU vollstaendig, zwei parallele
+ * Laeufe waeren zusammen langsamer als nacheinander.
+ */
+
+const env = readWorkerEnv();
+const supabase = createWorkerClient(env);
+const ollama = ollamaConfigFromEnv();
+
+/** Serialisiert die Arbeit — nur ein Job gleichzeitig. */
+let running: Promise<void> = Promise.resolve();
+let stopping = false;
+
+function enqueue(jobId: string): void {
+  if (stopping) return;
+
+  running = running.then(async () => {
+    if (stopping) return;
+
+    try {
+      await claimAndProcess(supabase, env, ollama, jobId);
+    } catch (error) {
+      // Ein unerwarteter Fehler darf die Schlange nicht abreissen lassen. Die
+      // Meldung kann Dokumentinhalt tragen, deshalb geht nur die Klasse ins
+      // Log — nicht der Text.
+      logImportEvent({ event: "stage_failed", jobId });
+      console.error(`[worker] unerwarteter Fehler: ${(error as Error).name}`);
+    }
+  });
+}
+
+/**
+ * Die Menge, die dieser Worker bearbeiten darf.
+ *
+ * Dieselbe Bedingung wie in `claim_import_job` — bewusst doppelt: Hier
+ * entscheidet sie, *wonach gesucht* wird, dort entscheidet sie **atomar**, wer
+ * den Job bekommt. Ein Treffer hier ist eine Vermutung, kein Anspruch.
+ */
+async function sweep(): Promise<void> {
+  const staleBefore = new Date(Date.now() - env.leaseSeconds * 1000).toISOString();
+
+  const { data, error } = await supabase
+    .from("import_jobs")
+    .select("id")
+    .eq("file_type", "pdf")
+    .or(`status.eq.uploaded,and(status.eq.extracting,claimed_at.lt.${staleBefore})`)
+    .order("created_at", { ascending: true })
+    .limit(20);
+
+  if (error || !data) return;
+
+  for (const job of data) {
+    enqueue(job.id);
+  }
+}
+
+async function main(): Promise<void> {
+  console.log(`[worker] ${env.workerId} startet`);
+
+  // Startcheck: Ohne Modell ist der Worker nutzlos, und das soll er beim Start
+  // sagen und nicht erst beim ersten Job — sonst faellt es dem Nutzer als
+  // haengender Import auf.
+  if (!(await ping(ollama))) {
+    console.error(
+      `[worker] Ollama unter ${ollama.baseUrl} nicht erreichbar. ` +
+        `Laeuft "ollama serve"? Der Worker wartet und versucht es weiter.`,
+    );
+  } else {
+    console.log(`[worker] Ollama erreichbar, Modell ${ollama.model}`);
+  }
+
+  const channel = supabase
+    .channel("import-jobs-worker")
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "import_jobs" },
+      (payload) => {
+        const job = payload.new as { id?: string; file_type?: string | null };
+        if (job.file_type === "pdf" && job.id) enqueue(job.id);
+      },
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "import_jobs" },
+      (payload) => {
+        // Nur der Ruecksprung auf `uploaded` ist interessant — das ist ein
+        // Retry oder ein freigegebener Job. Auf jedes UPDATE zu reagieren
+        // hiesse, auf die eigenen Schreibzugriffe zu reagieren.
+        const job = payload.new as {
+          id?: string;
+          status?: string;
+          file_type?: string | null;
+        };
+        if (job.file_type === "pdf" && job.status === "uploaded" && job.id) {
+          enqueue(job.id);
+        }
+      },
+    )
+    .subscribe((status) => {
+      console.log(`[worker] Realtime: ${status}`);
+    });
+
+  await sweep();
+  const timer = setInterval(() => void sweep(), env.sweepIntervalMs);
+
+  const shutdown = async (): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+
+    console.log("[worker] beendet sich, laufender Job wird abgewartet");
+    clearInterval(timer);
+    await running;
+    await supabase.removeChannel(channel);
+    process.exit(0);
+  };
+
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
+}
+
+main().catch((error: unknown) => {
+  console.error(`[worker] Start fehlgeschlagen: ${(error as Error).message}`);
+  process.exit(1);
+});
