@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "pdf-worker": "tsx scripts/sync-pdf-worker.ts",
     "worker": "tsx worker/index.ts",
     "fixtures": "tsx scripts/generate-fixtures.ts",
