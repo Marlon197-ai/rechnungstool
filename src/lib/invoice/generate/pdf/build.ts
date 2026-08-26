@@ -451,15 +451,38 @@ class Sheet {
   }
 }
 
+/**
+ * Weist dieser Beleg ueberhaupt Umsatzsteuer aus?
+ *
+ * Stehen ausschliesslich befreite Gruppen darauf — der Kleinunternehmerfall
+ * nach § 19 UStG (guidelines 019a: Kategorie `E`) —, entfallen die Spalte
+ * `USt.` und die Steuerzeile im Summenblock ganz. „Umsatzsteuer (steuerfrei)
+ * 0,00 €" liest sich wie „mit 0 % besteuert", und genau das ist § 19 nicht:
+ * Die Steuer wird nicht erhoben, nicht auf null gesetzt. Was der Beleg
+ * stattdessen traegt, ist der Befreiungsgrund unter den Summen.
+ *
+ * Bei gemischten Saetzen — auch wenn nur **eine** Gruppe besteuert ist —
+ * bleibt die Spalte stehen: Dort ist die Null eine Aussage ueber die Position
+ * und keine ueber den ganzen Beleg.
+ */
+function showsTax(totals: GenerationInput["totals"]): boolean {
+  return !(
+    totals.groups.length > 0 &&
+    totals.groups.every((group) => EXEMPT_CATEGORIES.has(group.taxCategory))
+  );
+}
+
 /** Kopfzeile der Positionstabelle. Wird auf jeder Seite wiederholt. */
-function drawTableHead(page: PDFPage, fonts: Fonts, startY: number): number {
+function drawTableHead(page: PDFPage, fonts: Fonts, startY: number, withTax: boolean): number {
   let y = startY;
 
   page.drawText("Pos.", { x: COL.pos, y, size: 8, font: fonts.bold, color: INK_MUTED });
   page.drawText("Beschreibung", { x: COL.description, y, size: 8, font: fonts.bold, color: INK_MUTED });
   drawRight(page, "Menge", COL.quantity, y, fonts.bold, 8, INK_MUTED);
   drawRight(page, "Einzelpreis", COL.unitPrice, y, fonts.bold, 8, INK_MUTED);
-  drawRight(page, "USt.", COL.rate, y, fonts.bold, 8, INK_MUTED);
+  if (withTax) {
+    drawRight(page, "USt.", COL.rate, y, fonts.bold, 8, INK_MUTED);
+  }
   drawRight(page, "Betrag netto", COL.net, y, fonts.bold, 8, INK_MUTED);
 
   y -= 7;
@@ -476,8 +499,9 @@ function drawTableHead(page: PDFPage, fonts: Fonts, startY: number): number {
 function drawLineTable(sheet: Sheet, fonts: Fonts, input: GenerationInput): void {
   const { draft, totals } = input;
   const descriptionWidth = COL.quantity - COL.description - 50;
+  const withTax = showsTax(totals);
 
-  sheet.y = drawTableHead(sheet.current, fonts, sheet.y);
+  sheet.y = drawTableHead(sheet.current, fonts, sheet.y, withTax);
 
   draft.lines.forEach((line, index) => {
     const wrapped = wrap(line.description, fonts.regular, 9.5, descriptionWidth);
@@ -485,7 +509,7 @@ function drawLineTable(sheet: Sheet, fonts: Fonts, input: GenerationInput): void
     const rowHeight = 13 * wrapped.length + 5;
 
     if (sheet.ensure(rowHeight)) {
-      sheet.y = drawTableHead(sheet.current, fonts, sheet.y);
+      sheet.y = drawTableHead(sheet.current, fonts, sheet.y, withTax);
     }
 
     const page = sheet.current;
@@ -496,7 +520,9 @@ function drawLineTable(sheet: Sheet, fonts: Fonts, input: GenerationInput): void
 
     drawRight(page, line.quantity, COL.quantity, y, fonts.regular, 9.5);
     drawRight(page, formatEuro(line.unitPrice), COL.unitPrice, y, fonts.regular, 9.5);
-    drawRight(page, formatRate(line.taxRate), COL.rate, y, fonts.regular, 9.5, INK_MUTED);
+    if (withTax) {
+      drawRight(page, formatRate(line.taxRate), COL.rate, y, fonts.regular, 9.5, INK_MUTED);
+    }
     drawRight(page, formatEuro(totals.lineNets[index]), COL.net, y, fonts.regular, 9.5);
 
     y -= 13;
@@ -521,12 +547,16 @@ function drawLineTable(sheet: Sheet, fonts: Fonts, input: GenerationInput): void
 function drawTotals(sheet: Sheet, fonts: Fonts, input: GenerationInput): void {
   const { totals, draft } = input;
   const labelX = COL.net - 150;
+  // Auf einem ausschliesslich befreiten Beleg entfaellt die Steuerzeile
+  // vollstaendig (siehe `showsTax`): Es bleiben Nettosumme und Gesamtbetrag,
+  // und die tragen dann denselben Wert.
+  const taxRows = showsTax(totals) ? totals.groups.length : 0;
 
   // Der Summenblock wird nie zerrissen: Er fragt vorab nach seiner vollen
   // Hoehe — Netto-Zeile, eine Zeile je Steuergruppe, Trennlinie, Gesamtbetrag.
   // Ein Gesamtbetrag allein auf einem Folgeblatt waere schlechter lesbar als
   // ein halb leeres Blatt davor.
-  sheet.ensure(14 + 14 * totals.groups.length + 40);
+  sheet.ensure(14 + 14 * taxRows + 40);
 
   const page = sheet.current;
   let y = sheet.y;
@@ -536,8 +566,9 @@ function drawTotals(sheet: Sheet, fonts: Fonts, input: GenerationInput): void {
   y -= 14;
 
   // Steueraufschluesselung pro Gruppe (BG-23) — bei gemischten Saetzen steht
-  // jede Gruppe einzeln. Genau das verlangt Spec 06.
-  for (const group of totals.groups) {
+  // jede Gruppe einzeln. Genau das verlangt Spec 06. Im § 19-Fall laeuft die
+  // Schleife nicht: `taxRows` ist dann 0.
+  for (const group of taxRows === 0 ? [] : totals.groups) {
     // Befreite Kategorien tragen keinen sinnvollen Satz — "Umsatzsteuer 0 % auf
     // 1.000,00 €" waere fuer den Empfaenger irrefuehrend. Die Menge kommt aus
     // der Engine (`EXEMPT_CATEGORIES`) und nicht als Literal: Der Vergleich auf
