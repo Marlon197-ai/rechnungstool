@@ -87,8 +87,20 @@ jobs:
 
       # `supabase start` wendet beim Hochfahren alle Migrationen der Reihe nach
       # an. Schlaegt eine fehl, bricht der Job hier ab — genau das ist der Test.
+      #
+      # Gestartet wird nur, was dieser Job anfasst. Der Lauf vom 26.08.2026
+      # (33006826907) brach ab, nachdem alle 30 Migrationen bereits sauber
+      # durch waren: `failed to bind host port for 0.0.0.0:54324` — der
+      # Mail-Container kollidierte mit etwas auf dem Runner. Ein Dienst, den
+      # der Job nie aufruft, darf ihn nicht rot machen. Der Wiederholungslauf
+      # war gruen, die Kollision also fluechtig; ausgeschlossen bleibt sie
+      # trotzdem, weil sie sonst irgendwann als „CI ist halt manchmal rot"
+      # durchgeht.
+      #
+      # `gotrue` und `storage-api` bleiben an: Sie bringen die Schemata `auth`
+      # und `storage` mit, auf denen Migrationen und Testskript aufsetzen.
       - name: Supabase lokal starten (wendet alle Migrationen an)
-        run: npx supabase start
+        run: npx supabase start -x mailpit,studio,edge-runtime,logflare,vector,imgproxy,realtime,supavisor
 
       - name: psql sicherstellen
         run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
