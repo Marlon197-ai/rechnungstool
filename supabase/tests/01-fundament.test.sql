@@ -16,6 +16,13 @@
 --
 -- Verifiziert am 26.07.2026 gegen Projekt gsdbnhwhvrptbwqiqbfb: sauberer Durchlauf,
 -- Projekt danach leer.
+--
+-- Nachgezogen am 26.08.2026 (Spec 15): Spec 05 hat am 03.08.2026 zur Regel
+-- gemacht, dass ein Beleg ohne Position nicht festgeschrieben werden kann und
+-- dass die uebergebenen Summen zu den Positionen passen muessen
+-- (`private.assert_invoice_totals`). Dieses Skript stammt von davor und lief
+-- seitdem gegen JEDE Umgebung rot — aufgefallen ist es erst, als der db-Job aus
+-- Spec 15 es zum ersten Mal automatisch ausfuehrte. Genau dafuer gibt es ihn.
 
 begin;
 do $$
@@ -78,12 +85,25 @@ begin
   if not ok then raise exception 'FAIL: invoice_counters direkt lesbar'; end if;
 
   -- AK: Nummernkreis lueckenlos trotz verworfenem Entwurf
+  --
+  -- Jeder Beleg, der festgeschrieben wird, traegt eine Position und passende
+  -- Summen. Beides verlangt `private.assert_invoice_totals` seit Spec 05
+  -- (20260803144628) — vorher ging auch ein leerer Beleg durch. Die Summen
+  -- werden mitgegeben statt aus der Zeile gelesen, weil `invoices.total_*` per
+  -- Default auf 0 steht und die App sie im Preflight berechnet (Spec 07).
   insert into public.invoices (organization_id, issue_date) values (org_a, date '2026-03-01') returning id into i1;
   insert into public.invoices (organization_id, issue_date) values (org_a, date '2026-03-02') returning id into i2;
   insert into public.invoices (organization_id, issue_date) values (org_a, date '2026-03-03') returning id into i3;
-  n1 := public.finalize_invoice(i1, v_token, public.invoice_fingerprint(i1));
-  delete from public.invoices where id = i2;   -- Entwurf, erlaubt
-  n3 := public.finalize_invoice(i3, v_token, public.invoice_fingerprint(i3));
+  insert into public.invoice_items (invoice_id, position, description, quantity, unit_price, tax_rate, line_net)
+  values (i1, 1, 'Beratung', 1, 100, 19, 100),
+         (i3, 1, 'Beratung', 1, 100, 19, 100);
+  n1 := public.finalize_invoice(i1, v_token, public.invoice_fingerprint(i1),
+          p_total_net => 100, p_total_tax => 19, p_total_gross => 119,
+          p_tax_breakdown => '[{"taxableAmount": 100, "taxAmount": 19}]'::jsonb);
+  delete from public.invoices where id = i2;   -- Entwurf ohne Position, erlaubt
+  n3 := public.finalize_invoice(i3, v_token, public.invoice_fingerprint(i3),
+          p_total_net => 100, p_total_tax => 19, p_total_gross => 119,
+          p_tax_breakdown => '[{"taxableAmount": 100, "taxAmount": 19}]'::jsonb);
   if n1 <> 'RE-2026-0001' then raise exception 'FAIL Nummer1: %', n1; end if;
   if n3 <> 'RE-2026-0002' then raise exception 'FAIL Nummer3 (Luecke): %', n3; end if;
 
@@ -98,7 +118,9 @@ begin
   insert into public.invoices (organization_id) values (org_a) returning id into vid;
   insert into public.invoice_items (invoice_id, position, description, quantity, unit_price, tax_rate, line_net)
     values (vid, 1, 'Beratung', 10, 100, 19, 1000) returning id into item;
-  perform public.finalize_invoice(vid, v_token, public.invoice_fingerprint(vid));
+  perform public.finalize_invoice(vid, v_token, public.invoice_fingerprint(vid),
+            p_total_net => 1000, p_total_tax => 190, p_total_gross => 1190,
+            p_tax_breakdown => '[{"taxableAmount": 1000, "taxAmount": 190}]'::jsonb);
 
   ok := false;
   begin update public.invoice_items set invoice_id = draft where id = item;
