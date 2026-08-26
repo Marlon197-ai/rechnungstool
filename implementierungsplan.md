@@ -25,7 +25,7 @@ Schnitt und Reihenfolge beruhen auf den Findings aus `references/discovery.md` u
 | 12 | Dashboard & Umsatz-Ansicht | `specs/12-dashboard-umsatz.md` | 09 | ✅ |
 | 13 | Kleinunternehmer-Modus & PDF-Rechnung | `specs/13-kleinunternehmer-pdf.md` | 06, 07 | ⏳ |
 | 14 | DSGVO Soft-Delete & Admin-Pfad | `specs/14-dsgvo-soft-delete.md` | 01 | 🚧 (13.08.2026 gebaut und verifiziert: DB-Tests, E2E, Visual Loop, Prüfungszugriff geübt; offen bleibt allein der `--apply`-Lauf von `tools/purge-storage.ts` — braucht den Service-Role-Key) |
-| 15 | Git, GitHub & CI | `specs/15-git-ci.md` | — | ⏳ |
+| 15 | Git, GitHub & CI | `specs/15-git-ci.md` | — | ✅ (26.08.2026: Repo privat auf GitHub, CI in drei Jobs grün, Probe-PR #1 gemerged. Zwei Kriterien bewusst offen → 16: Branch-Protection ist im Free-Plan für private Repos gesperrt, `.env.local.example` ist nicht gegengeprüft) |
 | 16 | Deployment (Vercel, Container, Prod-DB) | `specs/16-deployment.md` | 15, 07 | ⏸️ zurückgestellt |
 
 Specs werden **just-in-time** ausgeschrieben, kurz bevor das Paket dran ist — nur Spec 01 ist bereits voll detailliert (Phase-4-Entscheidung: ausführliche Specs veralten, bevor sie gebaut werden). Die Datei-Referenz oben existiert erst, sobald die Spec geschrieben ist.

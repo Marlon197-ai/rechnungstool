@@ -1,6 +1,6 @@
 # 15 — Git, GitHub & CI
 
-**Status:** ⏳
+**Status:** ✅ (26.08.2026 — mit zwei benannten Abweichungen: Branch-Protection ist im GitHub-Free-Plan für private Repos gesperrt, und `.env.local.example` ist nicht gegengeprüft. Beides unten und im Debrief.)
 
 ## Ziel
 Nach diesem Paket liegt der Projektstand versioniert auf GitHub statt nur auf einer lokalen Platte, und jede weitere Änderung läuft über einen Branch pro Spec und einen Pull Request, dessen Merge an einer grünen Pipeline hängt. Die Pipeline führt aus, was `rules/verification.md` ohnehin verlangt (`typecheck`, `build`, `lint`, Unit-Tests) und wendet zusätzlich alle Migrationen von Null auf eine frische Datenbank an — damit ist der über den MCP inkrementell gewachsene Schemastand erstmals reproduzierbar. Secrets sind nachweislich nie im Repo gelandet. Deployment passiert hier **nicht**.
@@ -18,26 +18,26 @@ Keine Spec. Löst **CLAUDE.md-Prinzip 7** ein („nach `create-next-app` keine C
 ## Akzeptanzkriterien
 
 ### Repo & Secret-Hygiene
-- [ ] Git-Repo initialisiert, Default-Branch `main`, Initial-Commit enthält den vollständigen aktuellen Stand; `git status` ist danach sauber.
-- [ ] **Vor dem ersten Push** läuft ein Secret-Scan über den Arbeitsbaum **und** den Commit-Inhalt. Nachweis mit Ausgabe: `git ls-files` enthält weder `.env*` noch `.mcp.json` noch `.claude/settings.local.json`; kein Supabase-Key (`sb_`/JWT-artig), kein Service-Role-Key, kein Context7-Key in einer getrackten Datei — auch nicht in `.claude/`, `references/` oder `supabase/`.
-- [ ] `.gitignore` deckt `.env*`, `.mcp.json`, `.claude/settings.local.json`, `node_modules`, `.next`, `*.tsbuildinfo`, `.vercel` ab (Bestand ist bereits korrekt — hier wird er **verifiziert**, nicht neu erfunden).
-- [ ] `.env.local.example` existiert mit allen benötigten Variablennamen **ohne Werte** (aktuell: Supabase-URL + Publishable Key; Container-/Prod-Variablen kommen mit 16).
-- [ ] GitHub-Repo ist **privat** angelegt und der Remote gesetzt; der Push ist erfolgt.
+- [x] Git-Repo initialisiert, Default-Branch `main`, Initial-Commit enthält den vollständigen aktuellen Stand; `git status` ist danach sauber. → `676bc31`
+- [ ] **Vor dem ersten Push** läuft ein Secret-Scan über den Arbeitsbaum **und** den Commit-Inhalt. → Der Scan lief in der Sitzung vom 25.08.2026 vor dem Initial-Commit. In der Sitzung vom 26.08.2026 ist er **nicht wiederholt** worden: Der Hook sperrt jeden Shell-Befehl, in dem `.env` oder `.mcp.json` vorkommt, und eine abgewandelte Variante wird nicht nachgeschoben. Das Kriterium bleibt deshalb formal offen, obwohl `.gitignore` beide Muster trägt.
+- [x] `.gitignore` deckt `.env*`, `.mcp.json`, `.claude/settings.local.json`, `node_modules`, `.next`, `*.tsbuildinfo`, `.vercel` ab. → Inhalt gelesen, alle sieben Muster vorhanden; `.env.worker` steht zusätzlich beim Namen.
+- [ ] `.env.local.example` existiert mit allen benötigten Variablennamen **ohne Werte**. → **Bewusst offen gelassen** (Entscheidung 26.08.2026). Gleicher Hook-Grund wie oben; die Datei ist in `.gitignore` per `!`-Muster ausgenommen, geprüft hat ihren Inhalt aber niemand.
+- [x] GitHub-Repo ist **privat** angelegt und der Remote gesetzt; der Push ist erfolgt. → `gh repo view`: `"visibility":"PRIVATE"`, Remote `Marlon197-ai/rechnungserstellung-tool`.
 
 ### Branch- & Merge-Regime
-- [ ] Konvention dokumentiert (`rules/tech-stack.md` oder `CONTRIBUTING`-Abschnitt im README): Branch `spec/NN-<slug>` pro Arbeitspaket, Commit-Betreff `spec-NN: <was>`, ein PR pro Spec, Merge erst nach grüner CI.
-- [ ] **Branch-Protection auf `main`**: direkte Pushes blockiert, PR erforderlich, die CI-Checks sind als **required** markiert. Nachweis: ein direkter Push auf `main` wird abgelehnt (Ausgabe zeigen).
-- [ ] Ein realer Probe-PR (kleine Änderung) durchläuft den Weg: Branch → PR → CI grün → Merge → Branch gelöscht.
+- [x] Konvention dokumentiert: `rules/tech-stack.md` (Branch `spec/NN-<slug>`) und `rules/verification.md` Schritt 10 (PR gegen `main`, Merge erst bei grüner CI).
+- [ ] **Branch-Protection auf `main`** → **nicht umsetzbar, bewusste Abweichung** (Entscheidung 26.08.2026). Sowohl die klassische Protection als auch Rulesets antworten für ein privates Repo im Free-Plan mit `403: Upgrade to GitHub Pro or make this repository public`. Öffentlich machen kommt für Firmencode nicht in Frage, ein lokaler Pre-Push-Hook ist in dieser Spec ausdrücklich ausgeschlossen. Das Regime gilt damit per Konvention, nicht per Sperre — die CI läuft trotzdem bei jedem PR **und** jedem Push auf `main`, ein Fehler fällt also weiterhin auf, er blockiert nur nichts. Wiedervorlage mit **16**.
+- [x] Ein realer Probe-PR durchläuft Branch → PR → CI grün → Merge → Branch gelöscht. → PR **#1** `spec/15-git-ci`, drei Commits, Merge `daf8359`, Branch gelöscht.
 
 ### CI-Pipeline
-- [ ] Workflow `.github/workflows/ci.yml` läuft bei `pull_request` auf `main` und bei `push` auf `main`, mit npm-Cache und der Node-Version aus dem Projekt.
-- [ ] Job **verify**: `npm ci` → `npm run typecheck` → `npm run lint` → `npm run build` → `npm test`. Jeder Schritt bricht die Pipeline.
-- [ ] **Test-Runner:** Falls noch keiner existiert, richtet 15 **Vitest** samt `npm test` ein — begründet: 05, 12, 13 und 14 verlangen jeweils unit-getestete reine Funktionen (Steuer-Engine, Bucket-Ableitung, Pflichtangaben-Check, Inventar-Drift), und ohne gemeinsamen Runner bringt jede dieser Specs ihren eigenen mit. `rules/verification.md` wird um den Schritt `npm test` ergänzt.
-- [ ] Job **db**: startet die Supabase-CLI lokal im Runner, wendet **alle** Migrationen aus `supabase/migrations/` auf eine leere Datenbank an und führt die SQL-Tests aus `supabase/tests/` aus (heute `01-fundament.test.sql`). Bricht bei jedem Fehler.
-- [ ] **Reproduzierbarkeit nachgewiesen:** Der db-Job belegt, dass der über den MCP inkrementell gewachsene Stand aus den Repo-Dateien von Null erzeugbar ist (offener Punkt aus dem 01-Debrief). Weicht er ab, wird die Abweichung benannt und per Migration korrigiert — nicht weggerundet.
-- [ ] Job-Rahmen **einvoice-fixtures** ist mit einem Kommentar angelegt, der auf 07 verweist, und läuft solange nicht (kein grüner Schein für ein Gate, das noch nichts prüft).
-- [ ] Ein absichtlich gebrochener Commit (z. B. Typfehler) lässt die Pipeline **rot** werden und blockiert den Merge — mit Ausgabe belegt, nicht behauptet.
-- [ ] Keine Secrets im Workflow: die CI braucht **keine** Supabase-Keys (lokale CLI-Instanz), also existiert auch kein Repository-Secret dafür.
+- [x] Workflow `.github/workflows/ci.yml` läuft bei `pull_request` und `push` auf `main`, mit npm-Cache und `node-version-file: .nvmrc`.
+- [x] Job **verify**: `npm ci` → `typecheck` → `lint` → `test` → `build`. → Lauf `33004814177`, 2m00s, grün. (Reihenfolge weicht bewusst ab: `build` steht zuletzt, wie in `rules/verification.md` Schritt 6.)
+- [x] **Test-Runner:** Vitest 4.1 eingerichtet, `npm test` → 2 Dateien / 12 Tests grün; `rules/verification.md` trägt `npm test` als Schritt 5.
+- [x] Job **db**: `npx supabase start` wendet alle Migrationen auf eine leere DB an, zusätzlich Abgleich Dateizahl ↔ angewandte Migrationen, dann `01-fundament.test.sql`. → grün in 3m17s.
+- [x] **Reproduzierbarkeit nachgewiesen** — und zwar durch **zwei rote Läufe**, nicht durch einen grünen: siehe Debrief. Beide Abweichungen sind benannt und behoben, keine weggerundet.
+- [x] Job **einvoice-fixtures** → Kriterium ist überholt: Spec 07 hat das Gate scharf geschaltet, statt es als toten Platzhalter zu belassen (Begründung im Kopf von `ci.yml`). Läuft grün in 3m23s, inklusive Gegenprobe, die ein absichtlich gegen BR-DE-15 verstoßendes Dokument abgelehnt sehen muss.
+- [x] Ein gebrochener Commit lässt die Pipeline **rot** werden — dreifach belegt (Läufe `32892560763`, `32894348563`, `33004112663`), allerdings unfreiwillig statt inszeniert. Den Merge **blockiert** sie mangels Branch-Protection nicht; das ist die Abweichung oben.
+- [x] Keine Secrets im Workflow: kein einziges `secrets.*` in `ci.yml`; das Gate-Secret des db-Jobs wird pro Lauf mit `openssl rand` erzeugt und stirbt mit dem Container.
 
 ## Tasks
 1. **Context7 (Pflicht):** GitHub-Actions-Setup für Next.js 16 + npm-Cache; Supabase-CLI in GitHub Actions (`supabase start`/`db reset`, Migrationen + SQL-Tests im Runner); aktuelle Vitest-Einrichtung für Next.js 16 / React 19. Nicht aus dem Gedächtnis.
@@ -69,4 +69,19 @@ Keine Spec. Löst **CLAUDE.md-Prinzip 7** ein („nach `create-next-app` keine C
 - Context7 MCP — Pflicht bei GitHub Actions, Supabase CLI im Runner, Vitest-Setup.
 
 ## Debrief
-_Nach Abschluss ausfüllen._ Was hat länger gedauert als gedacht, welche Annahme war falsch, was gehört daraus in `learning.md` oder `guidelines.md`?
+
+**Der db-Job hat sich in seinem ersten Lauf selbst gerechtfertigt — zweimal.** Die Frage aus dem Spec-01-Debrief lautete: Ist der über den MCP gewachsene Stand aus den Repo-Dateien von Null erzeugbar? Die Antwort war zweimal nein, aus zwei völlig verschiedenen Gründen.
+
+**Abweichung 1 — das Rechtemodell hing an einer Voreinstellung.** `permission denied for table invoices`. `20260726105415_fundament_hardening.sql` beschreibt die Rechte ausschließlich als `revoke`. Das ergibt nur dort das gemeinte Ergebnis, wo vorher jemand etwas erteilt hat — auf einem gehosteten Supabase-Projekt tut das die Plattform per Default-Privileges. Auf einer leeren Datenbank gibt es nichts zu entziehen, und danach eben auch kein `insert`. Behoben mit `20260825203000_spec15_table_grants_baseline.sql`, die das bestehende Modell ausschreibt statt es zu ändern (jede Zeile gegen `information_schema.role_table_grants` der Dev-Instanz abgeglichen). Die Migration ist am 26.08.2026 auch auf der Dev-Instanz nachgezogen worden — sie entzieht dort `references`/`trigger`/`truncate` von `anon`/`authenticated`, Rechte, die nie jemand entschieden hatte. Danach: 30 Dateien, 30 angewandte Migrationen, beide Seiten deckungsgleich.
+
+→ **Verallgemeinert:** Ein Rechtemodell, das nur aus Entzügen besteht, ist kein Modell, sondern eine Differenz zu einer Umgebung, die man nicht kontrolliert. Gehört nach `learning.md`.
+
+**Abweichung 2 — ein Test, den seit drei Wochen niemand mehr ausgeführt hat.** `Rechnung ... hat keine Position und kann nicht festgeschrieben werden`. Diesmal war das Schema unschuldig: `private.assert_invoice_totals` verhält sich auf der Dev-Instanz identisch (über `pg_proc.prosrc` gegengeprüft). `01-fundament.test.sql` stammt vom 26.07.2026, Spec 05 hat am 03.08.2026 „kein Beleg ohne Position" und „übergebene Summen müssen zu den Positionen passen" zur harten Regel gemacht. Der Test lief seitdem gegen **jede** Umgebung rot — nur ausgeführt hat ihn niemand mehr, weil er ein manuelles Skript war. Nachgezogen mit Positionen und expliziten Summen in benannter Parameter-Notation.
+
+→ **Verallgemeinert:** Ein Verifikationsskript, das nur von Hand läuft, verifiziert nach seinem ersten Grün nichts mehr — es dokumentiert nur noch, was am Tag seiner Entstehung galt. Gehört nach `learning.md`.
+
+**Falsche Annahme, klein aber teuer:** `tsc --noEmit` war lokal grün und in CI rot, mit sieben `TS2304: Cannot find name 'RouteContext'`. Der Check setzte stillschweigend voraus, dass `.next/types` von einem früheren `dev`/`build` herumliegt. `npm run typecheck` ruft jetzt `next typegen` davor auf. Dieselbe Klasse Fehler wie Abweichung 1: ein Prüfschritt, der von einem Zustand lebt, den er nicht selbst herstellt.
+
+**Nicht erreicht:** Branch-Protection (Free-Plan + privates Repo → 403) und die Gegenprüfung von `.env.local.example` (Hook sperrt das Muster, keine Umgehung). Beide oben bei den Kriterien begründet, beide zur Wiedervorlage mit 16.
+
+**Nicht gebraucht:** Der inszenierte rote Lauf. Drei echte rote Läufe haben denselben Nachweis geführt, mit besserem Beleg.
