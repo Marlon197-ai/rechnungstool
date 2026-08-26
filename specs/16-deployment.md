@@ -23,10 +23,8 @@ Nach diesem Paket läuft die App unter einer echten URL auf Vercel gegen ein **e
 - [ ] Eigenes Prod-Projekt in der **EU-Region** angelegt (Region dashboard-seitig bestätigt — offener Punkt aus dem 01-Debrief); das bestehende Projekt bleibt Dev.
 - [ ] Alle Migrationen aus `supabase/migrations/` per **CLI** (`supabase db push`) angewendet, **nachdem** `list_migrations` gegen die Dateinamen geprüft wurde (Reconciliation-Hinweis aus dem 01-Debrief). Keine Hand-Migration über Dashboard oder MCP gegen Prod.
 - [ ] `get_advisors` (security **und** performance) gegen Prod ohne Findings.
-- [ ] Sto```python
-rage-Bucket samt RLS-Policies in Prod vorhanden; RLS-Trennung mit zwei echten Prod-Konten nachgewiesen (Testkonten danach entfernt).
-- [ ] A
-```uth-Konfiguration in Prod gesetzt: Site-URL, Redirect-URLs, „Confirm signup"-Vorlage auf `token_hash` (offener Handoff-Punkt aus dem 02-Changelog-Eintrag).
+- [ ] Storage-Bucket samt RLS-Policies in Prod vorhanden; RLS-Trennung mit zwei echten Prod-Konten nachgewiesen (Testkonten danach entfernt).
+- [ ] Auth-Konfiguration in Prod gesetzt: Site-URL, Redirect-URLs, „Confirm signup"-Vorlage auf `token_hash` (offener Handoff-Punkt aus dem 02-Changelog-Eintrag).
 - [ ] Der zeitgesteuerte Lauf aus 14 ist in Prod aktiv und einmal nachweislich gelaufen.
 
 ### Vercel
@@ -41,6 +39,10 @@ rage-Bucket samt RLS-Policies in Prod vorhanden; RLS-Trennung mit zwei echten Pr
 - [ ] **Nicht ohne Token erreichbar:** Aufruf ohne bzw. mit falschem Bearer-Token → 401, mit gültigem Token → Prüfergebnis. Der Token liegt nur in der Vercel-Server-Env und in den Fly-Secrets, nie im Repo, nie im Client, nie im Log.
 - [ ] **Laufzeit-Gate in Produktion belegt:** eine echte Finalisierung in Prod läuft über den deployten Container; eine absichtlich ungültige Rechnung wird in Prod abgelehnt und **verbrennt keine Nummer** (Guideline 009 + Gap-Sicherheit aus 07).
 - [ ] Container-Logs enthalten keine PII, keine Beträge, keine Dokumentinhalte.
+
+### Übernommen aus 15 (26.08.2026)
+- [ ] **Branch-Protection auf `main`**: direkte Pushes blockiert, PR erforderlich, `verify`/`db`/`einvoice-fixtures` als **required checks**. Nachweis: ein direkter Push auf `main` wird abgelehnt. In 15 nicht umsetzbar — GitHub antwortet für ein privates Repo im Free-Plan sowohl bei der klassischen Protection als auch bei Rulesets mit `403: Upgrade to GitHub Pro or make this repository public`. Setzt also ein Konto-Upgrade voraus; solange gilt das Merge-Regime per Konvention, nicht per Sperre.
+- [ ] `.env.local.example` existiert mit allen benötigten Variablennamen **ohne Werte**. In 15 offen geblieben, weil der Hook jeden Shell-Befehl mit dem Muster `.env` sperrt. Spätestens hier fällig, weil 16 die Env-Matrix ohnehin auseinandersortiert (Container-URL/-Token server-side, nur zwei `NEXT_PUBLIC_*`).
 
 ### Übergreifend
 - [ ] Ein **Runbook** `references/runbooks/deployment.md`: Erst-Setup, Migrationspfad, Secret-Rotation, Rollback (Vercel-Redeploy + Fly-Release), Was-wenn-Container-tot (Finalisieren blockiert — bewusst, kein Bypass).
