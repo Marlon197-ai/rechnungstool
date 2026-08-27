@@ -1,6 +1,6 @@
 # 08 — Storno
 
-**Status:** 🚧 (Reviews 06.08.2026 B1–B6 und 07.08.2026 R1 behoben, End-to-End-Lauf steht aus)
+**Status:** ✅ (Reviews 06.08.2026 B1–B6 und 07.08.2026 R1 behoben; End-to-End-Lauf am 27.08.2026 gegen die laufende App grün — zwölf Abschnitte, `RE-2026-0004` finalisiert und mit `RE-2026-0005` storniert, Storno-Beleg normativ gültig in KoSIT-XRechnung, KoSIT-ZUGFeRD und veraPDF)
 
 ## Ziel
 Nach diesem Paket kann eine finalisierte Rechnung storniert werden. Der Storno ist ein **eigener Beleg** (Guideline 010): eine neue Rechnung mit eigener Nummer aus demselben Kreis, `document_type = 384`, negativen Beträgen als exaktes Spiegelbild des Originals, `cancels_invoice_id` auf das Original und einer Referenz auf dessen Nummer (BT-25). Er entsteht in **einem bestätigten Schritt** — automatisch gespiegelt, ohne Bearbeitung — und läuft durch dieselbe gap-sichere Finalisierungs-Maschinerie wie eine reguläre Rechnung (Preflight-Validierung → Nummer → Artefakte → Archiv). Danach geht das Original auf `status = cancelled`, wobei ausschließlich die vom DB-Trigger erlaubten Storno-Felder gesetzt werden. Beide Belege bleiben unveränderbar.

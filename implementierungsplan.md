@@ -18,7 +18,7 @@ Schnitt und Reihenfolge beruhen auf den Findings aus `references/discovery.md` u
 | 05 | InvoiceDraft & Rechnungs-Formular | `specs/05-invoicedraft-formular.md` | 04 | ✅ |
 | 06 | E-Rechnung-Generator (CII + PDF/A-3b) | `specs/06-erechnung-generator.md` | 05 | ✅ |
 | 07 | Validierungs-Container & Finalisierung | `specs/07-validierung-finalisierung.md` | 06 | ✅ (Review 04.08.2026: S1–S7 behoben; End-to-End-Lauf und Visual Loop am 05.08.2026 grün — offen bleibt nur der Container-Bau → 16) |
-| 08 | Storno | `specs/08-storno.md` | 07 | 🚧 (Reviews 06.08.2026 B1–B6 und 07.08.2026 R1 behoben, DB-seitig belegt; Fixtures stehen seit 22.08.2026 als `supabase/fixtures/08-storno-e2e.sql` — offen bleibt allein der End-to-End-Lauf für B2/B3/B4 und R1, er braucht `FINALIZE_GATE_SECRET` im Dev-Server) |
+| 08 | Storno | `specs/08-storno.md` | 07 | ✅ (27.08.2026: End-to-End-Lauf gegen die laufende App grün, B2/B3/B4 und R1 damit gegen die echten Route Handler belegt) |
 | 09 | Rechnungsliste, Detail & Export | `specs/09-rechnungsliste-export.md` | 07 | ✅ |
 | 10 | Import-Pipeline (Worker, Extraktion, Parser) | `specs/10-import-pipeline.md` | 05, 03 | 🚧 |
 | 11 | Import-Review (Split-View) | `specs/11-import-review.md` | 10, 05 | ✅ |

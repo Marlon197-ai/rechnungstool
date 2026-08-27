@@ -519,15 +519,41 @@ async function main(): Promise<void> {
   }
   check("POST /storno greift ab dem 11. Versuch", postLimited > 0, `${postLimited} von 12 mit 429`);
 
+  // Die Seite braucht zwei Korrekturen gegenueber der ersten Fassung, beide am
+  // 27.08.2026 gemessen, nicht vermutet:
+  //
+  //   1. Sie muss auf eine **noch stornierbare** Rechnung zielen. Auf der
+  //      soeben stornierten greift `stornoGuard` und leitet um — und der steht
+  //      VOR `checkRateLimit`. Eine Flut dorthin verbraucht den Zaehler nicht.
+  //   2. Der zu lange Grund flutet zwar guenstig (kein Preflight, kein JVM) und
+  //      verbraucht den Zaehler, aber die Meldung bleibt unsichtbar: In der
+  //      Seite gewinnt `if (!parsedReason.ok)` gegen `else if (!limit.allowed)`.
+  //      Sichtbar wird die Grenze deshalb erst bei einem **gueltigen** Grund.
+  //
+  // Beides zusammen bleibt billig: Die Flut startet keine JVM, und der eine
+  // gueltige Aufruf danach wird vom Zaehler abgewiesen, bevor der Preflight
+  // laeuft.
+  // Bewusst **keine** feste Anzahl: Der Bucket fuellt kontinuierlich nach und
+  // behaelt seinen Stand ueber Laeufe hinweg (der Dev-Server ist ein
+  // langlebiger Prozess). „Nach genau 32 Aufrufen" ist deshalb keine stabile
+  // Zusicherung — am 27.08.2026 blieben 32 still, waehrend 22 kurz darauf
+  // griffen. Zugesichert wird, DASS die Grenze greift, mit einer Obergrenze,
+  // damit eine kaputte Begrenzung nicht in eine Endlosschleife laeuft.
   let pageLimited = false;
-  for (let i = 0; i < 32; i += 1) {
-    const response = await get(
-      `/rechnungen/${invoiceId}/stornieren?grund=${encodeURIComponent(tooLong)}`,
-      cookieA,
-    );
-    if (/Zu viele Prüfungen in kurzer Folge/.test(response.body)) pageLimited = true;
+  let versuche = 0;
+  while (brokenId && !pageLimited && versuche < 60) {
+    await get(`/rechnungen/${brokenId}/stornieren?grund=${encodeURIComponent(tooLong)}`, cookieA);
+    versuche += 1;
+
+    if (versuche % 10 === 0) {
+      const probe = await get(
+        `/rechnungen/${brokenId}/stornieren?grund=${encodeURIComponent("Rate-Limit-Probe")}`,
+        cookieA,
+      );
+      pageLimited = /Zu viele Prüfungen in kurzer Folge/.test(probe.body);
+    }
   }
-  check("Storno-Seite greift ebenfalls", pageLimited);
+  check("Storno-Seite greift ebenfalls", pageLimited, `nach ${versuche} Aufrufen`);
 
   console.log(
     `\nSTORNO-E2E ${failures === 0 ? "GRÜN" : `ROT: ${failures} Abweichung(en)`}` +
