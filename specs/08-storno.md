@@ -1,12 +1,12 @@
 # 08 — Storno
 
-**Status:** 🚧 (Reviews 06.08.2026 B1–B6 und 07.08.2026 R1 behoben, End-to-End-Lauf steht aus)
+**Status:** ✅ (Reviews 06.08.2026 B1–B6 und 07.08.2026 R1 behoben; Nachlese 28.08.2026: Vitest-Abdeckung für den Builder, SQL-Test 08 in der CI, 401 statt 403 ohne Sitzung, Rate-Limit vor Grundprüfung; End-to-End-Lauf am 27.08.2026 gegen die laufende App grün — zwölf Abschnitte, `RE-2026-0004` finalisiert und mit `RE-2026-0005` storniert, Storno-Beleg normativ gültig in KoSIT-XRechnung, KoSIT-ZUGFeRD und veraPDF)
 
 ## Ziel
 Nach diesem Paket kann eine finalisierte Rechnung storniert werden. Der Storno ist ein **eigener Beleg** (Guideline 010): eine neue Rechnung mit eigener Nummer aus demselben Kreis, `document_type = 384`, negativen Beträgen als exaktes Spiegelbild des Originals, `cancels_invoice_id` auf das Original und einer Referenz auf dessen Nummer (BT-25). Er entsteht in **einem bestätigten Schritt** — automatisch gespiegelt, ohne Bearbeitung — und läuft durch dieselbe gap-sichere Finalisierungs-Maschinerie wie eine reguläre Rechnung (Preflight-Validierung → Nummer → Artefakte → Archiv). Danach geht das Original auf `status = cancelled`, wobei ausschließlich die vom DB-Trigger erlaubten Storno-Felder gesetzt werden. Beide Belege bleiben unveränderbar.
 
 ## Abhängigkeiten
-- **Spec 07** (Finalisierung + Validierungs-Container): Der Storonment%3Aread+environment%3Awrite+storage%3Aread+storage%3Awrite&resource=https%3A%2F%2Fmcp.supabase.com%2Fmcp%3Fproject_ref%3Dgsdbnhwhvrptbwqiqbfb bitrno nutzt die Preflight→Nummer→Artefakte→Archiv-Maschinerie unverändert. Der Storno-Beleg ist selbst eine E-Rechnung und muss KoSIT/veraPDF-valide sein.
+- **Spec 07** (Finalisierung + Validierungs-Container): Der Storno nutzt die Preflight→Nummer→Artefakte→Archiv-Maschinerie unverändert. Der Storno-Beleg ist selbst eine E-Rechnung und muss KoSIT/veraPDF-valide sein.
 - **Spec 01** (Trigger + `finalize_invoice`): Der Übergang `finalized → cancelled` ist DB-seitig auf `status`, `cancelled_at`, `cancelled_by_invoice_id` beschränkt; `document_type`-Check (380/384) und die Storno-Spalten existieren.
 - **Spec 05/06**: Datenmodell (`cancels_invoice_id`, negative Beträge, `tax_breakdown`) und Generator (der 384 mit negativen Beträgen serialisiert).
 
@@ -95,3 +95,19 @@ Dazu die beiden Symmetriefehler gegenüber Spec 07: kein Rate-Limit im Storno-Pf
 **Offen bleibt:** der End-to-End-Lauf, jetzt für B2/B3/B4 **und** R1.
 
 **Offen (Handoff, nicht Spec 08).** 12 Storage-Artefakte aus den Verifikationsläufen liegen noch im Bucket: `storage.protect_delete()` blockt direkte SQL-Löschungen, und auf `storage.objects` gibt es bewusst keine `delete`-Policy. Zum Aufräumen braucht es die Storage-API mit Service-Role-Key oder das Dashboard. Außerdem: vier Spec-07-Migrationen existieren remote, aber ohne lokale Datei (`tax_category_comment_019a`, `invoice_artifacts_storage`, `is_member_path_grants`, `finalize_invoice_with_snapshot`) — Stolperfalle für die CI-Reconciliation in Spec 15, in `backlog.md` vermerkt.
+
+### Nachlese 28.08.2026 — was den Nachweis trug und was ihn nur behauptete
+
+**Der grüne End-to-End-Lauf vom 27.08.2026 hat eine Lücke zugedeckt, statt sie zu schließen.** Spec 08 war nach ihm ✅ — und `npm test` berührte das Paket mit keiner Zeile. Der Cent-genaue Spiegel, das erste Akzeptanzkriterium, hing an drei Dingen, von denen keines automatisch läuft: einem Argument im Kommentar (`ROUND_HALF_UP` ist vorzeichensymmetrisch), `scripts/check-storno.ts` (kein Teil irgendeiner Pipeline) und einem E2E-Lauf, der **seine eigenen Fixtures verbraucht** und deshalb nicht wiederholbar ist. Ein Nachweis, den man nicht zweimal führen kann, ist kein Regressionsschutz.
+
+`tests/storno.test.ts` schließt genau das und nicht mehr: die reinen Funktionen (`buildStornoDraft`, `stornoGuard`, `parseStornoReason`) über **alle** Fixtures, inklusive `gemischt-19-7` (zwei Steuergruppen) und `kleinunternehmer-e` (befreite Gruppe) — die Gruppenebene ist die, auf der R1 am 07.08.2026 eine Umschichtung gefunden hat, die die reine Summenprüfung durchgelassen hätte. Die Testzeile entsteht über `invoiceRow`/`itemRows`, dieselbe Projektion, mit der die Anwendung schreibt; eine von Hand gepflegte zweite Abbildung wäre die Sorte Aufbau, die noch besteht, wenn die Aussage längst weg ist.
+
+**Dasselbe Muster eine Ebene tiefer:** `supabase/tests/08-storno.test.sql` deckt sieben DB-Zusicherungen ab und lief seit dem 06.08.2026 ausschließlich von Hand — und genau daran hing schon einmal ein Befund (B6: drei Tage rot im Setup, ohne dass es jemand merkte). Es steht jetzt als zweiter SQL-Schritt in `ci.yml`, neben 01. Voraussetzungen sind dieselben (leere DB, alle Migrationen, Gate-Secret), der Lauf ist eine Transaktion mit `ROLLBACK`.
+
+**Zwei Befunde am Rand, beide mit derselben Ursache: eine Aussage, die niemanden erreicht.** (1) `POST /storno` und die Preview-Route antworteten ohne Sitzung mit **403**; `storno-panel.tsx` hängt seine einzige Meldung „Sitzung abgelaufen — es wurde nichts storniert" aber an **401**, wie `export`, `download` und die Import-Routen sie liefern. Der Zweig war tot, der Nutzer las die generische Problemliste. Jetzt 401; 403 bleibt dem `FinalizeContextError` — angemeldet, aber fremder Mandant. Nach dem Re-Review am 28.08.2026 gilt das auch für `finalize` und `preflight`, die dieselbe Verwechslung trugen: Ein Fix, der nur den einen Pfad angleicht, macht aus einheitlich falsch uneinheitlich. (2) Auf der Vorschauseite stand die Grundprüfung des Storno-Grunds **vor** der Begrenzung, obwohl `checkRateLimit` sein Token in jedem Fall schon gezogen hat: Der Zähler lief und sagte es niemandem. Genau daran ist Abschnitt 12 des E2E-Laufs am 27.08.2026 blind vorbeigelaufen. Reihenfolge getauscht.
+
+**Ehrlich benannt, weil nachgemessen:** Der `-0`-Zweig in `negate()` ist mit der heutigen Geldschicht **unerreichbar**. decimal.js führt das Vorzeichen der Null intern weiter (`isNegative()` bleibt `true`), gibt es über `toString()` aber nie aus. Der Zweig bleibt als Absicherung für einen Bibliothekswechsel stehen, der Kommentar sagt jetzt, dass er nicht das ist, was die Zusage trägt, und der Test prüft die **Zusage** („im Dokument steht nie `-0`"), nicht den Zweig.
+
+**Verifiziert am 28.08.2026:** `npm run typecheck`, `npm run lint`, `npm test` (3 Dateien, 31 Tests) und `npm run build` nach `rm -rf .next` — alle grün. **Nicht lokal belegt:** `supabase/tests/08-storno.test.sql` gegen den neuen CI-Schritt — auf dieser Maschine läuft kein Docker und kein `psql`; der erste echte Lauf ist der der Pipeline im PR.
+
+**Offen (unverändert im Backlog):** R2 (KoSIT blockt ohne Begründung) und R4 (rohe DB-Fehlertexte in Nutzermeldungen) — beide gehören in eine gemeinsame Runde „Fehlermeldungen, die etwas sagen" und betreffen Spec 07/08/13 zusammen, nicht Spec 08 allein.

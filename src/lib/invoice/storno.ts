@@ -85,9 +85,16 @@ export function parseStornoReason(
 /**
  * Vorzeichenwechsel auf einem Dezimal-String.
  *
- * `-0` wird ausdruecklich abgefangen: Decimal fuehrt die negative Null, und im
- * XML waere `-0` zwar formal zulaessig, aber ein Wert, den kein Empfaenger
- * erwartet.
+ * `-0` wird abgefangen, weil im XML zwar formal zulaessig, aber ein Wert, den
+ * kein Empfaenger erwartet.
+ *
+ * Nachgemessen am 27.08.2026 (Review R3): Der Zweig ist mit der heutigen
+ * Geldschicht **unerreichbar**. Decimal fuehrt das Vorzeichen der Null intern
+ * weiter — `new Money("0").negated().isNegative()` ist `true` —, gibt es ueber
+ * `toString()` aber nie aus. Die Bedingung bleibt als Absicherung stehen, falls
+ * `money.ts` einmal auf eine andere Bibliothek wechselt; sie ist nicht das,
+ * was die Zusage heute traegt. `tests/storno.test.ts` prueft deshalb die
+ * Zusage, nicht diesen Zweig.
  */
 function negate(value: string): string {
   const negated = toDecimal(value).negated();

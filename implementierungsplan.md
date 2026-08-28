@@ -18,12 +18,12 @@ Schnitt und Reihenfolge beruhen auf den Findings aus `references/discovery.md` u
 | 05 | InvoiceDraft & Rechnungs-Formular | `specs/05-invoicedraft-formular.md` | 04 | ✅ |
 | 06 | E-Rechnung-Generator (CII + PDF/A-3b) | `specs/06-erechnung-generator.md` | 05 | ✅ |
 | 07 | Validierungs-Container & Finalisierung | `specs/07-validierung-finalisierung.md` | 06 | ✅ (Review 04.08.2026: S1–S7 behoben; End-to-End-Lauf und Visual Loop am 05.08.2026 grün — offen bleibt nur der Container-Bau → 16) |
-| 08 | Storno | `specs/08-storno.md` | 07 | 🚧 (Reviews 06.08.2026 B1–B6 und 07.08.2026 R1 behoben, DB-seitig belegt; Fixtures stehen seit 22.08.2026 als `supabase/fixtures/08-storno-e2e.sql` — offen bleibt allein der End-to-End-Lauf für B2/B3/B4 und R1, er braucht `FINALIZE_GATE_SECRET` im Dev-Server) |
+| 08 | Storno | `specs/08-storno.md` | 07 | ✅ (27.08.2026: End-to-End-Lauf gegen die laufende App grün, B2/B3/B4 und R1 gegen die echten Route Handler belegt; 28.08.2026 nachgezogen: `tests/storno.test.ts`, SQL-Test 08 in der CI, 401 statt 403 ohne Sitzung, Rate-Limit vor Grundprüfung) |
 | 09 | Rechnungsliste, Detail & Export | `specs/09-rechnungsliste-export.md` | 07 | ✅ |
 | 10 | Import-Pipeline (Worker, Extraktion, Parser) | `specs/10-import-pipeline.md` | 05, 03 | 🚧 |
 | 11 | Import-Review (Split-View) | `specs/11-import-review.md` | 10, 05 | ✅ |
 | 12 | Dashboard & Umsatz-Ansicht | `specs/12-dashboard-umsatz.md` | 09 | ✅ |
-| 13 | Kleinunternehmer-Modus & PDF-Rechnung | `specs/13-kleinunternehmer-pdf.md` | 06, 07 | ⏳ |
+| 13 | Kleinunternehmer-Modus & PDF-Rechnung | `specs/13-kleinunternehmer-pdf.md` | 06, 07 | 🚧 (Code vollständig, DB- und Erzeugungsseite am 13.08.2026 verifiziert, Befund B1 am 26.08.2026 behoben — offen bleibt allein `scripts/e2e-pdf-only.ts`, er braucht `E2E_PASSWORD` und ein passendes `FINALIZE_GATE_SECRET`) |
 | 14 | DSGVO Soft-Delete & Admin-Pfad | `specs/14-dsgvo-soft-delete.md` | 01 | 🚧 (13.08.2026 gebaut und verifiziert: DB-Tests, E2E, Visual Loop, Prüfungszugriff geübt; offen bleibt allein der `--apply`-Lauf von `tools/purge-storage.ts` — braucht den Service-Role-Key) |
 | 15 | Git, GitHub & CI | `specs/15-git-ci.md` | — | ✅ (26.08.2026: Repo privat auf GitHub, CI in drei Jobs grün, Probe-PR #1 gemerged. Zwei Kriterien bewusst offen → 16: Branch-Protection ist im Free-Plan für private Repos gesperrt, `.env.local.example` ist nicht gegengeprüft) |
 | 16 | Deployment (Vercel, Container, Prod-DB) | `specs/16-deployment.md` | 15, 07 | ⏸️ zurückgestellt |

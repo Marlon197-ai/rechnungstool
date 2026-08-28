@@ -26,11 +26,14 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/invoices/[
   // Drei JVM-Prozesse und ein PDF-Bau pro Aufruf (`rules/security.md`,
   // „Betrieb"). Der Schluessel haengt am Nutzer, nicht an der Rechnung — sonst
   // waere die Grenze durch Wechseln der id zu umgehen.
+  // 401 wie im Proxy, in `finalize`, im Storno und in `export`/`download`: Eine
+  // fehlende Sitzung ist kein verweigerter Zugriff (Befund R5, nachgezogen am
+  // 28.08.2026). 403 bleibt dem `FinalizeContextError` unten.
   const user = await getSessionUser();
   if (!user) {
     return Response.json(
       { ok: false, validations: [], problems: [{ source: "invoice", message: "Nicht angemeldet." }] },
-      { status: 403 },
+      { status: 401 },
     );
   }
 
