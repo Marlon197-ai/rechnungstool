@@ -134,14 +134,29 @@ jobs:
              on conflict (name) do update set secret = excluded.secret;"
           echo "Gate-Secret gesetzt (Laenge ${#SECRET})."
 
-      # Vorerst nur 01. Die uebrigen neun Skripte unter supabase/tests/ setzen
-      # teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures); sie
-      # kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
-      # wegen fremder Annahmen dauerhaft rot steht, wird ignoriert statt gelesen.
+      # 01 und 08. Die uebrigen acht Skripte unter supabase/tests/ setzen teils
+      # Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures); sie kommen
+      # einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der wegen
+      # fremder Annahmen dauerhaft rot steht, wird ignoriert statt gelesen.
       - name: SQL-Test 01 — Fundament
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/01-fundament.test.sql
+
+      # Spec 08 (Review 27.08.2026, Befund R2). Das Skript deckt die DB-seitigen
+      # Zusicherungen des Storno ab — den eng geschnittenen Uebergang
+      # finalized -> cancelled, die Guards in `cancel_invoice`, die
+      # Unveraenderbarkeit beider Belege, die Eindeutigkeit der Storno-Beziehung,
+      # die Mandantengrenze der Selbstreferenzen (B1) und den Spiegel-Massstab
+      # (R1). Bis hierher lief es ausschliesslich von Hand, und genau das war
+      # schon einmal der Befund: B6, drei Tage rot im Setup, ohne dass es jemand
+      # merkte. Es braucht dieselben Voraussetzungen wie 01 — leere DB, alle
+      # Migrationen, das Gate-Secret oben — laeuft komplett in einer Transaktion
+      # mit ROLLBACK und persistiert nichts.
+      - name: SQL-Test 08 — Storno
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/08-storno.test.sql
 
       - name: Supabase stoppen
         if: always()

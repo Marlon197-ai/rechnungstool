@@ -31,11 +31,14 @@ export async function GET(request: Request, ctx: RouteContext<"/api/invoices/[id
   // Nachladen in Schleife braucht nicht einmal dieselbe Adresse. Die
   // Vorschau-*Seite* zaehlt seit B3 mit, diese Route bis zum Review am
   // 23.08.2026 nicht (Befund N1); geschuetzt war damit die Haelfte des Wegs.
+  // 401 wie im Vorgang selbst und wie in `export`, `download` und den
+  // Import-Routen (Review 27.08.2026, R5): Eine fehlende Sitzung ist kein
+  // verweigerter Zugriff. 403 bleibt dem `FinalizeContextError` unten.
   const user = await getSessionUser();
   if (!user) {
     return Response.json(
       { problems: [{ source: "invoice", message: "Nicht angemeldet." }] },
-      { status: 403 },
+      { status: 401 },
     );
   }
 

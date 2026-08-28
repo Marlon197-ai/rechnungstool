@@ -34,11 +34,17 @@ export async function POST(request: Request, ctx: RouteContext<"/api/invoices/[i
   // deshalb auch denselben Zaehler — geschuetzt wird die Pipeline, nicht das
   // einzelne Feature (`rules/security.md`, „Betrieb"). Befund S6 aus dem
   // Spec-07-Review hatte diesen Pfad ausgelassen.
+  // 401, nicht 403: Die Sitzung fehlt, sie reicht nicht etwa nicht aus — und
+  // `StornoPanel` haengt an genau diesem Code die einzige Meldung auf, die dem
+  // Nutzer sagt, dass nichts storniert und keine Nummer vergeben wurde. Bis zum
+  // Review am 27.08.2026 (Befund R5) stand hier 403, womit dieser Zweig tot war
+  // und stattdessen das nackte „Nicht angemeldet." erschien. 403 bleibt dem
+  // `FinalizeContextError` unten vorbehalten: angemeldet, aber fremder Mandant.
   const user = await getSessionUser();
   if (!user) {
     return Response.json(
       { status: "blocked", validations: [], problems: [{ source: "invoice", message: "Nicht angemeldet." }] },
-      { status: 403 },
+      { status: 401 },
     );
   }
 

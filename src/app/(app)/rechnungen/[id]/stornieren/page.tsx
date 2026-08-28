@@ -68,15 +68,20 @@ export default async function StornierenPage({
   const user = await getSessionUser();
   const limit = checkRateLimit(`preflight:${user?.id ?? "anonym"}`, PREFLIGHT_LIMIT);
 
-  if (!parsedReason.ok) {
-    problems = [{ source: "invoice", message: parsedReason.message }];
-  } else if (!limit.allowed) {
+  // Die Begrenzung steht vor der Grundpruefung, nicht dahinter (Review
+  // 27.08.2026, Befund R6): `checkRateLimit` hat sein Token in jedem Fall schon
+  // gezogen. Stand die Grundpruefung davor, verdeckte ihre Meldung die des
+  // Limits — der Zaehler lief, sagte es aber niemandem, und genau daran ist am
+  // 27.08.2026 der E2E-Abschnitt 12 blind vorbeigelaufen.
+  if (!limit.allowed) {
     problems = [
       {
         source: "invoice",
         message: `Zu viele Prüfungen in kurzer Folge. Bitte in ${limit.retryAfterSeconds} Sekunden erneut versuchen.`,
       },
     ];
+  } else if (!parsedReason.ok) {
+    problems = [{ source: "invoice", message: parsedReason.message }];
   } else {
     try {
       const result = await stornoPreflight(await loadContext(id), reason);
