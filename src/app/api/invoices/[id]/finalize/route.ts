@@ -27,11 +27,18 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/invoices/[
   // ein PDF (`rules/security.md`, „Betrieb"). Der Schluessel haengt am Nutzer,
   // nicht an der Rechnung — sonst waere die Grenze durch Wechseln der id zu
   // umgehen.
+  // 401, nicht 403: Die Sitzung fehlt, sie reicht nicht etwa nicht aus. So
+  // antwortet der Proxy (`src/lib/supabase/proxy.ts`) auf jede API-Route ohne
+  // Sitzung, und genau darauf haengt `FinalizePanel` seine Meldung „Die Sitzung
+  // ist abgelaufen — die Rechnung wurde nicht festgeschrieben" (Befund R5 im
+  // Storno nachgezogen am 28.08.2026; hier stand bis dahin 403 und damit ein
+  // anderer Code fuer dieselbe Lage). 403 bleibt dem `FinalizeContextError`
+  // unten vorbehalten: angemeldet, aber fremder Mandant.
   const user = await getSessionUser();
   if (!user) {
     return Response.json(
       { status: "blocked", validations: [], problems: [{ source: "invoice", message: "Nicht angemeldet." }] },
-      { status: 403 },
+      { status: 401 },
     );
   }
 
