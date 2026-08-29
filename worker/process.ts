@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import { logImportEvent } from "@/lib/import/log";
+import { isExpectedSourcePath } from "@/lib/import/source";
 import { extractInvoice, extractOptionsFromEnv } from "@/lib/llm/extract";
 import { OllamaUnreachableError, type OllamaConfig } from "@/lib/llm/ollama-client";
 import type { Database, Tables } from "@/lib/supabase/types";
@@ -73,6 +74,20 @@ async function processJob(
 
   if (!job.source_path) {
     return fail(supabase, job, "Zu diesem Import fehlt die Quelldatei.", "storage_unreadable");
+  }
+
+  // Befund S1 (Review 29.08.2026): Der Pfad steht in einer Spalte, die der
+  // Nutzer selbst schreiben kann — dieser Client aber faehrt mit dem
+  // Service-Role-Key und kennt keine Storage-Policy. Ein umgebogener Pfad waere
+  // damit ein Lesezugriff ueber die Mandantengrenze. Der Pfad wird deshalb
+  // nachgerechnet, nicht geglaubt.
+  if (!isExpectedSourcePath(job)) {
+    return fail(
+      supabase,
+      job,
+      "Der hinterlegte Pfad der Quelldatei gehoert nicht zu diesem Import.",
+      "path_unexpected",
+    );
   }
 
   const { data: file, error: downloadError } = await supabase.storage

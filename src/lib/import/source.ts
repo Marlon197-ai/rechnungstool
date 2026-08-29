@@ -187,3 +187,31 @@ export function sourcePath(
 ): string {
   return `${organizationId}/imports/${jobId}/${SOURCE_FILE[fileType]}`;
 }
+
+/**
+ * Ist das der Pfad, den dieser Job haben darf? (Review 29.08.2026, Befund S1)
+ *
+ * `source_path` ist eine **Spalte, die der Nutzer schreiben kann**: Die Policy
+ * `import_jobs_all` gibt jedem Mitglied volles Schreibrecht auf die Jobs seines
+ * Mandanten, PostgREST ist direkt erreichbar, und der Uebergangs-Trigger prueft
+ * nur den Status. Der Worker faehrt mit dem Service-Role-Key und wird von
+ * keiner Storage-Policy gebremst — er wuerde also jeden Pfad laden, der in der
+ * Zeile steht, auch den eines fremden Mandanten.
+ *
+ * Deshalb wird der Pfad nicht benutzt, sondern **nachgerechnet**: Er ergibt
+ * sich vollstaendig aus `organization_id`, `id` und `file_type` und ist damit
+ * keine Eingabe, sondern eine Ableitung. Ein Vergleich statt einer Pruefung —
+ * es gibt nichts zu erlauben, es gibt nur einen einzigen richtigen Wert.
+ *
+ * Die zweite Haelfte steht in der Datenbank (Migration `spec10_source_path_guard`):
+ * Code allein reicht hier nicht, weil PostgREST an ihm vorbeigeht.
+ */
+export function isExpectedSourcePath(job: {
+  id: string;
+  organization_id: string;
+  file_type: ImportFileType | null;
+  source_path: string | null;
+}): boolean {
+  if (!job.source_path || !job.file_type) return false;
+  return job.source_path === sourcePath(job.organization_id, job.id, job.file_type);
+}

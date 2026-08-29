@@ -3,6 +3,7 @@ import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import { ruleConfidence } from "@/lib/import/confidence";
 import { logImportEvent } from "@/lib/import/log";
 import { parseMarkdownInvoice } from "@/lib/import/markdown/parse";
+import { isExpectedSourcePath } from "@/lib/import/source";
 import type { Tables } from "@/lib/supabase/types";
 
 /**
@@ -104,6 +105,26 @@ async function advanceMarkdown(
 
   if (!job.source_path) {
     return failJob(job.id, organizationId, "Zu diesem Import fehlt die Quelldatei.");
+  }
+
+  // Befund S1 (Review 29.08.2026): dieselbe Nachrechnung wie im Worker. Hier
+  // haelt zwar die Storage-RLS die Mandantengrenze — dieser Client faehrt mit
+  // der Session des Nutzers —, aber ein umgebogener Pfad koennte auf ein
+  // beliebiges *eigenes* Artefakt zeigen und den Job zum Umweg um die
+  // Upload-Pruefung machen. Der Pfad ist eine Ableitung, keine Eingabe.
+  if (!isExpectedSourcePath(job)) {
+    logImportEvent({
+      event: "stage_failed",
+      organizationId,
+      jobId: job.id,
+      fileType: "markdown",
+      reason: "path_unexpected",
+    });
+    return failJob(
+      job.id,
+      organizationId,
+      "Der hinterlegte Pfad der Quelldatei gehoert nicht zu diesem Import.",
+    );
   }
 
   // Der Statuswechsel steht **vor** der Arbeit: Ein Job in `parsing` ist von
