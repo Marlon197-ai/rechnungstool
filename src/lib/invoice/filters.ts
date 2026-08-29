@@ -48,6 +48,30 @@ export const DEFAULT_RANGE: RangeKey = "year";
 
 export const PAGE_SIZE = 50;
 
+/**
+ * Obergrenze fuer den Suchbegriff (Review 28.08.2026, Befund S2).
+ *
+ * Der Begriff geht in zwei nicht-indizierte ILIKE-Muster — in die Liste und in
+ * `revenue_totals` fuer die Kopfzeile. Ungekuerzt traegt eine URL davon
+ * mehrere Kilobyte, und beide Abfragen tragen sie mit. 120 Zeichen sind fuer
+ * eine Rechnungsnummer oder einen Firmennamen weit jenseits dessen, was
+ * jemand tippt; abgeschnitten wird still, weil eine Fehlermeldung ueber eine
+ * Suchanfrage, die ohnehin nichts findet, dem Nutzer nichts sagt.
+ */
+export const SEARCH_MAX = 120;
+
+/**
+ * Obergrenze fuer die Seitenzahl (Review 28.08.2026, Befund S3).
+ *
+ * `?page=999999999` erzeugte ein OFFSET in Milliardenhoehe, das zusammen mit
+ * `count: exact` ausgefuehrt wurde. Die Zahl ist bewusst grosszuegig — bei
+ * `PAGE_SIZE` 50 sind das 500.000 Rechnungen — und trotzdem eine Grenze.
+ * Genauer waere die Klammer an `pageCount`; die steht hier aber nicht zur
+ * Verfuegung, weil `parseInvoiceFilter` rein ist und die Gesamtzahl erst aus
+ * der Abfrage kommt, die diesen Filter benutzt.
+ */
+export const PAGE_MAX = 10_000;
+
 export type InvoiceFilter = {
   range: RangeKey;
   /** Aufgeloester Zeitraum, ISO. Bei einem Preset abgeleitet, bei `custom` gesetzt. */
@@ -178,8 +202,8 @@ export function parseInvoiceFilter(params: RawSearchParams, today = todayIso()):
     from,
     to,
     statuses,
-    search: (first(params.q) ?? "").trim(),
-    page: Number.isFinite(page) && page > 0 ? page : 1,
+    search: (first(params.q) ?? "").trim().slice(0, SEARCH_MAX),
+    page: Number.isFinite(page) && page > 0 ? Math.min(page, PAGE_MAX) : 1,
   };
 }
 

@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { getActiveOrg } from "@/lib/tenant/active-org";
+import { checkRateLimit, EXPORT_LIMIT } from "@/lib/rate-limit";
+import { getSessionUser } from "@/lib/auth/session";
 import { listExportTargets } from "@/lib/invoice/queries";
 import { zipFileName } from "@/lib/invoice/artifacts";
 import { buildInvoiceZip, MAX_EXPORT_ROWS } from "@/lib/invoice/export";
@@ -36,6 +38,27 @@ export async function POST(request: Request) {
   const activeOrg = await getActiveOrg();
   if (!activeOrg) {
     return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
+  }
+
+  // Vor dem Body und vor jedem Storage-Zugriff (Review 28.08.2026, Befund S1).
+  // Dieser Pfad war der einzige schwere ohne Zaehler: Er laedt bis zu
+  // `MAX_EXPORT_ROWS` mal zwei Objekte, puffert jedes vollstaendig und legt das
+  // fertige Archiv noch einmal daneben. Der Schluessel haengt am Nutzer und
+  // nicht am Mandanten — sonst teilten sich Kollegen ein Budget, und ein
+  // Wechsel des aktiven Mandanten waere der Weg daran vorbei.
+  //
+  // Die Reihenfolge ist die Lehre aus Befund R6: `checkRateLimit` zieht sein
+  // Token ohnehin, also muss seine Meldung vor jeder anderen stehen — sonst
+  // laeuft der Zaehler und sagt es niemandem.
+  const user = await getSessionUser();
+  const limit = checkRateLimit(`export:${user?.id ?? activeOrg.id}`, EXPORT_LIMIT);
+  if (!limit.allowed) {
+    return Response.json(
+      {
+        error: `Zu viele Sammel-Downloads in kurzer Folge. Bitte in ${limit.retryAfterSeconds} Sekunden erneut versuchen.`,
+      },
+      { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } },
+    );
   }
 
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));

@@ -75,3 +75,15 @@ Nach diesem Paket gibt es die zentrale Arbeitsfläche: **eine** dichte Tabelle �
 **Was nicht nach `guidelines.md` musste.** 017 und 018 haben getragen, ohne nachgeschärft zu werden. Die eine Stelle, an der 017 mehrdeutig war — „genau eine Bulk-Aktion", während Bulk-Löschen ausdrücklich existiert —, ist in der Oberfläche gelöst statt in der Entscheidung: „Ausgewählte herunterladen" ist die primäre Aktion, „Entwürfe löschen" erscheint nur, wenn ein Entwurf in der Auswahl liegt, und die Leiste benennt beide Mengen getrennt („4 ausgewählt · 3 mit Beleg · 1 Entwurf").
 
 **Offen (Handoff).** Im Bucket liegen jetzt **24** verwaiste Artefakte aus den Verifikationsläufen von 07/08/09 — `storage.objects` hat bewusst keine `delete`-Policy, das Aufräumen ist der Admin-Pfad aus Spec 14. Steht in `backlog.md`.
+
+### Review 28.08.2026 — S1 bis S3
+
+**Der Befund lag nicht in der Trennung, sondern in dem, was sie nicht begrenzt.** RLS, Storage-Policies, Signed URLs, Dateinamen-Sanitisierung und das Loeschen von Entwuerfen haben durchweg gehalten — inklusive der Stelle, an der es am ehesten schiefgeht: Der Suchbegriff wird sowohl fuer ILIKE (`%`, `_`, `\`) als auch fuer die PostgREST-`or`-Syntax (Komma, Klammern, Anfuehrungszeichen) maskiert, und `revenue_totals` maskiert in SQL identisch. Ohne das Zweite waere ein Komma im Suchfeld ein Weg gewesen, zusaetzliche Filterausdruecke einzuschleusen; ohne die Gleichheit beider Maskierungen wuerden Kopfzeile und Tabelle bei einer Suche nach `%` verschiedene Mengen meinen.
+
+**Was fehlte, war eine Grenze am teuersten Pfad.** `/api/invoices/export` war die einzige schwere Route ohne Zaehler, und sie ist die aufwendigste im Bestand: 200 Rechnungen mal zwei Storage-Objekte, jedes vollstaendig gepuffert, plus das fertige Archiv. Dass gerade dieser Pfad ausgelassen wurde, hat System — er ist der einzige, der keine JVM startet und deshalb beim Setzen der uebrigen Grenzen (Befunde S6 und N1) nicht ins Auge fiel. Teuer ist er trotzdem, nur in Speicher statt in Prozessen.
+
+**Zwei kleinere Grenzen an derselben Stelle:** Der Suchbegriff ging ungekuerzt in zwei nicht-indizierte ILIKE-Muster, die Seitenzahl ungedeckelt in ein OFFSET, das zusammen mit `count: exact` laeuft.
+
+**Und die Lehre aus Spec 08 gleich mitgenommen:** `parseInvoiceFilter` ist die Grenze, an der fremde Eingabe zu Abfragewerten wird — und hatte keinen Test. `tests/filters.test.ts` schliesst das, samt der Allowlists, die vorher nur im Kommentar zugesichert waren.
+
+**Nicht behoben, bewusst:** das Puffern des Archivs. Der Zaehler begrenzt den Schaden; die Antwort waere ein Stream ohne `content-length` und damit ein eigener Schnitt an der Ausgabe (`backlog.md`).

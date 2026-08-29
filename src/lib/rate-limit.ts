@@ -138,3 +138,23 @@ export const FINALIZE_LIMIT: RateLimitOptions = { limit: 10, windowSeconds: 300 
  * Geschuetzt wird hier der Node-Prozess gegen eine Schleife, nicht das Gate.
  */
 export const PREVIEW_LIMIT: RateLimitOptions = { limit: 60, windowSeconds: 300 };
+
+/**
+ * Die Grenze des Sammel-Exports (Review 28.08.2026, Befund S1).
+ *
+ * Der Sammel-Download war der einzige schwere Pfad ohne Zaehler — und dabei der
+ * teuerste im Bestand: Er laedt bis zu `MAX_EXPORT_ROWS` mal zwei Objekte aus
+ * dem Storage, puffert jedes vollstaendig, und legt das fertige Archiv noch
+ * einmal daneben (`content-length` verlangt es so). Bei rund 150 kB je Beleg
+ * sind das ueber 60 MB Speicher in einem einzigen Request; ein paar
+ * gleichzeitige Aufrufe reichen fuer ein OOM.
+ *
+ * `PREVIEW_LIMIT` waere zu grosszuegig und `FINALIZE_LIMIT` zu eng: Ein Export
+ * ist eine bewusste Handlung wie der Upload, und ein zweiter Anlauf nach einer
+ * korrigierten Auswahl gehoert dazu. Deshalb dieselbe Zahl wie dort — 20 in
+ * fuenf Minuten sind grosszuegig fuer die Absicht und eng fuer eine Schleife.
+ *
+ * Der Zaehler ersetzt das Puffern nicht, er begrenzt es nur. Ein gestreamtes
+ * Archiv waere die eigentliche Antwort und steht in `backlog.md`.
+ */
+export const EXPORT_LIMIT: RateLimitOptions = { limit: 20, windowSeconds: 300 };
