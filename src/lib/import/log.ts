@@ -49,7 +49,8 @@ export type ImportLogEvent = {
     | "model_unreachable"
     | "storage_unreadable"
     | "render_failed"
-    | "retries_exhausted";
+    | "retries_exhausted"
+    | "path_unexpected";
 };
 
 export function logImportEvent(entry: ImportLogEvent): void {

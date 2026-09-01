@@ -24,7 +24,33 @@ import { z } from "zod";
  * versehentlich in eine Rechnung geraten.
  */
 
-const nullableText = z.string().nullable();
+/**
+ * Die Obergrenzen der Extraktion (Review 29.08.2026, Befund S2).
+ *
+ * Vorher war beides offen: Der Markdown-Parser kannte kein Zeilenmaximum, das
+ * Schema keine Laengenbegrenzung. Eine Quelldatei darf 10 MiB gross sein
+ * (`MAX_UPLOAD_BYTES`) — und eine gueltige Positionszeile ist im Template
+ * knapp vierzehn Zeichen lang. Aus einem einzigen erlaubten Upload waere so
+ * ein `extraction_result` **und** ein `field_confidence` in vielfacher Groesse
+ * der Quelle geworden: beides vollstaendig im Speicher der Function gebaut, in
+ * eine Tabellenzeile geschrieben und im Review Zeile fuer Zeile gerendert.
+ * `ruleConfidence` markiert bis zu drei Felder je Position und vergroessert
+ * das Ergebnis dabei noch einmal.
+ *
+ * Die Zahlen sind fachlich und nicht technisch begruendet: Ein Dokument ist
+ * eine Rechnung (Spec 10, Out of Scope), und eine Rechnung mit mehr als 400
+ * Positionen ist ein Sammelbeleg — der ausdruecklich nicht im MVP ist. 2000
+ * Zeichen sind fuer eine Positionsbeschreibung grosszuegig und fuer eine
+ * Adresse oder ein Datum um Groessenordnungen zu viel.
+ *
+ * Beide Grenzen wirken in **beiden** Pfaden: Der Parser scheitert hart mit
+ * Zeilennummer (016), und im LLM-Pfad tragen sie ueber `z.toJSONSchema()` als
+ * `maxItems`/`maxLength` bis in die Grammatik, mit der Ollama generiert.
+ */
+export const MAX_EXTRACTION_LINES = 400;
+export const MAX_FIELD_LENGTH = 2000;
+
+const nullableText = z.string().max(MAX_FIELD_LENGTH).nullable();
 
 /**
  * Die `.describe()`-Texte sind **nicht** Doku, sondern Teil der Extraktion.
@@ -38,6 +64,7 @@ const nullableText = z.string().nullable();
 export const extractionLineSchema = z.object({
   description: z
     .string()
+    .max(MAX_FIELD_LENGTH)
     .describe("Bezeichnung der Leistung, woertlich aus der Positionstabelle"),
   quantity: nullableText.describe("Menge dieser Position, z. B. 2 oder 1,5"),
   unitPrice: nullableText.describe(
@@ -73,7 +100,10 @@ export const extractionSchema = z.object({
   buyerReference: nullableText.describe("Leitweg-ID des Empfaengers, sonst null"),
   notes: nullableText.describe("Freitext-Hinweis auf der Rechnung, sonst null"),
   buyer: extractionBuyerSchema,
-  lines: z.array(extractionLineSchema).describe("Alle Zeilen der Positionstabelle"),
+  lines: z
+    .array(extractionLineSchema)
+    .max(MAX_EXTRACTION_LINES)
+    .describe("Alle Zeilen der Positionstabelle"),
   /** Nur Gegenprobe (016), nie Eingabewert. */
   documentTotals: z
     .object({

@@ -1,5 +1,7 @@
 import {
   emptyExtraction,
+  MAX_EXTRACTION_LINES,
+  MAX_FIELD_LENGTH,
   type ExtractionLine,
   type ExtractionResult,
 } from "@/lib/import/extraction";
@@ -116,6 +118,15 @@ function readKeyValue(
   }
 
   const key = match[1].trim();
+
+  // Befund S2: dieselbe Laengengrenze wie in den Positionen. Ein Kopffeld ist
+  // eine Adresszeile oder ein Datum — nicht der halbe Dateiinhalt.
+  if (match[2].length > MAX_FIELD_LENGTH) {
+    return fail(
+      next.index + 1,
+      `Das Feld „${expectedKey}" ist laenger als ${MAX_FIELD_LENGTH} Zeichen.`,
+    );
+  }
 
   if (key !== expectedKey) {
     return fail(
@@ -304,6 +315,28 @@ export function parseMarkdownInvoice(source: string): ParseOutcome {
 
     if (description === "") {
       return fail(row.index + 1, "Diese Positionszeile hat keine Beschreibung.");
+    }
+
+    // Befund S2 (Review 29.08.2026): Die beiden Grenzen aus `extraction.ts`
+    // gelten auch hier — und zwar *hier*, weil der Markdown-Pfad sein Ergebnis
+    // nicht durch `extractionSchema` schickt. Sie scheitern wie jede andere
+    // Template-Abweichung: hart, mit Zeilennummer und Verweis auf die Vorlage
+    // (016), statt als Formfehler tief in der Pipeline.
+    if (parsedLines.length >= MAX_EXTRACTION_LINES) {
+      return fail(
+        row.index + 1,
+        `Die Positionstabelle hat mehr als ${MAX_EXTRACTION_LINES} Zeilen. Ein Dokument ist eine Rechnung — ` +
+          `ein Sammelbeleg wird nicht importiert.`,
+      );
+    }
+
+    const tooLong = cells.findIndex((cell) => cell.length > MAX_FIELD_LENGTH);
+
+    if (tooLong !== -1) {
+      return fail(
+        row.index + 1,
+        `Die Spalte „${LINE_COLUMNS[tooLong]}" ist laenger als ${MAX_FIELD_LENGTH} Zeichen.`,
+      );
     }
 
     parsedLines.push({

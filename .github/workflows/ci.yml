@@ -134,10 +134,11 @@ jobs:
              on conflict (name) do update set secret = excluded.secret;"
           echo "Gate-Secret gesetzt (Laenge ${#SECRET})."
 
-      # 01 und 08. Die uebrigen acht Skripte unter supabase/tests/ setzen teils
-      # Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures); sie kommen
-      # einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der wegen
-      # fremder Annahmen dauerhaft rot steht, wird ignoriert statt gelesen.
+      # 01, 08 und 10. Die uebrigen acht Skripte unter supabase/tests/ setzen
+      # teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures); sie
+      # kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
+      # wegen fremder Annahmen dauerhaft rot steht, wird ignoriert statt
+      # gelesen.
       - name: SQL-Test 01 — Fundament
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -157,6 +158,19 @@ jobs:
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/08-storno.test.sql
+
+      # Spec 10 (Review 29.08.2026, S1/S5). Das Skript deckt die DB-seitigen
+      # Zusicherungen der Import-Pipeline ab: `source_path` als Ableitung statt
+      # Eingabe (Praefix + Unveraenderbarkeit), die Unveraenderbarkeit der
+      # `organization_id` auch ohne Statuswechsel, die Status-Maschine, den
+      # atomaren Claim mit Lease/Reclaim und die Mandantengrenze. Bis hierher
+      # lief es ausschliesslich von Hand — derselbe Befund wie B6 in Spec 08.
+      # Es braucht kein Gate-Secret und kein Storage, nur die leere DB mit allen
+      # Migrationen, und laeuft komplett in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 10 — Import-Pipeline
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10-import-pipeline.test.sql
 
       - name: Supabase stoppen
         if: always()

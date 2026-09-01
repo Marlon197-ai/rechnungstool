@@ -35,20 +35,60 @@ const ollama = ollamaConfigFromEnv();
 let running: Promise<void> = Promise.resolve();
 let stopping = false;
 
+/**
+ * Sperrfrist je Job nach einem zurueckgestellten Lauf (Review 29.08.2026,
+ * Befund S3).
+ *
+ * Ohne sie trug der Worker eine Schleife in sich: Ist Ollama nicht erreichbar,
+ * gibt `process.ts` den Job sofort frei — `status = 'uploaded'`. Das ist ein
+ * UPDATE an einer Tabelle, die dieser Prozess selbst abonniert hat, also kommt
+ * es als Realtime-Ereignis zurueck, `enqueue` laeuft erneut, claimt, laedt die
+ * Datei, rendert alle Seiten und scheitert wieder am selben fehlenden Dienst.
+ * Serialisiert, aber unbegrenzt — und jede Runde kostet einen Storage-Download
+ * und ein vollstaendiges PDF-Rendering.
+ *
+ * Die Sperrfrist bricht genau diese Rueckkopplung, ohne den schnellen Weg
+ * aufzugeben: Die sofortige Freigabe bleibt (ein wieder laufendes Ollama soll
+ * den Job nicht 15 Minuten Lease lang liegen lassen), nur *dieser* Prozess
+ * fasst ihn eine Minute nicht mehr an. Danach holt ihn die Aufraeum-Runde.
+ */
+const DEFER_COOLDOWN_MS = 60_000;
+
+const deferredUntil = new Map<string, number>();
+
+/** Ist der Job gerade gesperrt? Abgelaufene Eintraege raeumt die Frage gleich mit weg. */
+function isCoolingDown(jobId: string, now = Date.now()): boolean {
+  const until = deferredUntil.get(jobId);
+  if (until === undefined) return false;
+  if (now < until) return true;
+  deferredUntil.delete(jobId);
+  return false;
+}
+
 function enqueue(jobId: string): void {
-  if (stopping) return;
+  if (stopping || isCoolingDown(jobId)) return;
 
   running = running.then(async () => {
     if (stopping) return;
 
     try {
-      await claimAndProcess(supabase, env, ollama, jobId);
+      const outcome = await claimAndProcess(supabase, env, ollama, jobId);
+
+      // `deferred` heisst: Der Job ist unveraendert zu tun, aber der Grund
+      // seines Scheiterns liegt nicht an ihm (Ollama weg, Schreibfehler). Ein
+      // sofortiger zweiter Anlauf traefe denselben Zustand.
+      if (outcome === "deferred") {
+        deferredUntil.set(jobId, Date.now() + DEFER_COOLDOWN_MS);
+      }
     } catch (error) {
       // Ein unerwarteter Fehler darf die Schlange nicht abreissen lassen. Die
       // Meldung kann Dokumentinhalt tragen, deshalb geht nur die Klasse ins
       // Log — nicht der Text.
       logImportEvent({ event: "stage_failed", jobId });
       console.error(`[worker] unerwarteter Fehler: ${(error as Error).name}`);
+      // Auch hier eine Sperrfrist: Ein Fehler, den niemand erwartet hat, kommt
+      // beim naechsten Anlauf mit hoher Wahrscheinlichkeit wieder.
+      deferredUntil.set(jobId, Date.now() + DEFER_COOLDOWN_MS);
     }
   });
 }
@@ -61,6 +101,14 @@ function enqueue(jobId: string): void {
  * den Job bekommt. Ein Treffer hier ist eine Vermutung, kein Anspruch.
  */
 async function sweep(): Promise<void> {
+  // Abgelaufene Sperrfristen wegraeumen. `isCoolingDown` tut das nur fuer Jobs,
+  // nach denen noch einmal gefragt wird — ein Job, der nie wiederkommt, bliebe
+  // sonst als Eintrag in einem langlebigen Prozess stehen.
+  const now = Date.now();
+  for (const [jobId, until] of deferredUntil) {
+    if (now >= until) deferredUntil.delete(jobId);
+  }
+
   const staleBefore = new Date(Date.now() - env.leaseSeconds * 1000).toISOString();
 
   const { data, error } = await supabase
