@@ -50,10 +50,21 @@ export function formFieldName(path: string): string {
 const NOT_IN_FORM = /^(invoiceNumber|documentTotals\.)/;
 
 export type PendingField = {
-  /** Pfad in `field_confidence`, z. B. `lines.0.unitPrice`. */
+  /**
+   * Pfad in `field_confidence`, z. B. `lines.0.unitPrice` — die Sicht des
+   * **Dokuments**. Die Zahl darin ist der Ursprungsindex der Position, nicht
+   * ihre Stelle im Formular. Der Pfad ist zugleich der Schluessel, unter dem
+   * der Nutzer quittiert; er darf sich deshalb nie aendern.
+   */
   path: string;
-  /** Feldname im Formular, z. B. `lines[0].unitPrice`. */
+  /**
+   * Feldname im Formular, z. B. `lines[0].unitPrice` — die Sicht der
+   * **Oberflaeche**. Bei Positionen zeigt die Zahl auf die aktuelle Stelle in
+   * der Liste; siehe `resolvePending`.
+   */
   field: string;
+  /** Klartext fuer die Liste der offenen Punkte, z. B. `Position 1: Menge`. */
+  label: string;
   reasons: ConfidenceReason[];
   /** Der abweichende Wert aus Pass 2, falls es einen gibt. */
   alternative?: string | null;
@@ -74,10 +85,78 @@ export function pendingFields(confidence: FieldConfidenceMap | null): PendingFie
     .map(([path, entry]) => ({
       path,
       field: formFieldName(path),
+      label: fieldLabel(path),
       reasons: entry.reasons,
       ...(entry.alternative !== undefined ? { alternative: entry.alternative } : {}),
     }))
     .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * Wo eine Position aus dem Dokument im Formular gelandet ist.
+ *
+ * Ein Eintrag je **aktueller** Position: der Ursprungsindex aus der
+ * Extraktion — oder `null` fuer eine Position, die der Nutzer im Review selbst
+ * angelegt hat.
+ */
+export type LineOrigins = ReadonlyArray<number | null>;
+
+const LINE_PATH = /^lines\.(\d+)\.(.+)$/;
+
+/**
+ * Markierungen auf den aktuellen Stand der Positionsliste abbilden.
+ *
+ * **Warum es diese Funktion braucht** (Review 01.09.2026, Befund S1). Eine
+ * Markierung haengt am Zeilenindex des Dokuments, die Positionsliste im Review
+ * ist aber veraenderbar. Ohne diese Abbildung passieren zwei Dinge, beide
+ * still:
+ *
+ * - Der Nutzer loescht die markierte Position. Ihr Eingabefeld verschwindet,
+ *   die Forderung bleibt — das Gate ist zu und es gibt keinen Weg mehr, es zu
+ *   oeffnen. Eine Sackgasse, aus der nur ein Reload half.
+ * - Der Nutzer loescht eine Position **davor**. Die Markierung bliebe am alten
+ *   Index haengen und saesse damit auf einem fremden Wert — schlimmer als
+ *   keine Markierung, weil sie Pruefung behauptet, wo keine stattfand.
+ *
+ * Die Regel dahinter: **Markiert wird ein Wert, nicht eine Zeilennummer.** Ist
+ * der Wert nicht mehr Teil der Rechnung, gibt es nichts zu bestaetigen; ist er
+ * es noch, muss die Markierung ihm folgen. Beides faellt hier zusammen, weil
+ * beides dieselbe Abbildung ist.
+ *
+ * Kopf- und Empfaengerfelder gehen unveraendert durch — sie haengen an keiner
+ * Position. `path` bleibt in jedem Fall der Dokumentpfad: Er ist der
+ * Quittungsschluessel, und eine bereits gegebene Bestaetigung darf durch das
+ * Loeschen einer *anderen* Zeile nicht verfallen.
+ */
+export function resolvePending(
+  pending: PendingField[],
+  origins: LineOrigins,
+): PendingField[] {
+  const positionOf = new Map<number, number>();
+  origins.forEach((origin, index) => {
+    if (origin !== null) positionOf.set(origin, index);
+  });
+
+  const resolved: PendingField[] = [];
+
+  for (const field of pending) {
+    const line = LINE_PATH.exec(field.path);
+    if (!line) {
+      resolved.push(field);
+      continue;
+    }
+
+    const position = positionOf.get(Number(line[1]));
+    if (position === undefined) continue;
+
+    resolved.push({
+      ...field,
+      field: `lines[${position}].${line[2]}`,
+      label: fieldLabel(`lines.${position}.${line[2]}`),
+    });
+  }
+
+  return resolved;
 }
 
 /**

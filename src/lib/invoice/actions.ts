@@ -400,14 +400,37 @@ export async function confirmImport(
     };
   }
 
-  const { error: jobError } = await context.supabase
+  // Nur aus `extracted` heraus — zwei gleichzeitige Bestaetigungen sollen nicht
+  // zwei Rechnungen ergeben, von denen die zweite den Job ueberschreibt.
+  //
+  // **Das `.select()` ist die eigentliche Zusicherung** (Review 01.09.2026,
+  // Befund S2). Ein UPDATE, das keine Zeile trifft, ist fuer PostgREST kein
+  // Fehler: `error` bleibt `null`, und die Filterbedingung oben waere eine
+  // Behauptung ohne Wirkung gewesen — der Verlierer des Rennens haette einen
+  // zweiten Entwurf hinterlassen und den ohne Meldung als erfolgreich
+  // gemeldet. Erst die zurueckgegebenen Zeilen machen den leeren Treffer
+  // sichtbar.
+  const { data: claimed, error: jobError } = await context.supabase
     .from("import_jobs")
     .update({ status: "confirmed", invoice_id: invoice.id })
     .eq("id", jobId)
     .eq("organization_id", context.organizationId)
-    // Nur aus `extracted` heraus — zwei gleichzeitige Bestaetigungen sollen
-    // nicht zwei Rechnungen ergeben, von denen die zweite den Job ueberschreibt.
-    .eq("status", "extracted");
+    .eq("status", "extracted")
+    .select("id");
+
+  if (!jobError && claimed?.length === 0) {
+    // Kein Treffer heisst: Der Job ist nicht mehr `extracted` — eine andere
+    // Bestaetigung war schneller und hat ihren eigenen Entwurf angelegt.
+    // Dieser hier gehoert zu niemandem und wird zurueckgenommen; ihn stehen zu
+    // lassen hiesse, aus einem Import zwei Rechnungen zu machen.
+    await context.supabase.from("invoices").delete().eq("id", invoice.id);
+
+    return {
+      status: "error",
+      message:
+        "Dieser Import wurde inzwischen bereits übernommen. Bitte die Seite neu laden.",
+    };
+  }
 
   if (jobError) {
     // Der Entwurf bleibt bestehen: Er ist gueltig, nur die Verknuepfung fehlt.
