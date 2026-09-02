@@ -172,6 +172,18 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10-import-pipeline.test.sql
 
+      # Spec 11 (Review 01.09.2026, S2). Die eine DB-Zusicherung, auf der
+      # `confirmImport` aufsitzt: Der Uebergang `extracted -> confirmed` ist
+      # genau einmal moeglich, der zweite gleichzeitige Versuch trifft keine
+      # Zeile — und wirft dabei nicht, weshalb die Anwendung die getroffenen
+      # Zeilen zaehlen muss. Dazu die Gegenprobe, dass der Uebergangs-Trigger
+      # allein das nicht leistet. Gleiche Voraussetzungen wie 10, laeuft in
+      # einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 11 — Import-Review
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/11-import-review.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

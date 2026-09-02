@@ -12,8 +12,9 @@ import type { FieldConfidenceMap } from "@/lib/import/extraction";
 import {
   acknowledgedCount,
   canConfirm,
-  fieldLabel,
   pendingFields,
+  resolvePending,
+  type LineOrigins,
   type PendingField,
 } from "@/lib/import/review";
 import { Button } from "@/components/ui/button";
@@ -185,10 +186,25 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
   const [values, setValues] = useState<FormInvoiceInput>(initialValues);
   const [acknowledged, setAcknowledged] = useState<ReadonlySet<string>>(new Set());
 
-  const pending = useMemo(() => pendingFields(confidence), [confidence]);
+  /**
+   * Woher jede Position kommt — parallel zu `values.lines` geführt.
+   *
+   * Die Markierungen der Extraktion sprechen über die Positionen des
+   * *Dokuments* (`lines.1.unitPrice`), die Liste hier ist aber editierbar.
+   * Ohne diese Spur wanderte eine Markierung beim Löschen auf einen fremden
+   * Wert, und die Markierung einer gelöschten Position machte das Gate zur
+   * Sackgasse (Review 01.09.2026, S1). Jede Änderung an `lines` fasst deshalb
+   * beide Zustände an — das ist die Bedingung, an der die Abbildung hängt.
+   */
+  const [origins, setOrigins] = useState<LineOrigins>(() =>
+    initialValues.lines.map((_, index) => index),
+  );
+
+  const extracted = useMemo(() => pendingFields(confidence), [confidence]);
+  const pending = useMemo(() => resolvePending(extracted, origins), [extracted, origins]);
 
   // Nachschlagen über den **Formular**-Feldnamen, weil die Felder unten so
-  // heißen. Die Übersetzung aus dem Extraktionspfad steckt in `pendingFields`.
+  // heißen. Die Übersetzung aus dem Extraktionspfad steckt in `resolvePending`.
   const pendingByField = useMemo(() => {
     const map = new Map<string, PendingField>();
     for (const field of pending) map.set(field.field, field);
@@ -211,6 +227,20 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
       ...current,
       lines: current.lines.map((line, i) => (i === index ? { ...line, ...patch } : line)),
     }));
+
+  /** Eine leere Position ans Ende — sie stammt aus keinem Dokument (`null`). */
+  const addLine = (): void => {
+    setValues((current) => ({ ...current, lines: [...current.lines, emptyLine()] }));
+    setOrigins((current) => [...current, null]);
+  };
+
+  const removeLine = (index: number): void => {
+    setValues((current) => ({
+      ...current,
+      lines: current.lines.filter((_, i) => i !== index),
+    }));
+    setOrigins((current) => current.filter((_, i) => i !== index));
+  };
 
   const acknowledge = (path: string): void =>
     setAcknowledged((current) => {
@@ -275,7 +305,7 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
                 .filter((field) => !acknowledged.has(field.path))
                 .map((field) => (
                   <li key={field.path} className="before:mr-1.5 before:content-['•']">
-                    {fieldLabel(field.path)}
+                    {field.label}
                   </li>
                 ))}
             </ul>
@@ -326,7 +356,7 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
             type="button"
             variant="ghost"
             size="sm"
-            onClick={() => setValues((c) => ({ ...c, lines: [...c.lines, emptyLine()] }))}
+            onClick={addLine}
           >
             <Plus className="size-4" aria-hidden />
             Position
@@ -346,9 +376,7 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
                 variant="ghost"
                 size="sm"
                 aria-label={`Position ${index + 1} entfernen`}
-                onClick={() =>
-                  setValues((c) => ({ ...c, lines: c.lines.filter((_, i) => i !== index) }))
-                }
+                onClick={() => removeLine(index)}
               >
                 <Trash2 className="size-4" aria-hidden />
               </Button>
