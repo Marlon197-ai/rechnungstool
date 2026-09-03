@@ -12,7 +12,7 @@
 
 import { Decimal } from "decimal.js";
 
-import { isoFrom, parseIso } from "@/lib/invoice/filters";
+import { daysBetween, isoFrom, parseIso } from "@/lib/invoice/filters";
 
 /** Die Koernung der Zeitachse. Dieselben drei Werte kennt `revenue_series`. */
 export type Bucket = "day" | "week" | "month";
@@ -23,16 +23,16 @@ export type DateWindow = { from: string; to: string };
 // Zeitraum
 // ---------------------------------------------------------------------------
 
-/** Laenge in Tagen, **inklusive** beider Grenzen: 01.01.–01.01. ist 1 Tag. */
+/**
+ * Laenge in Tagen, **inklusive** beider Grenzen: 01.01.–01.01. ist 1 Tag.
+ *
+ * Die Arithmetik selbst steht in `lib/invoice/filters.ts`, weil die Kappung auf
+ * `MAX_RANGE_DAYS` (Review 03.09.2026, S1) dieselbe Laenge sehen muss wie die
+ * Bucket-Ableitung hier. Diese Huelle bleibt, weil der Rest des Moduls mit
+ * `DateWindow` arbeitet und nicht mit zwei losen Strings.
+ */
 export function windowLength({ from, to }: DateWindow): number {
-  const start = parseIso(from);
-  const end = parseIso(to);
-  // Ueber `Date.UTC` der reinen Kalenderwerte, nicht ueber die lokalen
-  // Zeitstempel: Sonst waere die Differenz an einem Zeitumstellungstag 23 oder
-  // 25 Stunden und die Division ergaebe 0,96 bzw. 1,04 Tage.
-  const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
-  const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
-  return Math.round((endUtc - startUtc) / 86_400_000) + 1;
+  return daysBetween(from, to);
 }
 
 /**

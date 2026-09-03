@@ -2,8 +2,12 @@ import { describe, expect, test } from "vitest";
 
 import {
   DEFAULT_RANGE,
+  MAX_DATE,
+  MAX_RANGE_DAYS,
+  MIN_DATE,
   PAGE_MAX,
   SEARCH_MAX,
+  daysBetween,
   filterToQuery,
   parseInvoiceFilter,
   resolveRange,
@@ -76,6 +80,69 @@ describe("parseInvoiceFilter — die Grenzen gegen fremde Eingabe", () => {
   // Array. Ohne `first` ginge das Array in die Abfrage.
   test("nimmt bei mehrfach gesetztem Parameter den ersten Wert", () => {
     expect(parseInvoiceFilter({ q: ["eins", "zwei"] }, HEUTE).search).toBe("eins");
+  });
+
+  // --------------------------------------------------------------------------
+  // Review 03.09.2026 — Befunde S1 und S2
+  // --------------------------------------------------------------------------
+
+  test("kappt den Zeitraum auf MAX_RANGE_DAYS (Befund S1)", () => {
+    // Ohne die Grenze wurden daraus 119.988 Monatsperioden, die `/umsatz`
+    // serverseitig zu Tabellenzeilen rendert.
+    const filter = parseInvoiceFilter(
+      { range: "custom", from: "1900-01-01", to: "2026-12-31" },
+      HEUTE,
+    );
+
+    expect(daysBetween(filter.from, filter.to)).toBe(MAX_RANGE_DAYS);
+    // Gekappt wird der Anfang, nicht das Ende: "alles bis heute" ist die
+    // Absicht hinter einem zu weiten Zeitraum.
+    expect(filter.to).toBe("2026-12-31");
+  });
+
+  test("kappt auch, wenn der Zeitraum verdreht eingegeben wurde (S1)", () => {
+    const filter = parseInvoiceFilter(
+      { range: "custom", from: "2026-12-31", to: "1900-01-01" },
+      HEUTE,
+    );
+
+    expect(daysBetween(filter.from, filter.to)).toBe(MAX_RANGE_DAYS);
+  });
+
+  test("laesst zehn Jahre unangetastet — die Grenze trifft nur den Missbrauch", () => {
+    const filter = parseInvoiceFilter(
+      { range: "custom", from: "2017-01-01", to: "2026-12-31" },
+      HEUTE,
+    );
+
+    expect([filter.from, filter.to]).toEqual(["2017-01-01", "2026-12-31"]);
+  });
+
+  test.each([
+    ["2026-13-45", "Monat und Tag ausserhalb"],
+    ["2026-02-30", "30. Februar"],
+    ["0000-00-00", "Nulldatum"],
+    ["0001-01-01", "vor dem Plausibilitaetsfenster"],
+    ["3999-12-31", "hinter dem Plausibilitaetsfenster"],
+  ])("weist %s zurueck statt es an Postgres zu reichen (Befund S2)", (roh) => {
+    // Alle fuenf passen auf `\d{4}-\d{2}-\d{2}`. Postgres wies sie mit 22008
+    // bzw. 22009 ab — sichtbar als Fehlerseite, wo eine langweilige Liste
+    // stehen sollte.
+    const filter = parseInvoiceFilter({ range: "custom", from: roh }, HEUTE);
+
+    expect(filter.from).toBe(resolveRange("custom", HEUTE).from);
+  });
+
+  test("der abgeleitete Vorzeitraum bleibt ein gueltiges Datum (S2)", () => {
+    // `0001-01-01` ergab als Vorzeitraum das Jahr -6198; Postgres lehnte das
+    // mit 22009 ab und die Umsatz-Ansicht endete in der Fehlergrenze.
+    const filter = parseInvoiceFilter(
+      { range: "custom", from: "0001-01-01", to: "9999-12-31" },
+      HEUTE,
+    );
+
+    expect(filter.from >= MIN_DATE).toBe(true);
+    expect(filter.to <= MAX_DATE).toBe(true);
   });
 });
 
