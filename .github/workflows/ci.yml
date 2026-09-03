@@ -134,9 +134,9 @@ jobs:
              on conflict (name) do update set secret = excluded.secret;"
           echo "Gate-Secret gesetzt (Laenge ${#SECRET})."
 
-      # 01, 08 und 10. Die uebrigen acht Skripte unter supabase/tests/ setzen
-      # teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures); sie
-      # kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
+      # 01, 08, 10, 11 und 12. Die uebrigen sechs Skripte unter supabase/tests/
+      # setzen teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures);
+      # sie kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
       # wegen fremder Annahmen dauerhaft rot steht, wird ignoriert statt
       # gelesen.
       - name: SQL-Test 01 — Fundament
@@ -183,6 +183,20 @@ jobs:
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/11-import-review.test.sql
+
+      # Spec 12 (Review 03.09.2026, Befund S4). Bis hierher lief das Skript nur
+      # von Hand — derselbe Befund wie B6 in Spec 08 und S1 in Spec 10, und
+      # damit das dritte Mal. Es deckt genau das ab, was nur die Datenbank
+      # zusichern kann: die Grundmenge nach 018 (Entwuerfe zaehlen nie), die
+      # lueckenlose Zeitachse, die periodengerechte Storno-Verrechnung ueber die
+      # Jahresgrenze, die Spannen-Obergrenze (S1) und die Mandantentrennung
+      # unter `security invoker`. Gleiche Voraussetzungen wie 08 — leere DB,
+      # alle Migrationen, Gate-Secret — laeuft in einer Transaktion mit ROLLBACK
+      # und persistiert nichts.
+      - name: SQL-Test 12 — Dashboard & Umsatz
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/12-umsatz.test.sql
 
       - name: Supabase stoppen
         if: always()

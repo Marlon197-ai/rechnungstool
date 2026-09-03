@@ -29,6 +29,22 @@ declare
   r_dez uuid; st_jan uuid;
   nummer text; cnt bigint; v_net numeric; v_tax numeric; v_gross numeric;
   s_net numeric; s_tax numeric; s_gross numeric; s_cnt bigint;
+  -- Positionen und Steueraufschluesselung gehoeren seit
+  -- `spec05_integrity_hardening` (03.08.2026) zwingend zur Zeile:
+  -- `private.assert_invoice_totals` rechnet beide beim Festschreiben
+  -- unabhaengig nach und weist ab, wenn sie nicht zu den Spalten passen.
+  --
+  -- Dieses Skript wurde am 01.08.2026 geschrieben und danach nur noch von Hand
+  -- gestartet — es scheiterte deshalb ab dem 03.08. im **Setup**, ohne dass es
+  -- jemandem auffiel ("Rechnung % hat keine Position"). Spec 08 hatte dasselbe
+  -- Problem und hat es am 06.08. bemerkt, weil das Skript in der CI liegt.
+  -- Genau darum steht 12 ab jetzt ebenfalls dort (Review 03.09.2026, S4).
+  brk50   jsonb := '[{"taxCategory":"S","taxRate":"19","taxableAmount":"50.00","taxAmount":"9.50","exemptionReason":null}]'::jsonb;
+  brk100  jsonb := '[{"taxCategory":"S","taxRate":"19","taxableAmount":"100.00","taxAmount":"19.00","exemptionReason":null}]'::jsonb;
+  brk200  jsonb := '[{"taxCategory":"S","taxRate":"19","taxableAmount":"200.00","taxAmount":"38.00","exemptionReason":null}]'::jsonb;
+  nbrk200 jsonb := '[{"taxCategory":"S","taxRate":"19","taxableAmount":"-200.00","taxAmount":"-38.00","exemptionReason":null}]'::jsonb;
+  brk400  jsonb := '[{"taxCategory":"S","taxRate":"19","taxableAmount":"400.00","taxAmount":"76.00","exemptionReason":null}]'::jsonb;
+  nbrk400 jsonb := '[{"taxCategory":"S","taxRate":"19","taxableAmount":"-400.00","taxAmount":"-76.00","exemptionReason":null}]'::jsonb;
 begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password,
                           created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -63,42 +79,72 @@ begin
   returning id into entwurf;
 
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross)
-  values (org_a, 'draft', 380, date '2026-03-10', 'Kunden AG', 'DE', 100, 19, 119)
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross, tax_breakdown)
+  values (org_a, 'draft', 380, date '2026-03-10', 'Kunden AG', 'DE', 100, 19, 119, brk100)
   returning id into r_maerz;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (r_maerz, 1, 'Leistung', 1, 100, 19, 'S', 'C62', 100);
+
   select public.finalize_invoice(r_maerz, v_token, public.invoice_fingerprint(r_maerz), '{"legalName":"Lieferant GmbH"}'::jsonb, 'test', 'a/b.pdf', 'a/b.xml') into nummer;
 
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross)
-  values (org_a, 'draft', 380, date '2026-06-02', 'Frueh GmbH', 'DE', 50, 9.50, 59.50)
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross, tax_breakdown)
+  values (org_a, 'draft', 380, date '2026-06-02', 'Frueh GmbH', 'DE', 50, 9.50, 59.50, brk50)
   returning id into r_juni_frueh;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (r_juni_frueh, 1, 'Leistung', 1, 50, 19, 'S', 'C62', 50);
+
   select public.finalize_invoice(r_juni_frueh, v_token, public.invoice_fingerprint(r_juni_frueh), '{"legalName":"Lieferant GmbH"}'::jsonb, 'test', 'a/b.pdf', 'a/b.xml') into nummer;
 
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross)
-  values (org_a, 'draft', 380, date '2026-06-15', 'Muster GmbH', 'DE', 200, 38, 238)
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross, tax_breakdown)
+  values (org_a, 'draft', 380, date '2026-06-15', 'Muster GmbH', 'DE', 200, 38, 238, brk200)
   returning id into r_juni;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (r_juni, 1, 'Leistung', 1, 200, 19, 'S', 'C62', 200);
+
   select public.finalize_invoice(r_juni, v_token, public.invoice_fingerprint(r_juni), '{"legalName":"Lieferant GmbH"}'::jsonb, 'test', 'a/b.pdf', 'a/b.xml') into nummer;
 
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross,
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross, tax_breakdown,
                                cancels_invoice_id)
-  values (org_a, 'draft', 384, date '2026-06-20', 'Muster GmbH', 'DE', -200, -38, -238, r_juni)
+  values (org_a, 'draft', 384, date '2026-06-20', 'Muster GmbH', 'DE', -200, -38, -238, nbrk200, r_juni)
   returning id into st_juni;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (st_juni, 1, 'Leistung', -1, 200, 19, 'S', 'C62', -200);
+
   select public.finalize_invoice(st_juni, v_token, public.invoice_fingerprint(st_juni), '{"legalName":"Lieferant GmbH"}'::jsonb, 'test', 'a/b.pdf', 'a/b.xml') into nummer;
   perform public.cancel_invoice(r_juni, st_juni, v_token);
 
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross)
-  values (org_a, 'draft', 380, date '2026-12-05', 'Jahresende AG', 'DE', 400, 76, 476)
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross, tax_breakdown)
+  values (org_a, 'draft', 380, date '2026-12-05', 'Jahresende AG', 'DE', 400, 76, 476, brk400)
   returning id into r_dez;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (r_dez, 1, 'Leistung', 1, 400, 19, 'S', 'C62', 400);
+
   select public.finalize_invoice(r_dez, v_token, public.invoice_fingerprint(r_dez), '{"legalName":"Lieferant GmbH"}'::jsonb, 'test', 'a/b.pdf', 'a/b.xml') into nummer;
 
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross,
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross, tax_breakdown,
                                cancels_invoice_id)
-  values (org_a, 'draft', 384, date '2027-01-08', 'Jahresende AG', 'DE', -400, -76, -476, r_dez)
+  values (org_a, 'draft', 384, date '2027-01-08', 'Jahresende AG', 'DE', -400, -76, -476, nbrk400, r_dez)
   returning id into st_jan;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (st_jan, 1, 'Leistung', -1, 400, 19, 'S', 'C62', -400);
+
   select public.finalize_invoice(st_jan, v_token, public.invoice_fingerprint(st_jan), '{"legalName":"Lieferant GmbH"}'::jsonb, 'test', 'a/b.pdf', 'a/b.xml') into nummer;
   perform public.cancel_invoice(r_dez, st_jan, v_token);
 
@@ -134,6 +180,28 @@ begin
     raise exception 'FAIL 1d: unbekannter Bucket wurde angenommen';
   exception when invalid_parameter_value then null;
   end;
+
+  -- 1e: Die Spanne ist nach oben begrenzt (Review 03.09.2026, Befund S1).
+  -- Ohne diesen Riegel erzeugte `?from=0001-01-01&to=9999-12-31` 119.988
+  -- Perioden, die die Ansicht serverseitig zu Tabellenzeilen rendert — ein
+  -- Link genuegte, um das bei jedem angemeldeten Nutzer auszuloesen. Die
+  -- eigentliche Grenze zieht die Anwendung (`MAX_RANGE_DAYS`); dies hier ist
+  -- der Backstop darunter, und geprueft wird, dass es ihn gibt.
+  begin
+    perform public.revenue_series(org_a, date '0001-01-01', date '9999-12-31', 'month');
+    raise exception 'FAIL 1e: unbegrenzter Zeitraum wurde angenommen';
+  exception when invalid_parameter_value then null;
+  end;
+
+  -- 1f: ... und die Gegenprobe, dass der Riegel nicht zu eng sitzt: Zehn Jahre
+  -- (die GoBD-Aufbewahrungsfrist und damit das Maximum, das die Anwendung
+  -- ueberhaupt anfragt) muessen durchgehen. Ein Guard, der den legitimen Fall
+  -- mitnimmt, waere schlimmer als keiner.
+  select count(*) into cnt
+  from public.revenue_series(org_a, date '2017-01-01', date '2026-12-31', 'month');
+  if cnt is distinct from 120 then
+    raise exception 'FAIL 1f: zehn Jahre liefern % statt 120 Monatsperioden', cnt;
+  end if;
 
   -- ==========================================================================
   -- 2 — Grundmenge (018): Entwuerfe zaehlen nie

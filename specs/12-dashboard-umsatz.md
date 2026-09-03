@@ -36,7 +36,9 @@ Der Umsatz ist **die Summe von `total_net` über alle Rechnungen mit `status <> 
 - [x] Migration legt `public.revenue_series(p_from date, p_to date, p_bucket text)` und `public.revenue_totals(p_from date, p_to date)` an, beide `security invoker` mit fixiertem `search_path` — RLS des aufrufenden Nutzers greift unverändert.
 - [x] Beide Funktionen filtern `status <> 'draft'`, aggregieren über `issue_date` und summieren `total_net`, `total_tax`, `total_gross` sowie `count(*)`. Kein Betrag wird in JS/TS nachgerechnet, keine Rechnungszeile wird zum Aggregieren in den Client geladen.
 - [x] `revenue_series` liefert **lückenlose** Perioden über `generate_series` — Perioden ohne Rechnung erscheinen mit `0`, nicht als fehlender Punkt.
-- [x] Bucket-Ableitung aus der Zeitraumlänge: **≤ 31 Tage → Tag**, **≤ 26 Wochen → Woche**, sonst **Monat**. Die Ableitung liegt in genau einer Funktion im TS-Code und ist unit-getestet (Grenzen 31/32 Tage, 182/183 Tage).
+- [x] Bucket-Ableitung aus der Zeitraumlänge: **≤ 31 Tage → Tag**, **≤ 26 Wochen → Woche**, sonst **Monat**. Die Ableitung liegt in genau einer Funktion im TS-Code und ist unit-getestet (Grenzen 31/32 Tage, 182/183 Tage) — seit dem Review 03.09.2026 in `tests/revenue.test.ts` und damit in `npm test`, nicht mehr nur im Skript (S5).
+- [x] Der Zeitraum ist **nach oben begrenzt**: `MAX_RANGE_DAYS` = 3.653 Tage (GoBD-Aufbewahrungsfrist, als Monatsachse 120 Perioden), gekappt wird das Anfangsdatum. `revenue_series` hat zusätzlich einen eigenen, weiter gefassten Riegel (4.018 Tage). Ohne beides erzeugte ein freier Zeitraum bis `9999-12-31` 119.988 Perioden (Review 03.09.2026, S1).
+- [x] Datumsangaben aus der URL werden **kalendarisch** geprüft, nicht nur auf ihr Format: `2026-13-45` und `0001-01-01` fallen auf den Default zurück, statt in Postgres `22008`/`22009` auszulösen (Review 03.09.2026, S2).
 - [x] Der Vorzeitraum ist das unmittelbar vorangehende, **gleich lange** Fenster (`von - (bis - von + 1 Tag)` … `von - 1 Tag`) und wird mit denselben Funktionen und demselben Bucket geholt.
 - [x] `get_advisors` meldet keine neuen Security-Findings (insbesondere kein `function_search_path_mutable`).
 
@@ -113,3 +115,21 @@ Der Umsatz ist **die Summe von `total_net` über alle Rechnungen mit `status <> 
 **Was bewusst so ist und auffallen wird:** Perioden mit `0` haben im Chart keinen sichtbaren Balken, sondern eine Lücke — ihre Kategorie steht auf der Achse (alle zwölf Monatsbeschriftungen sind da) und ihre Zeile in der Tabelle. Ein Stummel-Balken für „null Umsatz" wäre eine Aussage, die nicht stimmt. Und der Vergleich ordnet Perioden **über die Position** zu, nicht über das Datum: Bei ungleicher Periodenzahl bleibt der Vergleichswert leer statt falsch zugeordnet.
 
 **Was offen bleibt:** unverändert der Worker als Prozess (Spec 10). Neu im Bestand: das Testkonto `leer@example.test` — für den Leerzustand des Dashboards braucht es einen Mandanten ohne jede Rechnung, und finalisierte Rechnungen lassen sich nicht nachträglich entfernen, ohne den GoBD-Trigger abzuschalten.
+
+## Nachlese — Review 03.09.2026
+
+Fünf Befunde, alle behoben. Der Kern hat gehalten: Umsatzdefinition an genau einer Stelle, `security invoker` mit fixiertem `search_path`, kein Betrag in JS gerechnet, keine PII in Logs, Fehlergrenze ohne Meldungstext. `get_advisors` (security + performance) meldet zu beiden Funktionen nichts.
+
+**S1 — der freie Zeitraum war nach oben offen.** Die Bucket-Ableitung deckelt Tag (≤ 31) und Woche (≤ 182); **Monat war unbegrenzt**, und die Formatprüfung ließ jedes Jahr von `0001` bis `9999` durch. `?range=custom&from=0001-01-01&to=9999-12-31` ergab 119.988 Perioden — gemessen, nicht geschätzt —, die `/umsatz` serverseitig zu Tabellenzeilen rendert und an Recharts reicht, bei eingeschaltetem Vergleich zweimal. Das ist nicht nur Selbstschaden: Ein Link genügt, um die Last bei jedem angemeldeten Nutzer auszulösen. Dieselbe Familie wie S2/S3 aus dem 09er-Review (`SEARCH_MAX`, `PAGE_MAX`) — nur an der Stelle, die 12 hinzugefügt hat.
+
+**S2 — formatgültige Nicht-Daten.** `2026-13-45` passt auf die Regex, ist aber kein Datum. JS rollte es still weiter, Postgres wies es ab; die Ansicht endete in der Fehlergrenze, wo `filters.ts` im eigenen Kommentar eine „langweilige Liste" zusichert. Zwei Auslegungen derselben Zeichenkette sind der eigentliche Befund, die Fehlerseite nur ihr sichtbarer Teil.
+
+**S3 — der Leerzustand des Dashboards konnte lügen.** `hasAnyInvoice` verschluckte `error` und antwortete `false`. Ein Nutzer mit 200 Rechnungen las bei einem Ausfall „Noch keine Rechnungen. Erste Rechnung erstellen." — dieselbe Glättung, die dieses Paket für die Beträge ausdrücklich verworfen hat, nur schwerer: Sie fälscht nicht eine Kachel, sondern tauscht die Seite aus und lädt zum Doppelschreiben ein.
+
+**S4 — und der Befund im Befund.** `12-umsatz.test.sql` lief nicht in der CI. Beim Aufnehmen stellte sich heraus, dass es seit `spec05_integrity_hardening` (03.08.2026) bereits im **Setup** scheitert: Festschreiben verlangt seitdem Positionen und Steueraufschlüsselung. Das Skript war einen Monat lang wirkungslos, und niemand konnte es merken. Spec 08 hatte dasselbe Problem am 06.08. bemerkt — weil sein Skript in der CI liegt. Das ist das dritte Mal in dieser Familie; die Konsequenz steht in `learning.md` und gehört nach `rules/verification.md`.
+
+**S5 — unit-getestet, aber ungeschützt.** Die Bucket-Grenzen standen nur in `scripts/check-revenue.ts`, das weder `npm test` noch die CI aufruft.
+
+**Was dabei liegen blieb:** Bei der Verifikation der reparierten Fixtures fiel der transaktionale Rahmen des Skripts weg; der Lauf hinterließ einen Testmandanten mit 7 Rechnungen in der Dev-Datenbank. Bewusst stehen gelassen — Entfernen ginge nur durch Abschalten des GoBD-Triggers, und dieselbe Entscheidung hat das Paket schon einmal getroffen, als es für den Leerzustand lieber ein eigenes Konto anlegte.
+
+**Nicht behoben, weil außerhalb dieses Pakets:** `listInvoicePage` (Spec 09) glättet einen Abfragefehler zu einer leeren Liste — derselbe Mechanismus wie S3, eine Route weiter. Gehört in ein 09er-Review, nicht hierher.

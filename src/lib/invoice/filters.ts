@@ -72,6 +72,41 @@ export const SEARCH_MAX = 120;
  */
 export const PAGE_MAX = 10_000;
 
+/**
+ * Obergrenze fuer die Laenge eines freien Zeitraums (Review 03.09.2026, Befund S1).
+ *
+ * Bis hierher war `range=custom` nach oben offen: `?from=0001-01-01&to=9999-12-31`
+ * kam durch die Regex, `deriveBucket` deckelt nur Tag (<= 31) und Woche
+ * (<= 182) — **Monat war unbegrenzt**. `revenue_series` erzeugt daraus per
+ * `generate_series` 119.988 Perioden (gemessen, nicht geschaetzt: schon
+ * `5000-01-01`..`8000-12-31` liefert 36.012), und `/umsatz` rendert sie
+ * serverseitig als Tabellenzeilen und schickt sie an Recharts — bei
+ * eingeschaltetem Vergleich zweimal. Ein Link genuegte, um das bei jedem
+ * angemeldeten Nutzer auszuloesen.
+ *
+ * Zehn Jahre, weil das die GoBD-Aufbewahrungsfrist ist: Ein Auswertungsfenster
+ * jenseits der Frist, fuer die Belege ueberhaupt vorgehalten werden, hat keine
+ * fachliche Bedeutung. Als Monatsachse sind das 120 Perioden — die groesste
+ * Achse, die die Ansicht ueberhaupt zeigen kann.
+ *
+ * Gekappt wird das **Anfangsdatum**, nicht das Ende: "alles bis heute" ist die
+ * Absicht hinter einem zu weiten Zeitraum, und der juengere Rand ist der, den
+ * jemand tatsaechlich ansehen will.
+ */
+export const MAX_RANGE_DAYS = 3653;
+
+/**
+ * Plausibilitaetsfenster fuer Datumsangaben aus der URL (Review 03.09.2026, S2).
+ *
+ * `0001-01-01` ist ein gueltiges Datum und passiert jede Formatpruefung — der
+ * daraus abgeleitete Vorzeitraum liegt aber vor Christi Geburt, und Postgres
+ * weist `-6198-01-01` mit `22009` ab. Statt jede Folgerechnung gegen absurde
+ * Jahre abzusichern, wird der Eingabewert selbst auf das Fenster begrenzt, in
+ * dem eine Rechnung existieren kann.
+ */
+export const MIN_DATE = "1900-01-01";
+export const MAX_DATE = "2999-12-31";
+
 export type InvoiceFilter = {
   range: RangeKey;
   /** Aufgeloester Zeitraum, ISO. Bei einem Preset abgeleitet, bei `custom` gesetzt. */
@@ -108,6 +143,48 @@ export function isoFrom(date: Date): string {
 export function parseIso(iso: string): Date {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(year, month - 1, day);
+}
+
+/**
+ * Laenge eines Zeitraums in Tagen, **inklusive** beider Grenzen.
+ *
+ * Ueber `Date.UTC` der reinen Kalenderwerte, nicht ueber die lokalen
+ * Zeitstempel: Sonst waere die Differenz an einem Zeitumstellungstag 23 oder 25
+ * Stunden und die Division ergaebe 0,96 bzw. 1,04 Tage.
+ *
+ * Steht hier und nicht in `lib/revenue/period.ts`, obwohl 12 der Hauptnutzer
+ * ist: Die Kappung auf `MAX_RANGE_DAYS` und die Bucket-Ableitung muessen
+ * dieselbe Laenge sehen. Zwei Implementierungen derselben Differenz waeren
+ * genau die Art Abweichung, die erst auffaellt, wenn ein Zeitraum an der Grenze
+ * verschieden bewertet wird.
+ */
+export function daysBetween(from: string, to: string): number {
+  const start = parseIso(from);
+  const end = parseIso(to);
+  const startUtc = Date.UTC(start.getFullYear(), start.getMonth(), start.getDate());
+  const endUtc = Date.UTC(end.getFullYear(), end.getMonth(), end.getDate());
+  return Math.round((endUtc - startUtc) / 86_400_000) + 1;
+}
+
+/**
+ * Ein Datum aus der URL — oder `undefined`, wenn es keines ist (Review
+ * 03.09.2026, Befund S2).
+ *
+ * Die Formatpruefung allein reichte nicht: `2026-13-45` passt auf
+ * `\d{4}-\d{2}-\d{2}`, ist aber kein Datum. JS rollt es stillschweigend auf den
+ * 14.02.2027 weiter, Postgres weist es mit `22008` ab — dieselbe Zeichenkette,
+ * zwei Auslegungen, und in `/umsatz` endete das in der Fehlergrenze statt in
+ * der "langweiligen Liste", die dieses Modul zusichert.
+ *
+ * Der Rueckweg ueber `isoFrom` ist die Probe: Nur wenn das geparste Datum
+ * wieder dieselbe Zeichenkette ergibt, hat `Date` nichts umgedeutet.
+ */
+function parseDate(raw: string | undefined): string | undefined {
+  if (!raw || !ISO_DATE.test(raw)) return undefined;
+  if (raw < MIN_DATE || raw > MAX_DATE) return undefined;
+
+  const parsed = parseIso(raw);
+  return isoFrom(parsed) === raw ? raw : undefined;
 }
 
 /**
@@ -177,13 +254,18 @@ export function parseInvoiceFilter(params: RawSearchParams, today = todayIso()):
   let to = preset.to;
 
   if (range === "custom") {
-    const rawFrom = first(params.from);
-    const rawTo = first(params.to);
-    if (rawFrom && ISO_DATE.test(rawFrom)) from = rawFrom;
-    if (rawTo && ISO_DATE.test(rawTo)) to = rawTo;
+    from = parseDate(first(params.from)) ?? from;
+    to = parseDate(first(params.to)) ?? to;
     // Verdrehte Grenzen kommen vor, wenn jemand erst das Ende setzt. Tauschen
     // ist freundlicher als eine leere Liste ohne erkennbaren Grund.
     if (from > to) [from, to] = [to, from];
+    // S1: Der Zeitraum wird zuletzt gekappt — nach dem Tausch, damit die
+    // Grenze auch fuer verdreht eingegebene Zeitraeume greift.
+    if (daysBetween(from, to) > MAX_RANGE_DAYS) {
+      const start = parseIso(to);
+      start.setDate(start.getDate() - (MAX_RANGE_DAYS - 1));
+      from = isoFrom(start);
+    }
   }
 
   const rawStatus = params.status;

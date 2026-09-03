@@ -186,7 +186,7 @@ export async function listRecentInvoices(
 ): Promise<InvoiceListRow[]> {
   const supabase = await createClient();
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("invoices")
     .select(LIST_COLUMNS)
     .eq("organization_id", organizationId)
@@ -194,6 +194,10 @@ export async function listRecentInvoices(
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit);
+
+  // Review 03.09.2026, Befund S3: nicht zu einer leeren Liste glaetten.
+  // Siehe `hasAnyInvoice` — dort steht die Begruendung.
+  if (error) throw new Error("Die letzten Rechnungen konnten nicht geladen werden.");
 
   return data ?? [];
 }
@@ -209,10 +213,23 @@ export async function listRecentInvoices(
 export async function hasAnyInvoice(organizationId: string): Promise<boolean> {
   const supabase = await createClient();
 
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from("invoices")
     .select("id", { count: "exact", head: true })
     .eq("organization_id", organizationId);
+
+  // Review 03.09.2026, Befund S3.
+  //
+  // Bis hierher wurde `error` verschluckt: `count` blieb `null`, die Funktion
+  // antwortete `false`, und das Dashboard zeigte einem Nutzer mit 200
+  // Rechnungen "Noch keine Rechnungen. Erste Rechnung erstellen." Das ist
+  // dieselbe Glaettung, die `lib/revenue/queries.ts` fuer die Betraege
+  // ausdruecklich verwirft — hier wiegt sie schwerer, weil sie nicht eine
+  // Kachel faelscht, sondern die ganze Seite gegen ihren Leerzustand
+  // austauscht und dem Nutzer nahelegt, eine Rechnung ein zweites Mal zu
+  // schreiben. Lieber sichtbar kein Ergebnis als unsichtbar ein falsches;
+  // `(app)/error.tsx` faengt es ab.
+  if (error) throw new Error("Der Rechnungsbestand konnte nicht geprüft werden.");
 
   return (count ?? 0) > 0;
 }
