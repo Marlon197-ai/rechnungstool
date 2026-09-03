@@ -11,7 +11,7 @@ import {
 } from "@cantoo/pdf-lib";
 
 import { formatDate, formatEuro, formatRate } from "@/lib/invoice/format";
-import { EXEMPT_CATEGORIES } from "@/lib/invoice/tax/engine";
+import { UNTAXED_CATEGORIES, showsTaxAmounts } from "@/lib/invoice/tax/engine";
 import {
   PROFILE_CONFIG,
   ZUGFERD_ATTACHMENT_NAME,
@@ -464,12 +464,16 @@ class Sheet {
  * Bei gemischten Saetzen — auch wenn nur **eine** Gruppe besteuert ist —
  * bleibt die Spalte stehen: Dort ist die Null eine Aussage ueber die Position
  * und keine ueber den ganzen Beleg.
+ *
+ * Die Entscheidung selbst steht in der Steuer-Engine (`showsTaxAmounts`): Sie
+ * ist eine steuerliche Aussage und keine Layoutfrage, und sie muss mit dem
+ * Pflichtangaben-Check zusammenpassen. Bis zum Review am 03.09.2026 stand hier
+ * `EXEMPT_CATEGORIES` — damit fiel auch `Z` (mit 0 % besteuert) unter die
+ * Regel, und weil `Z` per BR-Z-10 keinen Befreiungsgrund tragen darf, sagte das
+ * Blatt zur Umsatzsteuer am Ende gar nichts mehr (Befund S2).
  */
 function showsTax(totals: GenerationInput["totals"]): boolean {
-  return !(
-    totals.groups.length > 0 &&
-    totals.groups.every((group) => EXEMPT_CATEGORIES.has(group.taxCategory))
-  );
+  return showsTaxAmounts(totals.groups);
 }
 
 /** Kopfzeile der Positionstabelle. Wird auf jeder Seite wiederholt. */
@@ -569,12 +573,16 @@ function drawTotals(sheet: Sheet, fonts: Fonts, input: GenerationInput): void {
   // jede Gruppe einzeln. Genau das verlangt Spec 06. Im § 19-Fall laeuft die
   // Schleife nicht: `taxRows` ist dann 0.
   for (const group of taxRows === 0 ? [] : totals.groups) {
-    // Befreite Kategorien tragen keinen sinnvollen Satz — "Umsatzsteuer 0 % auf
-    // 1.000,00 €" waere fuer den Empfaenger irrefuehrend. Die Menge kommt aus
-    // der Engine (`EXEMPT_CATEGORIES`) und nicht als Literal: Der Vergleich auf
-    // `"Z"` hatte die Umstellung auf `E` (guidelines 019a) nicht mitbekommen und
-    // stand so im ausgelieferten PDF jedes Kleinunternehmers.
-    const label = EXEMPT_CATEGORIES.has(group.taxCategory)
+    // Kategorien ohne erhobene Steuer tragen keinen sinnvollen Satz —
+    // "Umsatzsteuer 0 % auf 1.000,00 €" waere fuer den Empfaenger
+    // irrefuehrend. Die Menge kommt aus der Engine und nicht als Literal: Der
+    // Vergleich auf `"Z"` hatte die Umstellung auf `E` (guidelines 019a) nicht
+    // mitbekommen und stand so im ausgelieferten PDF jedes Kleinunternehmers.
+    //
+    // Seit dem Review am 03.09.2026 ist es `UNTAXED_CATEGORIES` statt
+    // `EXEMPT_CATEGORIES`: Bei `Z` **ist** „0 % auf 850,00 €" die richtige
+    // Zeile, „(steuerfrei)" waere dort die falsche Auskunft (Befund S2).
+    const label = UNTAXED_CATEGORIES.has(group.taxCategory)
       ? "Umsatzsteuer (steuerfrei)"
       : `Umsatzsteuer ${formatRate(group.taxRate)} auf ${formatEuro(group.taxableAmount)}`;
 
