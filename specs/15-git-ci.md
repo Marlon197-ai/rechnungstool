@@ -1,6 +1,6 @@
 # 15 — Git, GitHub & CI
 
-**Status:** ✅ (26.08.2026 — mit zwei benannten Abweichungen: Branch-Protection ist im GitHub-Free-Plan für private Repos gesperrt, und `.env.local.example` fehlt. Beides unten und im Debrief.) — **Review 04.09.2026:** fünf Härtungsbefunde S1–S5, noch keiner behoben; siehe Nachlese am Ende.
+**Status:** ✅ (26.08.2026 — mit zwei benannten Abweichungen: Branch-Protection ist im GitHub-Free-Plan für private Repos gesperrt, und `.env.local.example` fehlt. Beides unten und im Debrief.) — **Review 04.09.2026:** fünf Härtungsbefunde S1–S5, alle am selben Tag behoben; siehe Nachlese am Ende.
 
 ## Ziel
 Nach diesem Paket liegt der Projektstand versioniert auf GitHub statt nur auf einer lokalen Platte, und jede weitere Änderung läuft über einen Branch pro Spec und einen Pull Request, dessen Merge an einer grünen Pipeline hängt. Die Pipeline führt aus, was `rules/verification.md` ohnehin verlangt (`typecheck`, `build`, `lint`, Unit-Tests) und wendet zusätzlich alle Migrationen von Null auf eine frische Datenbank an — damit ist der über den MCP inkrementell gewachsene Schemastand erstmals reproduzierbar. Secrets sind nachweislich nie im Repo gelandet. Deployment passiert hier **nicht**.
@@ -88,7 +88,7 @@ Keine Spec. Löst **CLAUDE.md-Prinzip 7** ein („nach `create-next-app` keine C
 
 ## Nachlese — Review 04.09.2026
 
-Gelesen: `.github/workflows/ci.yml`, `.gitignore`, `tools/setup-validators.sh`, `validator/Dockerfile`, `scripts/load-env.ts`, `scripts/dbg-gate-env.ts`, dazu der Live-Zustand des Repos über `gh`. **Kein Befund ist behoben** — die Härtung steht aus (Branch `spec/15-ci-haerten`).
+Gelesen: `.github/workflows/ci.yml`, `.gitignore`, `tools/setup-validators.sh`, `validator/Dockerfile`, `scripts/load-env.ts`, `scripts/dbg-gate-env.ts`, dazu der Live-Zustand des Repos über `gh`. **S1–S5 sind am selben Tag behoben** (Branch `spec/15-ci-haerten`); die Belege stehen bei den einzelnen Befunden und im Abschnitt „Was danach belegt ist".
 
 **Was gehalten hat.** Die beiden klassischen Einfallstore für Fork-PRs sind zu: kein `pull_request_target`, keine `github.event.*`-Interpolation in einem `run:` (also keine Script-Injection). Im Workflow steht **null** `secrets.*`, und das Repo hat auch keine (`gh secret list` leer). Der `GITHUB_TOKEN` ist faktisch minimal (`default_workflow_permissions: read`, `can_approve_pull_request_reviews: false`). Das Gate-Secret des db-Jobs wird pro Lauf erzeugt, ist Hex und wird nie ausgegeben — nur seine Länge. Die Diagnoseskripte halten dieselbe Linie: `dbg-gate-env.ts` gibt Schlüsselnamen, Längen und Hygiene-Flags aus, keinen Wert, auch nicht als Ausschnitt oder Hash.
 
@@ -105,3 +105,31 @@ Gelesen: `.github/workflows/ci.yml`, `.gitignore`, `tools/setup-validators.sh`, 
 **Anforderungen.** Zwei Kriterien haben sich bewegt: Der **Secret-Scan** ist nachgeholt und belegt (oben, mit Verfahren) — das Kriterium steht auf `[x]`. **`.env.local.example`** war nicht „ungeprüft", sondern existiert nicht; das Kriterium bleibt offen, jetzt aber mit der zutreffenden Begründung. **Branch-Protection** ist am 04.09.2026 erneut versucht worden und weiterhin `403`. Alle übrigen Kriterien sind im Code nachgelesen und erfüllt.
 
 **Nebenbefund ohne Sicherheitsbezug:** `deleteBranchOnMerge` steht auf `false` — deshalb liegen die gemergten Spec-Branches noch als Remote-Branches herum (`spec/08`, `09`, `10`, `12`, `13-*`, `15-*`). Ein Schalter.
+
+### Behebung — 04.09.2026
+
+**Eine neue Datei trägt S1 und S2 gemeinsam: `tools/validators.sh`.** Sie hält Versionen, URLs, SHA-256-Prüfsummen und die Funktion `fetch_verified` — und wird von allen drei Stellen gelesen, die vorher jede für sich behaupteten, dieselben Werkzeuge zu benutzen: `tools/setup-validators.sh`, `.github/workflows/ci.yml`, `validator/Dockerfile`. Eine Version anzuheben heißt jetzt: Nummer ändern **und** Prüfsumme neu bestimmen. Wer nur die Nummer ändert, bekommt einen roten Lauf statt eines stillen Regelstandswechsels.
+
+- **veraPDF ist gepinnt** — `rel/1.30/verapdf-greenfield-1.30.2-installer.zip` statt `rel/verapdf-installer.zip`. Gegenprobe am 04.09.2026: Die beiden Dateien waren **bitgleich** (`6cc6341c…`), das Pinnen hält also den bestehenden Regelstand fest, statt einen anderen einzuführen. Ebenso das seit Wochen benutzte KoSIT-Jar unter `tools/bin/` — bitgleich mit dem Release (`24497851…`).
+- **Der Cache-Key hängt jetzt am Hash von `tools/validators.sh`**, nicht mehr an einzelnen Versionsnummern. Jede Änderung an Version, URL oder Prüfsumme erzwingt damit einen neuen Cache; der alte Key trug überhaupt keine veraPDF-Version.
+- **Für den Cache-Treffer-Fall** — in dem der Job einen Baum benutzt, den er nicht selbst gebaut hat — prüft ein eigener Schritt in **jedem** Lauf die Prüfsumme des KoSIT-Jars nach. Für veraPDF geht das nicht: Der Installer entpackt sich, seine Prüfsumme ist danach nicht rekonstruierbar; dessen Identität hängt am Cache-Key.
+- **Nebenbefund derselben Klasse, mitbehoben:** Das Setup-Skript lud `binary/latest/21/ga` und legte das Ergebnis unter `jdk-$JDK_VERSION` ab. Beim nächsten Adoptium-Patch wäre es an einem Pfad gescheitert, den es selbst erzeugt hat. Jetzt versionierte URL plus Prüfsumme.
+
+**S3/S4/S5 im Workflow:** `permissions: contents: read` steht jetzt versioniert im Workflow (die Repo-Einstellung bleibt daneben bestehen, ist aber nicht mehr die einzige Zusage); alle vier Actions hängen an Commit-SHAs mit Versionskommentar; `cancel-in-progress` gilt nur noch für Pull Requests, damit ein Push-Lauf auf `main` nicht mehr von einem folgenden Merge stillgelegt wird.
+
+**Der Container musste dafür mitziehen** — und ist dabei zum ersten Mal überhaupt gebaut worden. Damit er `tools/validators.sh` lesen kann, ist der Build-Kontext das Repo-Wurzelverzeichnis (`docker build -f validator/Dockerfile .`); ein neues `.dockerignore` reicht per Whitelist genau `validator/` und diese eine Datei herein. Die fünf `ARG`s sind weg, darunter das nie verwendete `VERAPDF_VERSION`.
+
+### Was danach belegt ist
+
+| Beleg | Ergebnis |
+|---|---|
+| `bash -n` / `sh -n` auf beiden Shell-Dateien | grün, auch POSIX-sh (der Container sourced mit `dash`) |
+| `fetch_verified` Positivprobe (echte Datei, echte Prüfsumme) | `OK … (sha256 geprueft)` |
+| `fetch_verified` **Negativprobe** (echte Datei, falsche Prüfsumme) | Exit 1, Meldung mit Soll/Ist, **Datei gelöscht** — die Prüfung greift wirklich |
+| `bash tools/setup-validators.sh` | läuft durch, meldet Temurin `21.0.11+10` und `veraPDF 1.30.2` — die gepinnten Versionen |
+| Workflow geparst | drei Jobs, `permissions: {contents: read}`, `cancel-in-progress` nur bei PR, kein globaler Variablenblock mehr, Cache-Key am Datei-Hash |
+| `docker build -f validator/Dockerfile .` | **erster erfolgreicher Bau**; alle drei Downloads meldeten `sha256 geprueft` |
+| Container gestartet, `/health` | `{"ok":true,"missing":[],"degraded":[]}` — der Healthcheck prüft die Startfähigkeit der Werkzeuge |
+| CI-Lauf auf dem PR | siehe PR-Beschreibung; der geänderte Cache-Key erzwingt einen Cache-Miss, damit laufen alle drei Prüfsummen-Downloads im Runner **echt** |
+
+**Nicht behoben und weiter offen:** Branch-Protection (Free-Plan), `.env.local.example`, und der Cache selbst bleibt Actions-Infrastruktur — die Prüfsummen greifen beim Befüllen, nicht beim Wiederherstellen (für das KoSIT-Jar deckt der Nachprüf-Schritt das ab, für veraPDF nur der Key).

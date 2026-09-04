@@ -13,42 +13,43 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Versionen, URLs, Pruefsummen und `fetch_verified` stehen an genau einer
+# Stelle — dieselbe, die `ci.yml` und `validator/Dockerfile` lesen.
+. tools/validators.sh
+
 BIN="tools/bin"
-JDK_VERSION="21.0.11+10"
-KOSIT_VERSION="1.6.2"
-KOSIT_CONFIG="v2026-01-31"
-KOSIT_CONFIG_FILE="xrechnung-3.0.2-validator-configuration-2026-01-31.zip"
 
 mkdir -p "$BIN"
 
 # --- 1) Temurin JDK 21 (portabel, kein Systeminstall) ------------------------
+# Die URL traegt die Version. Vorher stand hier `binary/latest/21/ga`, waehrend
+# das Verzeichnis unten auf `jdk-$JDK_VERSION` festgenagelt ist: Beim naechsten
+# Adoptium-Patch haette sich `jdk-21.0.12+7` entpackt und jeder folgende Aufruf
+# waere an einem Pfad gescheitert, den dieses Skript selbst erzeugt hat.
 if [ ! -d "$BIN/jdk-$JDK_VERSION" ]; then
-  echo "==> Temurin JDK 21"
-  curl -sSL -o "$BIN/temurin.zip" \
-    "https://api.adoptium.net/v3/binary/latest/21/ga/windows/x64/jdk/hotspot/normal/eclipse"
+  echo "==> Temurin JDK $JDK_VERSION"
+  fetch_verified "$JDK_URL" "$BIN/temurin.zip" "$JDK_SHA256"
   unzip -q -o "$BIN/temurin.zip" -d "$BIN"
   rm "$BIN/temurin.zip"
 fi
 "$BIN/jdk-$JDK_VERSION/bin/java" -version
 
 # --- 2) KoSIT-Validator + XRechnung-Konfiguration -----------------------------
-if [ ! -f "$BIN/kosit/validator-$KOSIT_VERSION-standalone.jar" ]; then
+if [ ! -f "$BIN/kosit/$KOSIT_JAR" ]; then
   echo "==> KoSIT-Validator $KOSIT_VERSION"
   mkdir -p "$BIN/kosit/config"
-  curl -sSL -o "$BIN/kosit/validator-$KOSIT_VERSION-standalone.jar" \
-    "https://github.com/itplr-kosit/validator/releases/download/v$KOSIT_VERSION/validator-$KOSIT_VERSION-standalone.jar"
+  fetch_verified "$KOSIT_URL" "$BIN/kosit/$KOSIT_JAR" "$KOSIT_SHA256"
 
   echo "==> KoSIT-Konfiguration $KOSIT_CONFIG"
-  curl -sSL -o "$BIN/xr-config.zip" \
-    "https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/$KOSIT_CONFIG/$KOSIT_CONFIG_FILE"
+  fetch_verified "$KOSIT_CONFIG_URL" "$BIN/xr-config.zip" "$KOSIT_CONFIG_SHA256"
   unzip -q -o "$BIN/xr-config.zip" -d "$BIN/kosit/config"
   rm "$BIN/xr-config.zip"
 fi
 
 # --- 3) veraPDF (IzPack-Installer, unbeaufsichtigt) ---------------------------
 if [ ! -f "$BIN/verapdf/verapdf.bat" ]; then
-  echo "==> veraPDF"
-  curl -sSL -o "$BIN/verapdf-installer.zip" "https://software.verapdf.org/rel/verapdf-installer.zip"
+  echo "==> veraPDF $VERAPDF_VERSION"
+  fetch_verified "$VERAPDF_URL" "$BIN/verapdf-installer.zip" "$VERAPDF_SHA256"
   unzip -q -o "$BIN/verapdf-installer.zip" -d "$BIN/vp-tmp"
   rm "$BIN/verapdf-installer.zip"
 

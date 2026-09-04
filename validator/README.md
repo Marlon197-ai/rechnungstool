@@ -43,12 +43,20 @@ VALIDATOR_URL=http://127.0.0.1:8099 VALIDATOR_TOKEN=test-token-07 \
   npx tsx scripts/check-validator.ts
 ```
 
-Mit Docker (sobald ein Daemon läuft):
+Mit Docker — **Build-Kontext ist das Repo-Wurzelverzeichnis**, nicht `validator/`:
+Das Image liest `tools/validators.sh`, damit Versionen und Prüfsummen der
+Prüfwerkzeuge nur an einer Stelle stehen (Review Spec 15 vom 04.09.2026, S1/S2).
+`.dockerignore` reicht genau `validator/` und diese eine Datei herein.
 
 ```bash
-docker build -t erechnung-validator validator/
+docker build -f validator/Dockerfile -t erechnung-validator .
 docker run --rm -p 8080:8080 -e VALIDATOR_TOKEN=... erechnung-validator
 ```
+
+Am 04.09.2026 zum ersten Mal wirklich gebaut (vorher stand hier ein
+unverifiziertes Dockerfile): Alle drei Downloads meldeten `sha256 geprueft`,
+`/health` antwortete `{"ok":true,"missing":[],"degraded":[]}`. Der Betrieb des
+Images — Registry, Hosting, Token — bleibt Spec 16.
 
 ## Endpunkte
 
