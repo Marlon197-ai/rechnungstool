@@ -15,6 +15,15 @@
 # Keine Repository-Secrets: Der db-Job faehrt eine lokale Supabase-Instanz im
 # Runner, das Gate braucht nur oeffentlich beziehbare Werkzeuge. Es gibt in
 # diesem Workflow nichts, was ein Fork ausleiten koennte.
+#
+# Haertung aus dem Review vom 04.09.2026 (S1-S5):
+#   S1  Versionen und URLs der Pruefwerkzeuge stehen nur noch in
+#       `tools/validators.sh`; der Cache-Key haengt am Hash dieser Datei.
+#   S2  Jeder Download wird vor der Ausfuehrung gegen eine hinterlegte
+#       SHA-256 geprueft (`fetch_verified`).
+#   S3  `permissions` steht im Workflow statt nur in einer Repo-Einstellung.
+#   S4  Actions haengen an Commit-SHAs statt an verschiebbaren Tags.
+#   S5  `cancel-in-progress` gilt nur fuer Pull Requests.
 
 name: CI
 
@@ -24,14 +33,21 @@ on:
   pull_request:
     branches: [main]
 
+# Kein Job hier schreibt irgendwohin. Die Repo-Einstellung steht ohnehin auf
+# read-only — aber sie ist eine Einstellung, kein versionierter Bestandteil des
+# Repos: Wer sie umstellt, hebt sie fuer alle drei Jobs auf, ohne dass ein Diff
+# es zeigt. Hier ist die Zusage nachlesbar und aenderbar nur per PR.
+permissions:
+  contents: read
+
+# Nur Pull-Request-Laeufe duerfen sich gegenseitig abbrechen. Auf `main` galt
+# das vorher auch — und ein abgebrochener Lauf ist nicht rot: Weil
+# Branch-Protection im Free-Plan fehlt, ist der Push-Lauf auf `main` die letzte
+# Stelle, an der ein Fehler dort ueberhaupt noch auffaellt. Zwei schnell
+# aufeinanderfolgende Merges haben genau diese Stelle stillgelegt.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  KOSIT_VERSION: "1.6.2"
-  KOSIT_CONFIG: "v2026-01-31"
-  KOSIT_CONFIG_FILE: "xrechnung-3.0.2-validator-configuration-2026-01-31.zip"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # ===========================================================================
@@ -41,12 +57,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.0
 
       # Die Node-Version kommt aus `.nvmrc`, nicht aus einer Zahl im Workflow:
       # `package.json` verlangt `>=24`, und zwei Orte, die dasselbe behaupten,
       # laufen frueher oder spaeter auseinander.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -76,9 +92,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -212,9 +228,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -223,7 +239,7 @@ jobs:
       # derselben JVM. Lokal liegt ein portables Temurin unter tools/bin — hier
       # stellt es die Umgebung, und `LocalProcessValidator` faellt auf `java`
       # vom PATH zurueck.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.7.1
         with:
           distribution: temurin
           java-version: "21"
@@ -231,30 +247,39 @@ jobs:
       - run: npm ci
 
       # --- Pruefwerkzeuge beschaffen ---------------------------------------
-      # Versionen identisch mit tools/setup-validators.sh und validator/Dockerfile.
-      # Weichen sie ab, prueft die Pipeline gegen einen anderen Regelstand als
-      # Entwicklung und Produktion (Risiko 3 der Discovery).
+      # Versionen, URLs und Pruefsummen kommen aus `tools/validators.sh` — der
+      # einen Quelle, die auch `tools/setup-validators.sh` und
+      # `validator/Dockerfile` lesen. Vorher standen sie an drei Stellen, und
+      # veraPDF war an keiner davon wirklich gepinnt (Review 04.09.2026, S1).
+      #
+      # Der Cache-Key haengt am **Hash dieser Datei**, nicht an einzelnen
+      # Versionsnummern: Jede Aenderung an Version, URL oder Pruefsumme erzeugt
+      # damit zwingend einen neuen Cache. Der alte Key trug ueberhaupt keine
+      # veraPDF-Version — CI haette die zuerst gecachte Binaerversion beliebig
+      # lange behalten, waehrend ein neues Container-Image „latest" bekommt.
       - name: Pruefwerkzeuge cachen
         id: tools-cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.2.3
         with:
           path: tools/bin
-          key: validators-${{ env.KOSIT_VERSION }}-${{ env.KOSIT_CONFIG }}-verapdf
+          key: validators-${{ hashFiles('tools/validators.sh') }}
 
       - name: KoSIT-Validator und veraPDF beschaffen
         if: steps.tools-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
+          . tools/validators.sh
           mkdir -p tools/bin/kosit/config tools/bin/verapdf
 
-          curl -fsSL -o tools/bin/kosit/validator-${KOSIT_VERSION}-standalone.jar \
-            "https://github.com/itplr-kosit/validator/releases/download/v${KOSIT_VERSION}/validator-${KOSIT_VERSION}-standalone.jar"
+          # `fetch_verified` bricht ab, wenn die SHA-256 nicht passt. Ohne diese
+          # Pruefung liefe hier fremder Code als `java -jar` — und mit ihm der
+          # Regelstand, an dem die Gueltigkeit jedes Belegs haengt (S2).
+          fetch_verified "$KOSIT_URL" "tools/bin/kosit/$KOSIT_JAR" "$KOSIT_SHA256"
 
-          curl -fsSL -o /tmp/xr-config.zip \
-            "https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/${KOSIT_CONFIG}/${KOSIT_CONFIG_FILE}"
+          fetch_verified "$KOSIT_CONFIG_URL" /tmp/xr-config.zip "$KOSIT_CONFIG_SHA256"
           unzip -q /tmp/xr-config.zip -d tools/bin/kosit/config
 
-          curl -fsSL -o /tmp/verapdf.zip "https://software.verapdf.org/rel/verapdf-installer.zip"
+          fetch_verified "$VERAPDF_URL" /tmp/verapdf.zip "$VERAPDF_SHA256"
           unzip -q /tmp/verapdf.zip -d /tmp/vp
           INSTALLER=$(find /tmp/vp -name "*izpack-installer*.jar" | head -1)
           cat > /tmp/vp-auto.xml <<EOF
@@ -273,6 +298,18 @@ jobs:
           </AutomatedInstallation>
           EOF
           java -jar "$INSTALLER" /tmp/vp-auto.xml
+
+      # Laeuft in **jedem** Lauf, auch bei Cache-Treffer: Der Schritt oben prueft
+      # nur, was er selbst geladen hat, und aus dem Cache kommt ein Baum, den
+      # dieser Job nicht gebaut hat. Fuer das KoSIT-Jar ist die Gegenprobe
+      # trivial, weil es als Datei liegen bleibt. Fuer veraPDF geht sie nicht —
+      # der Installer entpackt sich, seine Pruefsumme ist danach nicht mehr
+      # rekonstruierbar; dessen Identitaet haengt deshalb am Cache-Key.
+      - name: Pruefsumme des KoSIT-Jars gegenpruefen
+        run: |
+          set -euo pipefail
+          . tools/validators.sh
+          echo "$KOSIT_SHA256  tools/bin/kosit/$KOSIT_JAR" | sha256sum -c -
 
       # --- Das normative Gate ---------------------------------------------
       # Bricht bei jedem Schematron- oder veraPDF-Fehler mit Exit-Code 1 ab.

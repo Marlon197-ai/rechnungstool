@@ -1,0 +1,13 @@
+# Der Build-Kontext des Validierungs-Containers ist seit dem 04.09.2026 das
+# Repo-Wurzelverzeichnis (validator/Dockerfile liest tools/validators.sh).
+# Ohne diese Datei wanderten node_modules, .next und out/ in den Kontext.
+#
+# Deshalb Whitelist statt Blacklist: erst alles aus, dann genau die zwei Pfade
+# hinein, die das Image braucht. Was kuenftig dazukommt, muss hier stehen — ein
+# vergessener Eintrag bricht den Build, ein vergessener Ausschluss waere still.
+*
+!validator/
+!tools/validators.sh
+
+# Auch aus dem hereingelassenen Verzeichnis nichts Ueberfluessiges.
+validator/README.md

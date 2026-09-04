@@ -6,13 +6,21 @@
 # Werkzeuge unter `tools/bin/` an — dieselben Versionen, derselbe Massstab
 # (`src/lib/validation/local.ts`).
 #
-# ACHTUNG — Stand 27.07.2026: Dieses Image ist **noch nicht gebaut worden**.
-# Auf dem Entwicklungsrechner fehlt WSL2, der Docker-Daemon laeuft nicht. Der
-# Dienst ist gegen dieselbe Schnittstelle geschrieben wie der lokale Adapter und
-# ruft dieselben Werkzeuge mit denselben Argumenten auf, ist aber unverifiziert.
-# Das echte Bauen und Pruefen gehoert zu Spec 16 (Deployment).
+# Stand 04.09.2026: Dieses Image ist zum ersten Mal **gebaut und gestartet**
+# worden (bis dahin fehlte auf dem Entwicklungsrechner WSL2). Alle drei
+# Werkzeug-Downloads meldeten `sha256 geprueft`, und `/health` antwortete
+# `{"ok":true,"missing":[],"degraded":[]}` — der Healthcheck prueft die
+# Startfaehigkeit der Werkzeuge, nicht nur den Prozess. Unverifiziert bleibt
+# alles danach: Registry, Hosting, Token, Zusammenspiel mit der App im Betrieb.
+# Das gehoert zu Spec 16 (Deployment).
 #
-#   docker build -t erechnung-validator validator/
+# Der Build-Kontext ist seit dem 04.09.2026 das **Repo-Wurzelverzeichnis**, nicht
+# mehr `validator/`: Nur so kann dieses Image `tools/validators.sh` lesen, statt
+# die Versionen ein zweites Mal zu behaupten (Review Spec 15, S1). `.dockerignore`
+# haelt den Kontext trotzdem klein — hereingereicht werden genau `validator/` und
+# diese eine Datei.
+#
+#   docker build -f validator/Dockerfile -t erechnung-validator .
 #   docker run --rm -p 8080:8080 -e VALIDATOR_TOKEN=... erechnung-validator
 
 FROM node:22-bookworm-slim
@@ -34,31 +42,30 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 # --- Werkzeug-Versionen ------------------------------------------------------
-# Identisch mit tools/setup-validators.sh. Weichen die beiden ab, pruefen
-# Entwicklung und Produktion gegen unterschiedliche Regelstaende — genau das
-# Risiko 3 der Discovery.
-ARG KOSIT_VERSION=1.6.2
-ARG KOSIT_CONFIG=v2026-01-31
-ARG KOSIT_CONFIG_FILE=xrechnung-3.0.2-validator-configuration-2026-01-31.zip
-ARG VERAPDF_VERSION=1.30.2
-ARG MUSTANG_VERSION=2.17.0
+# Keine ARGs mehr. Bis zum 04.09.2026 standen hier fuenf Versionsnummern, die
+# `tools/setup-validators.sh` spiegeln sollten — und `VERAPDF_VERSION=1.30.2`
+# wurde dabei nirgends im Dockerfile verwendet: Es dokumentierte eine Pinnung,
+# die es nicht gab, waehrend daneben die unversionierte „latest"-URL geladen
+# wurde. Jetzt liest dieses Image dieselbe Datei wie Skript und CI, samt
+# Pruefsummen (Review Spec 15, S1/S2).
+COPY tools/validators.sh /tmp/validators.sh
 
 ENV TOOLS=/opt/tools
 
 # --- KoSIT-Validator + XRechnung-Konfiguration -------------------------------
-RUN mkdir -p $TOOLS/kosit/config \
- && curl -fsSL -o $TOOLS/kosit/validator.jar \
-      "https://github.com/itplr-kosit/validator/releases/download/v${KOSIT_VERSION}/validator-${KOSIT_VERSION}-standalone.jar" \
- && curl -fsSL -o /tmp/xr-config.zip \
-      "https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/${KOSIT_CONFIG}/${KOSIT_CONFIG_FILE}" \
+RUN . /tmp/validators.sh \
+ && mkdir -p $TOOLS/kosit/config \
+ && fetch_verified "$KOSIT_URL" "$TOOLS/kosit/validator.jar" "$KOSIT_SHA256" \
+ && fetch_verified "$KOSIT_CONFIG_URL" /tmp/xr-config.zip "$KOSIT_CONFIG_SHA256" \
  && unzip -q /tmp/xr-config.zip -d $TOOLS/kosit/config \
  && rm /tmp/xr-config.zip
 
 # --- veraPDF -----------------------------------------------------------------
 # Der Greenfield-CLI-Wrapper wird direkt ueber den Klassenpfad gestartet, nicht
 # ueber das Startskript — genauso wie im lokalen Adapter.
-RUN mkdir -p $TOOLS/verapdf \
- && curl -fsSL -o /tmp/verapdf.zip "https://software.verapdf.org/rel/verapdf-installer.zip" \
+RUN . /tmp/validators.sh \
+ && mkdir -p $TOOLS/verapdf \
+ && fetch_verified "$VERAPDF_URL" /tmp/verapdf.zip "$VERAPDF_SHA256" \
  && unzip -q /tmp/verapdf.zip -d /tmp/vp \
  && INSTALLER=$(find /tmp/vp -name "*izpack-installer*.jar" | head -1) \
  && printf '%s\n' \
@@ -81,12 +88,13 @@ RUN mkdir -p $TOOLS/verapdf \
 # --- Mustang -----------------------------------------------------------------
 # Ergaenzende ZUGFeRD-Pruefung (Profil + Einbettung im Zusammenhang), die
 # KoSIT und veraPDF je fuer sich nicht leisten.
-RUN mkdir -p $TOOLS/mustang \
- && curl -fsSL -o $TOOLS/mustang/Mustang-CLI.jar \
-      "https://repo1.maven.org/maven2/org/mustangproject/library/${MUSTANG_VERSION}/library-${MUSTANG_VERSION}-shaded.jar"
+RUN . /tmp/validators.sh \
+ && mkdir -p $TOOLS/mustang \
+ && fetch_verified "$MUSTANG_URL" "$TOOLS/mustang/Mustang-CLI.jar" "$MUSTANG_SHA256" \
+ && rm /tmp/validators.sh
 
 WORKDIR /app
-COPY server.mjs ./
+COPY validator/server.mjs ./
 
 ENV PORT=8080
 EXPOSE 8080
