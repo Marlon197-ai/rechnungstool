@@ -1,6 +1,7 @@
+import { SMALL_BUSINESS_CATEGORY } from "@/lib/invoice/draft/schema";
 import type { DraftBuyer, DraftLine, DraftSeller } from "@/lib/invoice/draft/schema";
 import type { InvoiceTotals } from "@/lib/invoice/tax/engine";
-import { EXEMPT_CATEGORIES } from "@/lib/invoice/tax/engine";
+import { UNTAXED_CATEGORIES } from "@/lib/invoice/tax/engine";
 
 /**
  * Pflichtangaben einer Rechnung nach § 14 Abs. 4 UStG (Spec 13, guidelines 019).
@@ -149,23 +150,52 @@ export function checkMandatoryFields(
   }
 
   // --- Nr. 8: Steuerbetrag **oder** Hinweis auf die Steuerbefreiung ---------
-  // Der Kleinunternehmer weist keinen Steuerbetrag aus — dann ist der Hinweis
-  // die Pflichtangabe, und zwar genau der, der auch als BT-120 ins XML ginge
-  // (guidelines 019a). Ein hier hartkodierter § 19-Text waere eine zweite
-  // Quelle neben `small_business_note` und damit die naechste Stelle, an der
-  // Beleg und Stammdaten auseinanderlaufen.
+  // Das Gesetz stellt zwei Zweige nebeneinander: „den anzuwendenden Steuersatz
+  // sowie den … Steuerbetrag **oder** im Fall einer Steuerbefreiung einen
+  // Hinweis darauf". Welcher Zweig gilt, entscheidet die Kategorie — und genau
+  // an dieser Unterscheidung stand hier bis zum 03.09.2026 `EXEMPT_CATEGORIES`
+  // statt `UNTAXED_CATEGORIES` (Review 03.09.2026, Befund S1):
   //
-  // Quelle des Textes ist `small_business_note` aus den Stammdaten — deshalb
-  // `seller`: Wer diesen Punkt sieht, muss in die Stammdaten, nicht ins
-  // Rechnungsformular.
+  //   `Z`  ist mit 0 % **besteuert**. Satz und Betrag stehen auf dem Beleg,
+  //        der erste Zweig ist erfuellt, ein Hinweis ist nicht verlangt — und
+  //        waere im XML sogar unzulaessig (BR-Z-10). Die alte Fassung forderte
+  //        ihn trotzdem, waehrend `exemptionReasonFor` ihn fuer `Z` bewusst nie
+  //        liefert: Eine `Z`-Rechnung als „sonstige Rechnung" liess sich damit
+  //        nie festschreiben, und dieselbe Rechnung ging als E-Rechnung glatt
+  //        durch. Genau die Inkonsistenz, die oben beim Leistungszeitpunkt
+  //        ausdruecklich vermieden wird.
+  //
+  //   `E`, `AE`, `K`, `G` erheben keine Steuer. Hier ist der Hinweis die
+  //        Pflichtangabe.
   for (const group of totals.groups) {
-    if (EXEMPT_CATEGORIES.has(group.taxCategory) && blank(group.exemptionReason)) {
+    if (!UNTAXED_CATEGORIES.has(group.taxCategory) || !blank(group.exemptionReason)) continue;
+
+    // Der § 19-Fall ist der einzige, den die App heute erzeugt, und sein Text
+    // kommt aus `small_business_note` in den Stammdaten — deshalb `seller`:
+    // Wer diesen Punkt liest, muss dorthin. Ein hier hartkodierter § 19-Text
+    // waere eine zweite Quelle daneben und die naechste Stelle, an der Beleg
+    // und Stammdaten auseinanderlaufen.
+    if (group.taxCategory === SMALL_BUSINESS_CATEGORY) {
       add(
         "seller",
         `Hinweis auf die Steuerbefreiung (Steuergruppe ${group.taxCategory})`,
         "§ 14 Abs. 4 Nr. 8 UStG",
       );
+      continue;
     }
+
+    // Reverse Charge, innergemeinschaftliche Lieferung, Ausfuhr: Fuer diese
+    // Kategorien gibt es noch keinen Ort, an dem der Hinweis gepflegt wird
+    // (Spec 13, Out of Scope). Blockieren ist trotzdem richtig — ein Beleg ohne
+    // den vorgeschriebenen Hinweis waere unvollstaendig. Was sich aendert, ist
+    // die Auskunft: `invoice` statt `seller`, und der Satz sagt, dass die
+    // Kategorie noch nicht unterstuetzt wird, statt in Stammdaten zu schicken,
+    // die dieses Feld nicht haben.
+    add(
+      "invoice",
+      `Hinweis auf die Steuerbefreiung für Steuergruppe ${group.taxCategory} — diese Kategorie wird noch nicht unterstützt`,
+      "§ 14 Abs. 4 Nr. 8 UStG",
+    );
   }
 
   return problems;

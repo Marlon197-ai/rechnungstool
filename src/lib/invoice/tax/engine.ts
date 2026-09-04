@@ -77,6 +77,61 @@ export const EXEMPT_CATEGORIES: ReadonlySet<TaxCategory> = new Set<TaxCategory>(
   "G",
 ]);
 
+/**
+ * Kategorien, bei denen **keine Steuer erhoben wird** — im Unterschied zu
+ * solchen, die mit `0 %` besteuert sind (Review 03.09.2026, Befunde S1/S2).
+ *
+ * Der Unterschied ist keine Spitzfindigkeit, er entscheidet ueber zwei Dinge:
+ *
+ *  - **Was auf dem Blatt steht.** Bei `Z` ist „Umsatzsteuer 0 % auf 850,00 €"
+ *    die zutreffende Aussage; sie wegzulassen hiesse, den Beleg ueber die
+ *    Umsatzsteuer schweigen zu lassen. Bei `E` (§ 19) waere dieselbe Zeile
+ *    falsch — die Steuer wird nicht auf null gesetzt, sie wird gar nicht
+ *    erhoben, und an ihre Stelle gehoert der Befreiungsgrund.
+ *  - **Was § 14 Abs. 4 Nr. 8 UStG verlangt.** „Steuersatz **und** Steuerbetrag
+ *    **oder** im Fall einer Steuerbefreiung ein Hinweis darauf": `Z` erfuellt
+ *    den ersten Zweig (Satz 0 %, Betrag 0,00 €) und braucht keinen Hinweis.
+ *    EN 16931 sieht das genauso — **BR-Z-10 verbietet** ihn dort sogar.
+ *
+ * Bis zum 03.09.2026 stand an beiden Stellen `EXEMPT_CATEGORIES`. Ein
+ * `Z`-Beleg trug deshalb weder Spalte noch Betrag noch Hinweis (S2), und im
+ * Ausgabepfad `pdf_only` forderte der Pflichtangaben-Check einen Grund, den
+ * `exemptionReasonFor` fuer `Z` bewusst nie liefert — die Rechnung liess sich
+ * nie festschreiben (S1).
+ *
+ * `EXEMPT_CATEGORIES` bleibt daneben bestehen: Sie beantwortet die andere
+ * Frage — fuer welche Kategorien ueberhaupt ein Befreiungsgrund *vorgesehen*
+ * ist (BG-23/BT-120).
+ */
+export const UNTAXED_CATEGORIES: ReadonlySet<TaxCategory> = new Set<TaxCategory>([
+  "E",
+  "AE",
+  "K",
+  "G",
+]);
+
+/**
+ * Weist dieser Beleg ueberhaupt Steuerbetraege aus?
+ *
+ * `false` nur, wenn auf **jeder** Gruppe keine Steuer erhoben wird **und** der
+ * Grund dafuer auf dem Beleg steht. Fehlt der Grund, bleibt die Spalte stehen:
+ * Ein Blatt, das die Umsatzsteuer weder beziffert noch erklaert, ist die
+ * schlechteste der drei Moeglichkeiten — lieber „0,00 €" als gar nichts.
+ *
+ * Steht hier und nicht im PDF-Builder, weil es eine steuerliche Aussage ist und
+ * keine Layoutfrage; der Builder fragt sie ab, statt sie zu treffen
+ * (`rules/code-conventions.md`: keine Rechenlogik im Generator).
+ */
+export function showsTaxAmounts(groups: readonly TaxGroup[]): boolean {
+  return !(
+    groups.length > 0 &&
+    groups.every(
+      (group) =>
+        UNTAXED_CATEGORIES.has(group.taxCategory) && (group.exemptionReason?.trim() ?? "") !== "",
+    )
+  );
+}
+
 function groupKey(category: TaxCategory, rate: string): string {
   return `${category}|${rate}`;
 }

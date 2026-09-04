@@ -293,8 +293,18 @@ async function main(): Promise<void> {
     const pdf = await generateInvoicePdf(input, serializeCii(input));
     const text = await pdfText(pdf);
 
-    check("§19-Beleg zeigt 'Umsatzsteuer (steuerfrei)'",
-      text.includes("Umsatzsteuer (steuerfrei)"), true);
+    // Diese Pruefung stand seit dem 26.08.2026 auf rot, ohne dass es jemandem
+    // auffiel — das Skript laeuft nirgends automatisch (Review 03.09.2026).
+    //
+    // Sie forderte die Zeile „Umsatzsteuer (steuerfrei) 0,00 €" auf dem
+    // § 19-Beleg. Genau die hat Befund B1 an jenem Tag **abgeschafft**: Sie
+    // liest sich wie „mit 0 % besteuert", und das ist § 19 gerade nicht. Der
+    // Beleg traegt seitdem gar keine Steuerzeile mehr, sondern den
+    // Befreiungsgrund unter den Summen. Geprueft wird ab jetzt der Zustand, den
+    // die Entscheidung verlangt — die alte Fassung prueft ein Verhalten, das
+    // das Produkt bewusst nicht mehr hat.
+    check("§19-Beleg zeigt gar keine Steuerzeile",
+      /Umsatzsteuer \(steuerfrei\)|Umsatzsteuer \d/.test(text), false);
     check("§19-Beleg zeigt keinen 0-%-Steuersatz",
       /Umsatzsteuer 0\s*% auf/.test(text), false);
     check("§19-Hinweis steht trotzdem im Beleg",

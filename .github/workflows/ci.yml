@@ -290,3 +290,24 @@ jobs:
             exit 1
           fi
           echo "Gegenprobe bestanden: ungültiges Dokument wurde abgelehnt."
+
+      # ----------------------------------------------------------------------
+      # Spec 13 — der zweite Ausgabepfad (Review 03.09.2026, Befund S4)
+      # ----------------------------------------------------------------------
+      # `pdf_only` hat kein KoSIT-Gate, weil es kein XML gibt. An seine Stelle
+      # treten veraPDF und der Pflichtangaben-Check nach § 14 UStG — und ohne
+      # die beiden waere dieser Pfad genau der Bypass, den guidelines 009
+      # ausschliesst. Geprueft wird also nicht Beiwerk, sondern die Bedingung,
+      # unter der es den Pfad ueberhaupt geben darf.
+      #
+      # Der Schritt steht in **diesem** Job und nicht in `verify`: Er braucht
+      # veraPDF und eine JVM, und beides steht nur hier. In `verify` waere er
+      # ein dauerhaft roter Schritt aus fremden Annahmen — genau die Sorte, die
+      # ignoriert statt gelesen wird.
+      #
+      # Das Skript traegt seine Gegenprobe selbst: Jede Anhang-Spur, deren
+      # Abwesenheit es am PDF-only-Beleg verlangt, muss es an der
+      # ZUGFeRD-Variante derselben Fixture finden. Ohne die waere ein Test, der
+      # nichts mehr erzeugt, von einem bestandenen nicht zu unterscheiden.
+      - name: Ausgabepfad „sonstige Rechnung" (veraPDF + § 14)
+        run: npx tsx scripts/check-pdf-only.ts
