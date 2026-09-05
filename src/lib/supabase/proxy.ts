@@ -1,10 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { AUTH_COOKIE_OPTIONS } from "@/lib/supabase/cookie-options";
-import {
-  DELETION_STATUS_PATH,
-  isAllowedDuringGrace,
-} from "@/lib/account/grace";
+import { DELETION_STATUS_PATH, graceGateFor } from "@/lib/account/grace";
 import type { Database } from "@/lib/supabase/types";
 
 // Pfade, die ohne Session erreichbar sein muessen.
@@ -98,37 +95,58 @@ export async function updateSession(request: NextRequest) {
   // aeusserste Kante, sonst haengt sie an jeder einzelnen Seite und Route und
   // faellt beim naechsten neuen Endpunkt lautlos aus.
   if (user && !isPublic(path)) {
-    const { data: pendingDeletion } = await supabase
+    const { data: pendingDeletion, error: deletionError } = await supabase
       .from("deletion_requests")
       .select("id")
       .eq("user_id", user.id)
       .eq("status", "pending")
       .maybeSingle();
 
-    if (pendingDeletion) {
+    // Eine gescheiterte Abfrage ist kein "kein Antrag offen" (Review
+    // 05.09.2026, S2).
+    //
+    // Vorher wurde `error` verworfen: Jeder Timeout, jeder Netzhaenger, jede
+    // geaenderte Policy machte `pendingDeletion` zu `undefined` — und das
+    // gesperrte Konto war wieder offen, lautlos. Das ist die Glaettung, die
+    // `lib/revenue/queries.ts` fuer Betraege ausdruecklich verwirft; an einem
+    // Sicherheitsgate wiegt sie schwerer, weil ihr Ausfall wie Normalbetrieb
+    // aussieht.
+    //
+    // Die Entscheidung selbst liegt in `graceGateFor` — einer reinen Funktion,
+    // damit genau dieser Zweig pruefbar ist (`tests/deletion-grace.test.ts`).
+    const gate = graceGateFor(
+      deletionError ? "unknown" : pendingDeletion ? "open" : "none",
+      path,
+      isApi(path),
+    );
+
+    if (gate !== "pass") {
       // API-Routen antworten mit einem Statuscode, nicht mit HTML — sonst
       // liest der aufrufende `fetch` eine Seite und meldet dem Nutzer einen
-      // Parse-Fehler statt der Sperre. 423: die Ressource ist gesperrt, aber
-      // die Sitzung ist gueltig (im Unterschied zu 401 weiter oben).
+      // Parse-Fehler statt der Sperre. 423: gesperrt, Sitzung aber gueltig
+      // (im Unterschied zu 401 weiter oben). 503: die Sperre laesst sich
+      // gerade nicht pruefen — das ist etwas anderes und darf sich nicht als
+      // Sperre ausgeben.
       if (isApi(path)) {
         return NextResponse.json(
           {
             error:
-              "Das Konto ist wegen eines Löschantrags gesperrt. Der Antrag lässt sich unter /konto/loeschung widerrufen.",
+              gate === "locked"
+                ? "Das Konto ist wegen eines Löschantrags gesperrt. Der Antrag lässt sich unter /konto/loeschung widerrufen."
+                : "Der Kontostatus lässt sich gerade nicht prüfen. Bitte später erneut versuchen.",
           },
-          { status: 423 },
+          { status: gate === "locked" ? 423 : 503 },
         );
       }
 
-      if (!isAllowedDuringGrace(path)) {
-        const url = request.nextUrl.clone();
-        url.pathname = DELETION_STATUS_PATH;
-        url.search = "";
-        return withRefreshedCookies(
-          NextResponse.redirect(url),
-          supabaseResponse,
-        );
-      }
+      // Seiten gehen auf die Statusseite. Im Fall `unknown` entscheidet sie
+      // nicht selbst, sondern wirft ebenfalls (`getPendingDeletion`) — so sagt
+      // `(app)/error.tsx`, dass gerade etwas nicht geht, statt "kein Antrag
+      // offen" zu behaupten.
+      const url = request.nextUrl.clone();
+      url.pathname = DELETION_STATUS_PATH;
+      url.search = "";
+      return withRefreshedCookies(NextResponse.redirect(url), supabaseResponse);
     }
   }
 

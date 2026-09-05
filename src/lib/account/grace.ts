@@ -35,6 +35,36 @@ export function isAllowedDuringGrace(pathname: string): boolean {
   );
 }
 
+/** Was die Abfrage nach einem offenen Antrag ergeben hat. */
+export type GraceLookup = "open" | "none" | "unknown";
+
+/** Was daraus folgt: durchlassen, gesperrt (Antrag offen), unbekannt (Abfrage gescheitert). */
+export type GraceGate = "pass" | "locked" | "unknown";
+
+/**
+ * Die Karenz-Entscheidung — als reine Funktion, damit sie pruefbar ist.
+ *
+ * Der Kern ist `unknown` (Review 05.09.2026, S2): Eine gescheiterte Abfrage
+ * ist **kein** "kein Antrag offen". Vorher verwarf `proxy.ts` den Fehler, und
+ * jeder Timeout machte aus einem gesperrten Konto ein offenes — lautlos, weil
+ * der Ausfall wie Normalbetrieb aussieht. Unbekannt zaehlt deshalb wie
+ * gesperrt; nur der Statuscode unterscheidet sich (423 gegen 503), damit der
+ * Aufrufer „gesperrt" nicht mit „gerade nicht pruefbar" verwechselt.
+ *
+ * Die Statusseite bleibt in beiden Faellen erreichbar — sie ist der einzige
+ * Ort, an dem der Nutzer etwas tun kann (widerrufen, abmelden). Fuer
+ * API-Routen gilt diese Ausnahme nicht: Dort gibt es nichts zu bedienen.
+ */
+export function graceGateFor(
+  lookup: GraceLookup,
+  pathname: string,
+  api: boolean,
+): GraceGate {
+  if (lookup === "none") return "pass";
+  if (!api && isAllowedDuringGrace(pathname)) return "pass";
+  return lookup === "open" ? "locked" : "unknown";
+}
+
 /**
  * Verbleibende Tage bis zur Ausfuehrung, aufgerundet.
  *

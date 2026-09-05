@@ -90,24 +90,55 @@ async function main(): Promise<void> {
   // nach, statt es zu glauben — sie ist die letzte Stelle vor einer
   // unumkehrbaren Loeschung, und ein GoBD-Verstoss laesst sich nicht
   // zurueckrollen.
-  const pfade = offen.map((row) => row.object_path);
+  // Die Gegenprobe vergleicht Mengen im Code, statt einen Filter zu bauen
+  // (Review 05.09.2026, S7).
+  //
+  // Vorher standen die Objektpfade ungequotet in einem
+  // `or(...in.(...))`-Filter. Ein *Fehler* darin haette abgebrochen — aber
+  // eine Filterform, die still nicht greift, haette die Gegenprobe "bestehen"
+  // lassen, und das an der letzten Stelle vor einer unumkehrbaren Loeschung.
+  // Deshalb wird jetzt geholt, was aufbewahrt wird, und hier verglichen: Die
+  // Pruefung haengt an keiner Filter-Syntax mehr.
+  const pfade = new Set(offen.map((row) => row.object_path));
+  const orgs = [...new Set(offen.map((row) => row.organization_id))];
 
-  const { data: belegt, error: belegError } = await supabase
+  const AUFBEWAHRT_MAX = 10_000;
+
+  const { data: aufbewahrt, error: belegError } = await supabase
     .from("invoices")
-    .select("id, number, artifact_pdf_path, artifact_xml_path, status")
+    .select("id, artifact_pdf_path, artifact_xml_path")
+    .in("organization_id", orgs)
     .neq("status", "draft")
-    .or(
-      `artifact_pdf_path.in.(${pfade.join(",")}),artifact_xml_path.in.(${pfade.join(",")})`,
-    );
+    .limit(AUFBEWAHRT_MAX + 1);
 
   if (belegError) abbruch(`Gegenprobe fehlgeschlagen: ${belegError.message}`);
-  if (belegt && belegt.length > 0) {
+
+  // Eine abgeschnittene Liste waere eine unvollstaendige Gegenprobe — und die
+  // ist hier schlimmer als gar keine, weil sie beruhigt.
+  if (aufbewahrt && aufbewahrt.length > AUFBEWAHRT_MAX) {
     abbruch(
-      `${belegt.length} vorgemerkte(r) Pfad(e) gehoeren zu einer aufbewahrungspflichtigen Rechnung. ` +
-        `Nichts geloescht. Betroffen: ${belegt.map((i) => i.id).join(", ")}`,
+      `Mehr als ${AUFBEWAHRT_MAX} aufbewahrte Belege in den betroffenen Mandanten — ` +
+        `die Gegenprobe waere unvollstaendig. Nichts geloescht.`,
     );
   }
-  console.log("3 — Gegenprobe bestanden: kein Pfad gehoert zu einem aufbewahrten Beleg.");
+
+  const betroffen = (aufbewahrt ?? []).filter(
+    (i) =>
+      (i.artifact_pdf_path && pfade.has(i.artifact_pdf_path)) ||
+      (i.artifact_xml_path && pfade.has(i.artifact_xml_path)),
+  );
+
+  if (betroffen.length > 0) {
+    abbruch(
+      `${betroffen.length} vorgemerkte(r) Pfad(e) gehoeren zu einer aufbewahrungspflichtigen Rechnung. ` +
+        `Nichts geloescht. Betroffen: ${betroffen.map((i) => i.id).join(", ")}`,
+    );
+  }
+
+  console.log(
+    `3 — Gegenprobe bestanden: ${pfade.size} Pfad(e) gegen ${(aufbewahrt ?? []).length} ` +
+      `aufbewahrte(n) Beleg(e) in ${orgs.length} Mandant(en) geprueft, keine Ueberschneidung.`,
+  );
 
   if (!APPLY) {
     console.log("\nProbelauf — es wurde nichts geloescht. Zum Ausfuehren --apply anhaengen:");

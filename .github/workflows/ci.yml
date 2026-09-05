@@ -150,7 +150,7 @@ jobs:
              on conflict (name) do update set secret = excluded.secret;"
           echo "Gate-Secret gesetzt (Laenge ${#SECRET})."
 
-      # 01, 08, 10, 11 und 12. Die uebrigen sechs Skripte unter supabase/tests/
+      # 01, 08, 10, 11, 12 und 14. Die uebrigen Skripte unter supabase/tests/
       # setzen teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures);
       # sie kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
       # wegen fremder Annahmen dauerhaft rot steht, wird ignoriert statt
@@ -213,6 +213,31 @@ jobs:
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/12-umsatz.test.sql
+
+      # Spec 14 (Review 05.09.2026, S1). Der Drift-Test ist der Kern von Spec 14
+      # — und er lief in keiner Pipeline. Gefunden hat der Review deshalb drei
+      # unklassifizierte Spalten in `storage.objects`, die ein Supabase-Update
+      # hinzugefuegt hatte: kein Commit dieses Projekts, keine Gelegenheit, es
+      # zu bemerken. Genau dafuer ist der Test gebaut, und ab hier laeuft er.
+      # Er braucht kein Gate-Secret und kein Storage und legt seine Testspalte
+      # in einer Transaktion mit ROLLBACK an.
+      - name: SQL-Test 14a — PII-Inventar (Drift)
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/14-pii-inventar.test.sql
+
+      # Spec 14, zweite Haelfte: was die Datenbank am Loeschpfad allein
+      # zusichert — Karenzfrist aus `private.deletion_grace()`, die Sperre des
+      # Triggers gegen eine verkuerzte Frist und gegen einen aus der Sitzung
+      # gesetzten Vollzug, Mandantentrennung, die Unberuehrbarkeit
+      # finalisierter und stornierter Belege, Idempotenz des Laufs und die
+      # Storage-Arbeitsliste. Braucht dieselben Voraussetzungen wie 08 (leere
+      # DB, alle Migrationen, Gate-Secret) und laeuft in einer Transaktion mit
+      # ROLLBACK.
+      - name: SQL-Test 14b — DSGVO-Loeschpfad
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/14-dsgvo-soft-delete.test.sql
 
       - name: Supabase stoppen
         if: always()

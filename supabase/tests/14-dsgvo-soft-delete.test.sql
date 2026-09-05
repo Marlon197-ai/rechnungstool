@@ -312,6 +312,75 @@ begin
   insert into public.deletion_requests (user_id) values (ua) returning id into antrag2;
 
   -- ==========================================================================
+  -- 5b — Die Karenz sperrt das Schreiben, nicht das Lesen (Review 05.09.2026, S3)
+  -- ==========================================================================
+  -- Vorher stand die Sperre allein in `proxy.ts`. Wer mit gueltigem JWT und dem
+  -- oeffentlichen Publishable Key direkt an PostgREST ging, legte waehrend der
+  -- Karenz weiter Rechnungen an — die Zusage der Spec hing an der Oberflaeche.
+  -- Seit `private.account_locked()` haengt sie an der Policy.
+  --
+  -- INSERT und UPDATE werfen (42501 aus dem WITH CHECK), DELETE trifft 0
+  -- Zeilen — eine USING-Bedingung hat keinen Gegenpart, der werfen koennte.
+  blockiert := false;
+  begin
+    insert into public.invoices (organization_id, status, document_type, issue_date,
+                                 buyer_name, buyer_city, buyer_postal_code, buyer_country_code,
+                                 total_net, total_tax, total_gross, tax_breakdown)
+    values (org_a, 'draft', 380, date '2026-08-20', 'Waehrend Karenz AG', 'Berlin', '10115', 'DE',
+            50, 9.50, 59.50, brk);
+  exception when insufficient_privilege then blockiert := true;
+  end;
+  if not blockiert then
+    raise exception 'FAIL 5d: waehrend der Karenz liess sich eine Rechnung anlegen';
+  end if;
+
+  blockiert := false;
+  begin
+    update public.invoices set buyer_name = 'Waehrend Karenz geaendert' where id = entwurf1;
+  exception when insufficient_privilege then blockiert := true;
+  end;
+  if not blockiert then
+    raise exception 'FAIL 5e: waehrend der Karenz liess sich ein Entwurf aendern';
+  end if;
+
+  delete from public.invoices where id = entwurf2;
+  get diagnostics nrows = row_count;
+  if nrows is distinct from 0 then
+    raise exception 'FAIL 5f: waehrend der Karenz liess sich ein Entwurf loeschen (% Zeilen)', nrows;
+  end if;
+
+  blockiert := false;
+  begin
+    update public.profiles set city = 'Karenzstadt' where organization_id = org_a;
+  exception when insufficient_privilege then blockiert := true;
+  end;
+  if not blockiert then
+    raise exception 'FAIL 5g: waehrend der Karenz liessen sich Stammdaten aendern';
+  end if;
+
+  blockiert := false;
+  begin
+    insert into public.import_jobs (organization_id, file_type, original_filename, status)
+    values (org_a, 'markdown', 'waehrend-karenz.md', 'uploaded');
+  exception when insufficient_privilege then blockiert := true;
+  end;
+  if not blockiert then
+    raise exception 'FAIL 5h: waehrend der Karenz liess sich ein Import-Job anlegen';
+  end if;
+
+  -- Lesen bleibt: Die Statusseite laeuft im (app)-Layout, das den aktiven
+  -- Mandanten aufloest. Eine Sperre auf SELECT wuerde genau die eine Seite
+  -- unbrauchbar machen, die waehrend der Karenz erreichbar sein soll.
+  select count(*) into cnt from public.invoices where organization_id = org_a;
+  if cnt < 1 then
+    raise exception 'FAIL 5i: waehrend der Karenz ist das Lesen der eigenen Rechnungen gesperrt';
+  end if;
+  select count(*) into cnt from public.organizations where id = org_a;
+  if cnt is distinct from 1 then
+    raise exception 'FAIL 5j: waehrend der Karenz ist das Lesen der Organisation gesperrt';
+  end if;
+
+  -- ==========================================================================
   -- 6 — Vollzug: Zustand vorher festhalten
   -- ==========================================================================
   reset role;

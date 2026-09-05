@@ -4,6 +4,7 @@ import {
   DELETION_STATUS_PATH,
   GRACE_DAYS,
   daysUntil,
+  graceGateFor,
   isAllowedDuringGrace,
 } from "@/lib/account/grace";
 
@@ -64,5 +65,44 @@ describe("daysUntil", () => {
   test("ein faelliger oder ueberfaelliger Antrag hat null Tage, nie negative", () => {
     expect(daysUntil(jetzt.toISOString(), jetzt)).toBe(0);
     expect(daysUntil("2026-08-01T12:00:00.000Z", jetzt)).toBe(0);
+  });
+});
+
+/**
+ * Das Gate selbst (Review 05.09.2026, S2).
+ *
+ * Der Zweig, den es hier zu halten gilt, ist `unknown`: Vorher verwarf
+ * `proxy.ts` den Abfragefehler, und ein Timeout entsperrte das Konto —
+ * lautlos. Diese Faelle sind der Grund, warum die Entscheidung ueberhaupt aus
+ * dem Proxy herausgezogen wurde.
+ */
+describe("graceGateFor", () => {
+  test("ohne offenen Antrag geht alles durch", () => {
+    expect(graceGateFor("none", "/rechnungen/neu", false)).toBe("pass");
+    expect(graceGateFor("none", "/api/invoices/1/finalize", true)).toBe("pass");
+  });
+
+  test("offener Antrag sperrt jede Seite ausser der Statusseite", () => {
+    expect(graceGateFor("open", "/dashboard", false)).toBe("locked");
+    expect(graceGateFor("open", "/rechnungen/neu", false)).toBe("locked");
+    expect(graceGateFor("open", DELETION_STATUS_PATH, false)).toBe("pass");
+  });
+
+  test("gescheiterte Abfrage sperrt genauso — nur unter eigenem Namen", () => {
+    expect(graceGateFor("unknown", "/dashboard", false)).toBe("unknown");
+    expect(graceGateFor("unknown", "/api/invoices/1/finalize", true)).toBe("unknown");
+  });
+
+  test("die Statusseite bleibt auch bei unbekanntem Stand erreichbar", () => {
+    // Sonst gaebe es keinen Ort mehr, an dem der Nutzer widerrufen oder sich
+    // abmelden koennte — die Server Actions dieser Seite posten auf ihren
+    // eigenen Pfad.
+    expect(graceGateFor("unknown", DELETION_STATUS_PATH, false)).toBe("pass");
+  });
+
+  test("fuer API-Routen gilt die Ausnahme der Statusseite nicht", () => {
+    // Ein API-Pfad unter der Statusseite waere nichts, was ein Nutzer bedient.
+    expect(graceGateFor("open", `${DELETION_STATUS_PATH}`, true)).toBe("locked");
+    expect(graceGateFor("unknown", `${DELETION_STATUS_PATH}`, true)).toBe("unknown");
   });
 });
