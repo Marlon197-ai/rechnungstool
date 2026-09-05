@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState, type ReactNode } from "react";
-import { CircleAlert, FileCode2, FileText, Info, Plus, Trash2 } from "lucide-react";
+import { CircleAlert, FileCode2, FileText, Info, Plus, TriangleAlert, Trash2 } from "lucide-react";
 
 import { createDraft, updateDraft } from "@/lib/invoice/actions";
 import { initialInvoiceFormState, type InvoiceFormState } from "@/lib/invoice/state";
@@ -14,6 +14,7 @@ import {
   type FormLineInput,
 } from "@/lib/invoice/adapters/form";
 import { checkMandatoryFields } from "@/lib/invoice/mandatory-fields";
+import { serviceDateHint } from "@/lib/invoice/hints";
 import { placeholderNumber } from "@/lib/invoice/number";
 import { getProfileReadiness } from "@/lib/profile/readiness";
 import { previewTotals } from "@/lib/invoice/preview";
@@ -169,12 +170,32 @@ function FieldError({ id, message }: { id: string; message: string }) {
   );
 }
 
+/**
+ * Die dritte Stufe neben `hint` (immer da, grau) und `error` (blockiert, rot):
+ * Der Wert ist zulaessig, aber ungewoehnlich — deshalb eine Rueckfrage, die
+ * niemanden aufhaelt. `role="status"` statt `alert`: Vorlesen ja, unterbrechen
+ * nein, denn hier ist nichts falsch (`src/lib/invoice/hints.ts`).
+ */
+function FieldWarning({ id, message }: { id: string; message: string }) {
+  return (
+    <p
+      id={id}
+      role="status"
+      className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-500"
+    >
+      <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+      {message}
+    </p>
+  );
+}
+
 function TextField({
   name,
   label,
   defaultValue,
   error,
   hint,
+  warning,
   ...inputProps
 }: {
   name: string;
@@ -182,9 +203,14 @@ function TextField({
   defaultValue?: string;
   error?: string;
   hint?: string;
+  warning?: string | null;
 } & Omit<React.ComponentProps<typeof Input>, "name" | "defaultValue">) {
   const hintId = hint ? `${name}-hint` : undefined;
   const errorId = error ? `${name}-error` : undefined;
+  // Nur eine Meldung je Feld: Ein Fehler blockiert, die Rueckfrage nicht —
+  // beide gleichzeitig zu zeigen hiesse, den Nutzer zwischen ihnen waehlen zu
+  // lassen, obwohl nur eine ihn aufhaelt.
+  const warningId = warning && !error ? `${name}-warning` : undefined;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -194,7 +220,7 @@ function TextField({
         name={name}
         defaultValue={defaultValue}
         aria-invalid={error ? true : undefined}
-        aria-describedby={[errorId, hintId].filter(Boolean).join(" ") || undefined}
+        aria-describedby={[errorId, warningId, hintId].filter(Boolean).join(" ") || undefined}
         {...inputProps}
       />
       {hint && (
@@ -202,6 +228,7 @@ function TextField({
           {hint}
         </p>
       )}
+      {warningId && <FieldWarning id={warningId} message={warning!} />}
       {error && <FieldError id={errorId!} message={error} />}
     </div>
   );
@@ -296,6 +323,14 @@ export function InvoiceForm({ profile, initialValues, invoiceId }: Props) {
     [outputMode, snapshot, profile, preview.totals, initialValues.issueDate],
   );
 
+  // Rueckfrage am Leistungsdatum (siehe `hints.ts`): zulaessig, aber selten
+  // gewollt. Sie liest denselben Schnappschuss wie die Banner — der Hinweis
+  // erscheint und verschwindet also mit der Eingabe, ohne eigenen State.
+  const serviceDateAhead = useMemo(
+    () => serviceDateHint(snapshot.issueDate, snapshot.serviceDate),
+    [snapshot.issueDate, snapshot.serviceDate],
+  );
+
   const errorOf = (name: string) => state.fieldErrors?.[name];
   const valueOf = (name: keyof FormInvoiceInput & string) => {
     const restored = state.values?.[name];
@@ -374,6 +409,7 @@ export function InvoiceForm({ profile, initialValues, invoiceId }: Props) {
                 type="date"
                 defaultValue={valueOf("serviceDate")}
                 error={errorOf("serviceDate")}
+                warning={serviceDateAhead}
                 hint="Zeitpunkt der Lieferung oder Leistung."
                 className="tabular-nums"
               />

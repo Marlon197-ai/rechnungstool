@@ -104,7 +104,7 @@ function isLeapYear(year: number): boolean {
  * (V8 faellt dort auf die Legacy-Parsroutine zurueck), und der Fehler faellt
  * dann erst Postgres auf — als Meldung ohne Feldbezug.
  */
-function isRealCalendarDate(iso: string): boolean {
+export function isRealCalendarDate(iso: string): boolean {
   const year = Number(iso.slice(0, 4));
   const month = Number(iso.slice(5, 7));
   const day = Number(iso.slice(8, 10));

@@ -76,6 +76,12 @@ Nach diesem Paket existiert die zentrale normalisierte Zwischenform `InvoiceDraf
 
 **Was gut lief:** Der Werte-Rückweg aus dem Spec-04-Debrief (`InvoiceFormState.values`) wurde von Anfang an mitgebaut — nach einem Validierungsfehler standen die Eingaben noch im Formular, der Bug aus 04 ist nicht wiedergekehrt. Und die Trennung „Draft enthält keine Summen" hat sich sofort ausgezahlt: Client-Vorschau und Server-Berechnung sind derselbe Code, die zurückgelesenen Werte stimmten ohne Nacharbeit auf den Cent.
 
+## Nachtrag — 04.09.2026: eine dritte Stufe zwischen Hinweis und Fehler
+
+Beim Arbeiten mit der laufenden App kam die Frage auf, warum sich ein **Leistungsdatum in der Zukunft** eingeben lässt. Antwort: weil es zulässig ist — EN 16931 führt BT-72 als optional, das KoSIT-Schematron prüft den Zeitbezug nicht, und Voraus- oder Anzahlungsrechnungen sind genau dieser Fall. Ein Riegel wäre also falsch; ein stilles Durchwinken aber auch, denn der Vertipper im Jahr fällt sonst erst auf, wenn der Beleg unveränderbar ist und nur noch Storno und Neuausstellung bleiben.
+
+Deshalb `src/lib/invoice/hints.ts` als **dritte Verbindlichkeitsstufe** neben den beiden vorhandenen: `draft/schema.ts` weist ab (der Wert kommt nicht in die Zeile), `mandatory-fields.ts` blockiert das Festschreiben (die Angabe fehlt), `hints.ts` fragt nach (der Wert ist zulässig, aber ungewöhnlich). Reine Funktionen, dieselbe Auskunft überall. Im Formular ist das eine bernsteinfarbene Rückfrage am Feld mit `role="status"` statt `alert` — vorlesen ja, unterbrechen nein, denn hier ist nichts falsch; ein blockierender Fehler am selben Feld verdrängt sie, damit der Nutzer nicht zwischen zwei Meldungen wählen muss. Teilwerte aus dem `type="date"`-Feld (`2026-09`, `0002-…` beim Tippen) erzeugen keinen aufblitzenden Hinweis: gehintet wird nur ein vollständiges, existierendes Datum. `tests/invoice-hints.test.ts` hält das fest.
+
 ## Nachtrag — Review vom 03.08.2026
 
 Ein gezielter Review dieses Pakets hat sieben Befunde ergeben; alle sind behoben (Migration `spec05_integrity_hardening`, `scripts/check-spec05-fixes.ts` mit 27 Checks, Details im Changelog). Drei davon sind über dieses Paket hinaus lehrreich:
