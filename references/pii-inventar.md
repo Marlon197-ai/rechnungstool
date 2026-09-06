@@ -196,6 +196,23 @@ Vollständig `aufbewahren` — nicht aus GoBD, sondern aus der **Rechenschaftspf
 | `purpose` | aufbewahren | Anlass des Zugriffs, Protokollpflicht. |
 | `script` | aufbewahren | Ausgefuehrtes Skript, Protokollpflicht. |
 
+## `public.deletion_run_log`
+
+Seit dem Review 05.09.2026 (S4): eine Zeile je Lauf von `private.execute_due_deletions()`. Ohne sie verschwinden die Zählwerte im Rückgabewert, den pg_cron verwirft — und ein ausgefallener Lauf sieht aus wie ein Lauf ohne Arbeit.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `blocked_shared` | aufbewahren | Zaehlwert ohne Personenbezug; zeigt Antraege, die von Hand aufzuloesen sind. |
+| `drafts_deleted` | aufbewahren | Zaehlwert ohne Personenbezug. |
+| `id` | keine pii | Technischer Schluessel. |
+| `import_jobs_deleted` | aufbewahren | Zaehlwert ohne Personenbezug. |
+| `organizations` | aufbewahren | Zaehlwert ohne Personenbezug. |
+| `ran_at` | aufbewahren | Nachweis, dass und wann der Loeschlauf gelaufen ist; Rechenschaftspflicht Art. 5 Abs. 2 DSGVO. |
+| `requests_executed` | aufbewahren | Zaehlwert ohne Personenbezug; Nachweis des Vollzugs. |
+| `requests_overdue` | aufbewahren | Zaehlwert ohne Personenbezug; ueberfaellige Antraege zum Zeitpunkt des Laufs. |
+| `storage_open` | aufbewahren | Zaehlwert ohne Personenbezug; offene Storage-Arbeitsliste zum Zeitpunkt des Laufs. |
+| `storage_paths_queued` | aufbewahren | Zaehlwert ohne Personenbezug. |
+
 ## `private.gate_secrets`
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
@@ -213,6 +230,16 @@ Vollständig `aufbewahren` — nicht aus GoBD, sondern aus der **Rechenschaftspf
 | `column_name` | keine pii | Metadaten ueber das Schema. |
 | `table_name` | keine pii | Metadaten ueber das Schema. |
 | `table_schema` | keine pii | Metadaten ueber das Schema. |
+
+## `private.pii_auth_tables`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `basis` | keine pii | Metadaten ueber das Schema. |
+| `handling` | keine pii | Metadaten ueber das Schema. |
+| `table_name` | keine pii | Metadaten ueber das Schema. |
+
+**Inhaltlich ist diese Tabelle die zweite Hälfte des Geltungsbereichs** (Review 05.09.2026, S6). Das Spalten-Inventar unten deckt `auth.users` und `auth.identities` ab — dort anonymisiert der Lauf Feld für Feld. Alle übrigen Tabellen im Schema `auth` behandelt er zeilenweise, und dort ist nicht die neue Spalte das Risiko, sondern die **neue Tabelle**, die ein GoTrue-Upgrade mitbringt. `private.pii_auth_tables` führt deshalb jede auth-Tabelle mit einer von vier Handhabungen (`anonymisieren`, `zeilen loeschen`, `kein personenbezug`, `nicht verwendet`); der Drift-Test verlangt Vollständigkeit und für „nicht verwendet" zusätzlich **null Zeilen**. Die Liste steht bewusst nur dort und nicht zusätzlich hier — zwei Fassungen wären zwei Gelegenheiten auseinanderzulaufen, und genau dagegen ist dieses Dokument gebaut.
 
 ## `auth.users`
 
@@ -274,9 +301,12 @@ Die Zeile bleibt bestehen — das ist die Kernentscheidung aus guidelines 015/02
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
+| `archived_at` | keine pii | Zeitpunkt der Archivierung im Versionierungsmodell des Speichers; kein Personenbezug. |
 | `bucket_id` | keine pii | Bucket-Name. |
 | `created_at` | keine pii | Technischer Zeitstempel. |
 | `id` | keine pii | Technischer Schluessel. |
+| `is_delete_marker` | keine pii | Grabstein-Kennzeichen der Objektversionierung; kein Personenbezug. |
+| `is_versioned` | keine pii | Kennzeichen, ob das Objekt versioniert gefuehrt wird; kein Personenbezug. |
 | `last_accessed_at` | keine pii | Technischer Zeitstempel. |
 | `metadata` | keine pii | Groesse und MIME-Typ. |
 | `name` | aufbewahren | Pfad des archivierten Belegartefakts bzw. der Quelldatei (10 Jahre, guidelines 014). Objekte geloeschter Entwuerfe und Import-Jobs werden ueber pending_storage_deletions hart entfernt. |

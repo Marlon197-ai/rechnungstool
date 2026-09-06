@@ -24,12 +24,21 @@ export const getPendingDeletion = cache(async (): Promise<PendingDeletion | null
 
   const supabase = await createClient();
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("deletion_requests")
     .select("id, requested_at, scheduled_for")
     .eq("user_id", user.id)
     .eq("status", "pending")
     .maybeSingle();
+
+  // Ein Abfragefehler ist kein "kein Antrag offen" (Review 05.09.2026, S2).
+  // Diese Funktion entscheidet zweierlei: ob die Statusseite Karenz oder
+  // Entwarnung zeigt, und ob das Layout die Navigation ausblendet. Beides
+  // waere bei stiller Null falsch — und zwar in die entlastende Richtung.
+  // Der Fehler gehoert an die Fehlergrenze; `(app)/error.tsx` faengt ihn.
+  if (error) {
+    throw new Error(`Loeschantrag konnte nicht gelesen werden: ${error.code}`);
+  }
 
   if (!data) return null;
 

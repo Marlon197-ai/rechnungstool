@@ -29,6 +29,31 @@ Das Protokoll ist append-only (Trigger, `42501` auf `update`/`delete`/`truncate`
 
 `tools/purge-storage.ts` schreibt seine Zeile selbst; für Schritt 2 und 3 ist sie von Hand zu setzen.
 
+## Schritt 0 — Die monatliche Sichtprüfung (auch ohne Anlass)
+
+Seit dem Review 05.09.2026 (S4) gibt es dafür **eine** Abfrage. Sie ist kein Teil eines Löschvorgangs, sondern der Termin, an dem auffällt, dass keiner stattgefunden hat:
+
+```sql
+select private.deletion_health();
+```
+
+```json
+{"last_run_at": "2026-09-05T03:15:00+00:00", "requests_overdue": 0,
+ "requests_blocked_shared": 0, "storage_open": 0, "storage_open_older_than_7d": 0}
+```
+
+**Schwellen — jede davon ist ein Auftrag, keine Kenntnisnahme:**
+
+| Feld | Erwartung | Was zu tun ist |
+|---|---|---|
+| `last_run_at` | jünger als 48 Stunden | Der Scheduler steht → Schritt 2, dann Schritt 3 von Hand. |
+| `requests_overdue` | `0` | Ein fälliger Antrag ist nicht ausgeführt worden → Schritt 3. |
+| `requests_blocked_shared` | `0` | Der Mandant hat weitere Mitglieder; der Lauf rührt ihn nicht an und der Antrag bleibt offen. Von Hand entscheiden (siehe Schritt 3). |
+| `storage_open` | `0` | Die Arbeitsliste ist nicht abgearbeitet → Schritt 4. |
+| `storage_open_older_than_7d` | `0` | **Ein Löschantrag gilt als vollzogen, während die Datei noch im Speicher liegt.** Art. 17 sagt „unverzüglich" — Schritt 4 heute, nicht demnächst. |
+
+Ohne diesen Schritt fiel beides nicht auf: Beim Review lag ein Pfad seit 23 Tagen offen, und der zugehörige Antrag stand auf `executed`.
+
 ## Schritt 2 — Lage feststellen
 
 ```sql
@@ -57,11 +82,14 @@ select private.execute_due_deletions();
 Die Funktion ist idempotent: Sie greift nur `status = 'pending' and scheduled_for <= now()` und sperrt die Zeilen mit `for update skip locked`. Ein zweiter Aufruf findet nichts mehr und meldet Nullen. Rückgabe sind ausschließlich Zählwerte — keine PII (`rules/security.md`).
 
 ```json
-{"requests": 1, "organizations": 1, "shared_skipped": 0,
- "drafts_deleted": 2, "import_jobs_deleted": 1, "storage_paths_queued": 1}
+{"requests": 1, "organizations": 1, "blocked_shared": 0,
+ "drafts_deleted": 2, "import_jobs_deleted": 1, "storage_paths_queued": 1,
+ "storage_open": 1, "requests_overdue": 0}
 ```
 
-**`shared_skipped` > 0** heißt: Der Nutzer war Mitglied eines Mandanten mit weiteren Mitgliedern. Dieser Mandant bleibt unangetastet — Mitglieder-Verwaltung ist nicht Teil von Spec 14 (Backlog/012). Der Fall gehört an den Betreiber gemeldet, nicht im Vorbeigehen entschieden.
+Dieselben Zahlen stehen danach als Zeile in `public.deletion_run_log` — der Rückgabewert allein wäre für den Cron-Lauf verloren (Review 05.09.2026, S4).
+
+**`blocked_shared` > 0** heißt: Der Nutzer ist Mitglied eines Mandanten mit weiteren Mitgliedern. Dann wird **der ganze Antrag nicht ausgeführt** und bleibt auf `pending` — das Konto bleibt gesperrt, der Fall taucht in Schritt 0 als überfällig auf. Bis zum Review 05.09.2026 (S5) wurde stattdessen nur der Mandant übersprungen und der Antrag als `executed` gebucht: Das Konto war anonymisiert, die Kontaktdaten des Antragstellers standen weiter im geteilten Profil, und der Status behauptete eine Löschung, die es nicht gab. Der Fall gehört an den Betreiber gemeldet und von Hand entschieden — Mitglieder-Verwaltung ist nicht Teil von Spec 14 (Backlog/012).
 
 ## Schritt 4 — Storage-Schritt
 
