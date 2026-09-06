@@ -108,4 +108,6 @@ Am erzeugten Blatt nachgemessen (Textextraktion): `einfach-19` und `gemischt-19-
 
 **S4 — `scripts/check-pdf-only.ts` läuft ab jetzt in der CI**, im Job `einvoice-fixtures`, weil es Java und veraPDF braucht. Es prüft die Bedingung, unter der es den zweiten Ausgabepfad überhaupt geben darf.
 
-**Offen und dokumentiert:** `supabase/tests/13-pdf-only.test.sql` läuft weiterhin nur von Hand (S3) — anders als das Spec-12-Skript ist es noch intakt, aber ungeschützt. Und `scripts/e2e-pdf-only.ts` ist nach wie vor nie gelaufen (S5); die Entscheidung darüber steht in `Umsetzung.md`. Solange sie offen ist, bleibt Spec 13 auf 🚧.
+**S3 — `supabase/tests/13-pdf-only.test.sql` läuft seit dem 06.09.2026 in der CI** (PR #16), als eigener Schritt im Job `db`. Die Bestandsaufnahme, die dafür alle bis dahin ungenutzten SQL-Skripte einmal laufen ließ, hat das Skript **grün** angetroffen: Es war intakt und nur ungeschützt — die unterstellten Remote-Voraussetzungen (Storage, pg_cron) braucht es nicht, das Gate-Secret setzt der Job ohnehin. Damit sind alle 13 Skripte unter `supabase/tests/` an eine Pipeline gebunden.
+
+**Offen und dokumentiert:** `scripts/e2e-pdf-only.ts` ist nach wie vor nie gelaufen (S5); die Entscheidung darüber steht in `Umsetzung.md`. Solange sie offen ist, bleibt Spec 13 auf 🚧.

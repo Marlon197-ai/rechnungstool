@@ -27,6 +27,7 @@ declare
   org_a uuid; org_b uuid;
   cnt int; nrows int; ok boolean; txt text;
   i1 uuid; i2 uuid; i3 uuid; n1 text; n2 text; n3 text;
+  brk jsonb := '[{"taxCategory":"S","taxRate":"19.00","taxableAmount":"100.00","taxAmount":"19.00","exemptionReason":null}]'::jsonb;
 begin
   -- Setup ueber den Signup-Trigger aus Spec 02: Org + Membership + leeres Profil.
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password,
@@ -117,9 +118,24 @@ begin
 
   -- AK: Praefixwechsel startet eine eigene Zaehlsequenz und erzeugt weder
   -- Duplikat noch Luecke — Zaehlerschluessel (organization_id, prefix, year).
-  insert into public.invoices (organization_id, issue_date) values (org_a, date '2026-05-01') returning id into i1;
-  insert into public.invoices (organization_id, issue_date) values (org_a, date '2026-05-02') returning id into i2;
-  insert into public.invoices (organization_id, issue_date) values (org_a, date '2026-05-03') returning id into i3;
+  -- Die drei Rechnungen tragen je eine Position und dazu passende Summen.
+  -- Fachlich braucht dieser Abschnitt sie nicht — er prueft den Nummernkreis,
+  -- nicht den Beleg. `private.assert_invoice_totals` (Spec 05, 03.08.2026)
+  -- verlangt sie aber seit ihrer Einfuehrung beim Festschreiben, und genau
+  -- daran ist dieses Skript seither gescheitert, ohne dass es jemand gemerkt
+  -- hat: Es lief in keiner Pipeline (Bestandsaufnahme 06.09.2026).
+  insert into public.invoices (organization_id, issue_date, total_net, total_tax, total_gross, tax_breakdown)
+  values (org_a, date '2026-05-01', 100, 19, 119, brk) returning id into i1;
+  insert into public.invoices (organization_id, issue_date, total_net, total_tax, total_gross, tax_breakdown)
+  values (org_a, date '2026-05-02', 100, 19, 119, brk) returning id into i2;
+  insert into public.invoices (organization_id, issue_date, total_net, total_tax, total_gross, tax_breakdown)
+  values (org_a, date '2026-05-03', 100, 19, 119, brk) returning id into i3;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (i1, 1, 'Leistung', 1, 100, 19, 'S', 'C62', 100),
+         (i2, 1, 'Leistung', 1, 100, 19, 'S', 'C62', 100),
+         (i3, 1, 'Leistung', 1, 100, 19, 'S', 'C62', 100);
 
   n1 := public.finalize_invoice(i1, v_token, public.invoice_fingerprint(i1));
   update public.profiles set invoice_prefix = 'KANZLEI-A' where organization_id = org_a;
