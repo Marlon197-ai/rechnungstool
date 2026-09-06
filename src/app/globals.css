@@ -67,6 +67,7 @@
     --color-surface-1: var(--surface-1);
     --color-surface-2: var(--surface-2);
     --color-surface-3: var(--surface-3);
+    --color-sidebar-hover: var(--sidebar-hover);
     --color-border-hover: var(--border-hover);
     --color-final: var(--final);
     --color-final-foreground: var(--final-foreground);
@@ -150,6 +151,12 @@
     --sidebar-primary: oklch(0.6146 0.1072 229.4952); /* Export */
     --sidebar-primary-foreground: oklch(1 0 0); /* Export */
     --sidebar-accent: oklch(0.95 0.018 228);
+    /* Hover in der Seitennavigation. Eigener Token, weil `--surface-2` im
+       Light Mode denselben Wert traegt wie `--sidebar` (0.975) — der Hover
+       war dort unsichtbar (Visual Loop 06.09.2026). Liegt zwischen Grund
+       und Aktiv-Flaeche, damit Hover und aktiver Eintrag zwei Zustaende
+       bleiben. */
+    --sidebar-hover: oklch(0.9615 0.012 226);
     --sidebar-accent-foreground: oklch(0.425 0.0707 236.3779);
     --sidebar-border: oklch(0.9288 0.0155 222.6883);
     --sidebar-ring: oklch(0.6146 0.1072 229.4952 / 0.5);
@@ -224,6 +231,10 @@
     --sidebar-primary: oklch(0.7 0.105 227);
     --sidebar-primary-foreground: oklch(0.242 0.0271 246.823); /* Export */
     --sidebar-accent: oklch(1 0 0 / 8%);
+    /* Siehe Light Mode. Hier lag der Hover mit `--surface-2` (6%) schon
+       sichtbar unter der Aktiv-Flaeche (8%); der Token haelt beide Modi
+       jetzt an derselben Stelle. */
+    --sidebar-hover: oklch(1 0 0 / 5%);
     --sidebar-accent-foreground: oklch(0.9549 0.0158 216.6732); /* Export */
     --sidebar-border: oklch(0.4441 0.0623 241.0307); /* Export */
     --sidebar-ring: oklch(0.7 0.105 227 / 0.5);

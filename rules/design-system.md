@@ -31,6 +31,7 @@ Werte in OKLCH (Primärnotation, wie shadcn v4 / tweakcn). **Quelle der Palette 
 | Fläche 1 | `oklch(1 0 0 / 3%)` | Cards, Standardebene |
 | Fläche 2 | `oklch(1 0 0 / 6%)` | leicht erhöht (Toolbar, aktive Zeile) |
 | Fläche 3 | `oklch(1 0 0 / 9%)` | Popover/Menu-Fläche |
+| Seitennavigation: Hover / Aktiv | `oklch(1 0 0 / 5%)` / `oklch(1 0 0 / 8%)` | zwei unterscheidbare Zustände auf dem Sidebar-Grund |
 | Karte/Popover (deckend) | `oklch(0.2686 0.0289 241)` | schwebende Ebenen — halbtransparent wäre über Inhalt unlesbar |
 | Rahmen | `oklch(0.4441 0.0623 241)` → Hover `oklch(0.52 0.068 241)` | 1px-Border; Inset-Ring bleibt `oklch(1 0 0 / 8%)` |
 | Text primär | `oklch(0.9549 0.0158 216.7)` | kein hartes `#fff` |
@@ -43,6 +44,7 @@ Werte in OKLCH (Primärnotation, wie shadcn v4 / tweakcn). **Quelle der Palette 
 | Grund | `oklch(0.99 0.004 225)` | minimal getönt, damit weiße Karten darauf lesbar sind |
 | Fläche 1 / Karte | `oklch(1 0 0)` | Cards auf getöntem Grund |
 | Fläche 2 / 3 | `oklch(0.975 0.006 225)` / `oklch(0.955 0.009 225)` | erhöhte Ebenen |
+| Seitennavigation: Grund / Hover / Aktiv | `oklch(0.975 0.006 225)` / `oklch(0.9615 0.012 226)` / `oklch(0.95 0.018 228)` | **eigener Hover-Token** (`--sidebar-hover`): Fläche 2 trägt im Light Mode denselben Wert wie der Sidebar-Grund, der Hover war dort unsichtbar (Visual Loop 06.09.2026) |
 | Rahmen | `oklch(0.9288 0.0155 222.7)` → Hover `oklch(0.88 0.025 222.5)` | sichtbar, nicht weiß |
 | Text primär | `oklch(0.425 0.0707 236.4)` | blaugrau statt schwarz |
 | Text sekundär | `oklch(0.6786 0.0405 222)` | Labels, IDs, Metatext |
