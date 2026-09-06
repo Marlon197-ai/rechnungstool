@@ -253,6 +253,26 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/14-dsgvo-soft-delete.test.sql
 
+      # BESTANDSAUFNAHME (temporaer, 06.09.2026): die fuenf Skripte, die in keiner
+      # Pipeline laufen. Ein Lauf, alle Ergebnisse — deshalb die Schleife statt
+      # fuenf Schritten, die beim ersten roten abbrechen.
+      - name: SQL-Tests 04, 05, 07, 09, 13 — Bestandsaufnahme
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          fehler=0
+          for t in 04-stammdaten 05-invoicedraft 07-finalisierung 09-liste-export 13-pdf-only; do
+            echo "::group::$t"
+            if psql "$PGURL" -v ON_ERROR_STOP=1 -f "supabase/tests/$t.test.sql"; then
+              echo "ERGEBNIS $t: gruen"
+            else
+              echo "ERGEBNIS $t: ROT"
+              fehler=1
+            fi
+            echo "::endgroup::"
+          done
+          exit $fehler
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup
