@@ -386,3 +386,35 @@ Alle drei sind Unterfälle derselben Regel wie AK „klarer Fehler statt stumm u
 **Kosten, bewusst akzeptiert:** Nicht-lateinische Empfängernamen (CJK, Emoji, Arabisch, Hebräisch) sind damit bis auf Weiteres nicht abrechenbar. Die Lösung wäre eine Fallback-Schrift; Noto Sans CJK wiegt rund 16 MB und ginge in jedes Serverless-Bundle ein. Für einen heute deutschen Empfängerkreis ist das unverhältnismäßig — der Punkt steht im Backlog, mit dem Weg dorthin (Fallback nur für die betroffenen Felder).
 
 **Alternativen:** Überlaufenden Text abschneiden — macht die Unvollständigkeit unsichtbar statt sie zu verhindern. Fehlende Glyphen durch `?` ersetzen — verändert eine Pflichtangabe stillschweigend. Auf KoSIT und veraPDF vertrauen — genau die Annahme, die dieser Review widerlegt hat. Export verwerfen — hält 03 weiter blockiert, ohne dass die Palette dadurch besser wird.
+
+---
+
+## 025 — Ein stillgelegter Mandant ist datenbankseitig verschlossen
+
+*Ergebnis des Spec-03-Reviews am 06.09.2026. Präzisiert 015 (Aufbewahrung vor Löschung) und 020 (Karenz und Vollzug).*
+
+**Kontext:** `organizations.deleted_at` markiert seit Spec 14 den vollzogenen Löschantrag. Ausgewertet wurde das Feld an genau einer Stelle im ganzen System — dem `.filter()` in `src/lib/tenant/active-org.ts`. Keine Policy kannte es. Gemessen (Rolle `authenticated`, Transaktion mit ROLLBACK): Der stillgelegte Mandant blieb sichtbar, eine Rechnung ließ sich darin anlegen, die Stammdaten ließen sich ändern. Erreichbar ist das nach dem Lauf: `auth.sessions` und `auth.refresh_tokens` werden geräumt, ein bereits ausgestelltes Access-Token bleibt aber bis `exp` gültig — PostgREST prüft die Signatur, nicht die Sitzungstabelle — und `private.account_locked()` greift nicht mehr, weil der Antrag dann `executed` ist. `references/runbooks/pruefungszugriff.md` sagt für genau diesen Zustand zu, dass niemand die Belege mehr über die App sieht.
+
+**Entscheidung:** „Ist der Aufrufer Mitglied dieses Mandanten?" und „gibt es diesen Mandanten überhaupt noch?" sind dieselbe Frage. `private.is_member()` beantwortet beide: Mitgliedschaft **und** `organizations.deleted_at is null`. Damit gilt die Stilllegung für jede Policy des Projekts und für die Storage-Policies über `private.is_member_path` — ohne dass eine zweite Bedingung an zwanzig Stellen mitgepflegt werden muss.
+
+**Warum:** Dieselbe Regel wie 023 und wie Spec 14/S3: Eine Zusage über Daten muss dort verankert sein, wo die Daten liegen. Ein Filter im TypeScript gilt für jeden, der die eigene UI benutzt — und für niemanden sonst. Die vergessene zwanzigste Policy wäre außerdem die Lücke, die niemand sucht.
+
+**Kosten, bewusst akzeptiert:** Jede Policy-Auswertung kostet einen zusätzlichen Primärschlüssel-Zugriff auf `organizations`. Und die Anwendungsseite bleibt trotzdem stehen (`selectableOrgs`) — nicht als Sicherheitsgrenze, sondern damit die Shell den Zustand *erklären* kann, statt nur leere Listen zu zeigen.
+
+**Alternativen:** `deleted_at` in jede schreibende Policy einzeln — mehr Fläche, gleiche Wirkung, eine Stelle zum Vergessen. Konto beim Vollzug hart löschen statt anonymisieren — verworfen in 020, weil Fremdschlüssel der aufbewahrungspflichtigen Belege daran hängen. Auf die kurze Restlaufzeit des Tokens hoffen — das ist keine Entscheidung, sondern eine Wette.
+
+---
+
+## 026 — Security-Header stehen im Repo, die CSP nur in der Produktion
+
+*Ergebnis des Spec-03-Reviews am 06.09.2026. Zieht einen Punkt aus 16 (S5) vor.*
+
+**Kontext:** Die App-Shell trug keinen einzigen Security-Header — kein `frame-ancestors`, kein `X-Frame-Options`, keine CSP, keine `Referrer-Policy`. In der Shell hängen zwei nicht rückholbare Aktionen (Abmelden, Löschantrag mit 30 Tagen Karenz). Zugeordnet war der Punkt Spec 16, und die ist auf unbestimmte Zeit zurückgestellt — der Zustand wäre also für die gesamte Weiterentwicklung geblieben.
+
+**Entscheidung:** Die Header stehen in `next.config.ts`, nicht in einer Anbieter-Einstellung. Immer: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy`. Nur in der Produktion: `Content-Security-Policy` und `Strict-Transport-Security` — `next dev` braucht `eval` und eine Websocket-Verbindung, und eine Richtlinie, die lokal jeden Tag stört, wird abgeschaltet statt gepflegt (dieselbe Überlegung wie beim `secure`-Flag des Auth-Cookies).
+
+**Warum:** Eine Zusage, die in einer Einstellung des Hosters lebt, ist nicht versioniert, nicht überprüfbar und beim nächsten Anbieterwechsel weg. Im Repo steht sie im Diff.
+
+**Kosten, bewusst akzeptiert:** Die CSP trägt `script-src 'unsafe-inline'`. Next.js legt seinen Bootstrap inline ab, und next-themes setzt die Theme-Klasse per Inline-Script vor dem ersten Paint — genau das verhindert den Theme-Flash aus Spec 03. Ein Nonce müsste durch `proxy.ts` gereicht werden und macht jede Antwort unbedingt dynamisch; das ist eine eigene Runde wert und steht im Backlog. Der Rest der Richtlinie ist deshalb bewusst eng (`default-src 'self'`, `connect-src 'self'`, `object-src 'self'` nur für die eigene PDF-Vorschau, `worker-src 'self' blob:` für pdf.js).
+
+**Alternativen:** Auf Spec 16 warten — hätte den Zustand unbefristet festgeschrieben. Header im Proxy setzen — würde sie an die Session-Logik binden und für statische Antworten verlieren. CSP auch lokal — bricht HMR, und eine abgeschaltete Richtlinie schützt nichts.

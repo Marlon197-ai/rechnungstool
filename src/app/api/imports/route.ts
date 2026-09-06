@@ -1,4 +1,4 @@
-import { getActiveOrg } from "@/lib/tenant/active-org";
+import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 import { createClient } from "@/lib/supabase/server";
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import {
@@ -48,10 +48,11 @@ function tooLargeMessage(): string {
 }
 
 export async function POST(request: Request) {
-  const activeOrg = await getActiveOrg();
-  if (!activeOrg) {
-    return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
-  }
+  // 401 (keine Sitzung), 409 (kein Mandant) oder 503 (nicht pruefbar) — die
+  // drei Faelle liefen bis zum Review 06.09.2026 gemeinsam als 401 heraus (S2).
+  const org = await requireActiveOrgForApi();
+  if (org.response) return org.response;
+  const activeOrg = org.org;
 
   const limit = checkRateLimit(`upload:${activeOrg.id}`, UPLOAD_LIMIT);
   if (!limit.allowed) {

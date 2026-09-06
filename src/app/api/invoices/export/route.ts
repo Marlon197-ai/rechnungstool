@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { getActiveOrg } from "@/lib/tenant/active-org";
+import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 import { checkRateLimit, EXPORT_LIMIT } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
 import { listExportTargets } from "@/lib/invoice/queries";
@@ -35,10 +35,11 @@ const requestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const activeOrg = await getActiveOrg();
-  if (!activeOrg) {
-    return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
-  }
+  // 401 (keine Sitzung), 409 (kein Mandant) oder 503 (nicht pruefbar) — die
+  // drei Faelle liefen bis zum Review 06.09.2026 gemeinsam als 401 heraus (S2).
+  const org = await requireActiveOrgForApi();
+  if (org.response) return org.response;
+  const activeOrg = org.org;
 
   // Vor dem Body und vor jedem Storage-Zugriff (Review 28.08.2026, Befund S1).
   // Dieser Pfad war der einzige schwere ohne Zaehler: Er laedt bis zu

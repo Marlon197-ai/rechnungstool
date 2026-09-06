@@ -1,6 +1,6 @@
 # 03 — App-Shell, Theme & Mandanten-Kontext
 
-**Status:** ✅ — verifiziert am 26.07.2026
+**Status:** ✅ — verifiziert am 26.07.2026. **Review 06.09.2026:** fünf Befunde (S1–S5), alle am selben Tag behoben und belegt. Nachlese am Ende.
 
 **Gebaut:** shadcn (`radix-nova`, Radix-Basis, Lucide) initialisiert; `globals.css` mit Token-Set Light+Dark und `@theme`-Mapping inkl. projektspezifischer Tokens (Flächen 1–3, Final-Messing, Dokumentblatt, Inset-Ring, `ease-standard`, `--radius: 8px`); Fonts Inter + JetBrains Mono über `next/font`; `ThemeProvider` (next-themes, Default Dark, `enableSystem={false}`, `suppressHydrationWarning`) + Umschalter; `getActiveOrg()` in `src/lib/tenant/active-org.ts`; App-Shell `(app)/layout.tsx` mit Sidebar, Header (Mandant + Toggle + Nutzer-Menü mit Abmelden) und Fallback ohne Membership; vier Platzhalter-Routen mit je eigenem Empty State; `/` → `/dashboard`; `DocumentSheet`-Primitive mit Beispiel auf dem Dashboard; Auth-Seiten auf das Theme gehoben.
 
@@ -37,8 +37,12 @@ Nach diesem Paket hat die App ihre visuelle Identität und ihr Grundgerüst: das
 - [x] Elevation im Dark Mode über 1px-Inset-Ring statt Schatten; mehrschichtige Schatten nur an schwebenden Ebenen (Dropdown/Menu).
 - [x] Die App-Shell rendert für eingeloggte Nutzer: Seitennavigation mit den vier Bereichen, Header mit Namen der aktiven Organisation und einem Nutzer-Menü mit **Abmelden**. Der aktive Navigationseintrag ist visuell markiert.
 - [x] Navigation zu `/dashboard`, `/rechnungen`, `/umsatz`, `/stammdaten` funktioniert; jede Route ist eine Platzhalter-Seite mit **eigenem** Empty State (Text + nächste Aktion), nie eine leere Fläche. `/` leitet auf `/dashboard`.
-- [x] Die aktive Organisation wird **server-seitig** aufgelöst (`getActiveOrg()`: gültige `active_org`-Cookie-Wahl, sonst erste Membership) und im Header angezeigt. Ohne Membership (Grenzfall) sauberer Fallback statt Absturz.
+- [x] Die aktive Organisation wird **server-seitig** aufgelöst (kanonisch `resolveActiveOrg()`: gültige `active_org`-Cookie-Wahl, sonst älteste Membership) und im Header angezeigt. Ohne Membership (Grenzfall) sauberer Fallback statt Absturz.
+  *Präzisiert im Review 06.09.2026:* Die Auflösung kennt vier Zustände statt `ActiveOrg | null`; Seiten nehmen `requireActiveOrg()`, Route Handler `requireActiveOrgForApi()` — dort ist „kein Mandant" (`409`) etwas anderes als „nicht prüfbar" (`503`) und beides etwas anderes als „nicht angemeldet" (`401`, S2). Die Auswahl selbst ist als reine Funktion herausgezogen und getestet (S5).
+- [x] **Ein stillgelegter Mandant ist datenbankseitig verschlossen** (Review 06.09.2026, S1, guidelines 025): `private.is_member()` verlangt `organizations.deleted_at is null`. Vorher stand die Regel allein im TypeScript-Filter der Auflösung — über PostgREST war der Mandant nach dem Löschlauf voll les- und schreibbar.
+- [x] **Die Shell liefert Security-Header** (Review 06.09.2026, S3, guidelines 026): `frame-ancestors 'none'`/`X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` immer; CSP und HSTS in der Produktion.
 - [x] Alle Shell-Routen bleiben ohne Session unerreichbar (Proxy aus 02 greift unverändert; Nachweis: Redirect auf `/login`).
+  *Präzisiert im Review 06.09.2026 (S4):* Der Proxy-Matcher nahm jeden Pfad aus, der auf eine Bildendung endete — `/rechnungen/foo.png` lief an ihm vorbei. Jetzt sind nur noch `/_next/` und das Favicon ausgenommen; gemessen antwortet `/rechnungen/foo.png` mit `307` auf `/login`.
 - [x] Die Auth-Seiten (`/login`, `/signup`) sind mit dem neuen Theme gestaltet (nicht mehr das Spec-02-Provisorium), aber ohne Shell.
 - [x] Visual Verification (Light **und** Dark): Shell, Navigation (Hover/Focus/aktiv), Nutzer-Menü offen, jeder Empty State, das `DocumentSheet`-Primitive. Screenshots gegen `rules/design-system.md` geprüft.
 - [x] `npm run typecheck`, `npm run build`, `npm run lint` grün.
@@ -75,3 +79,23 @@ Nach diesem Paket hat die App ihre visuelle Identität und ihr Grundgerüst: das
 
 ## Debrief
 _Nach Abschluss ausfüllen._ Was hat länger gedauert als gedacht, welche Annahme war falsch, was gehört daraus in `learning.md` oder `guidelines.md`?
+
+## Nachlese — Review 06.09.2026 (S1–S5)
+
+Geprüft wurde gegen den **heutigen** Code, nicht gegen den Stand vom 26.07.2026: Mandanten-Auflösung, Shell-Layout, Proxy, Cookie-Profil, Prerender-Manifest und die RLS-Policies auf `organizations`/`memberships`. Die DB-Proben liefen per Supabase MCP, jede in einer Transaktion mit `rollback`.
+
+**Was getragen hat.** Die Mandantentrennung hält auch ohne die Anwendung — fremde `organizations` und `memberships` sind für einen echten Nutzer null Zeilen. Die Vier-Zustands-Auflösung trennt Betriebsfehler von gültigen Zuständen, und **jede** der sieben `(app)`-Seiten löst zusätzlich selbst auf, weil Next.js Layout und Seite nebenläufig rendert. Kein `(app)`-Pfad ist vorgerendert (Prerender-Manifest: nur `/`, `/login`, `/signup`, Fehlerseiten). Das Auth-Cookie trägt `httpOnly` über den `@supabase/ssr`-Default hinaus. Abmelden ist eine Server Action, kein GET-Link. `safeNext` in `/auth/confirm` schließt die protokollrelative Open-Redirect-Lücke des offiziellen Supabase-Beispiels.
+
+**S1 — „stillgelegter Mandant" war eine Zusage der Anwendung.** *(mittel)* `organizations.deleted_at` wurde an genau einer Stelle im System ausgewertet: dem `.filter()` in `active-org.ts`. Gemessen vor der Behebung: der stillgelegte Mandant **sichtbar**, eine Rechnung darin **anlegbar**, die Stammdaten **änderbar**. Erreichbar nach dem Löschlauf, weil ein bereits ausgestelltes Access-Token bis `exp` gültig bleibt (PostgREST prüft die Signatur, nicht `auth.sessions`) und die Karenzsperre mit dem Statuswechsel auf `executed` wegfällt. Behoben in `private.is_member()` (guidelines 025), damit an einer Stelle statt in zwanzig Policies.
+
+**S2 — die API-Antwort verwechselte einen Ausfall mit einer abgelaufenen Sitzung.** *(niedrig–mittel)* `getActiveOrg()` dampfte alle drei Nicht-`ok`-Zustände auf `null` ein, und vier Route Handler machten daraus pauschal `401 "Nicht angemeldet."` — ein Hänger der Membership-Abfrage schickte einen angemeldeten Nutzer zum Login, ohne Spur. Fail-closed war es immer, ehrlich nie. Neu `apiOrgFailureFor` (rein, getestet) und `requireActiveOrgForApi()`: `401`/`409`/`503`.
+
+**S3 — die Shell lieferte keinen einzigen Security-Header.** *(niedrig, latent)* Kein `frame-ancestors`, keine CSP, keine `Referrer-Policy` — bei zwei nicht rückholbaren Aktionen in der Shell. Der Punkt war Spec 16 (S5) zugeordnet, die zurückgestellt ist. Jetzt in `next.config.ts` (guidelines 026), an einer echten Antwort gemessen.
+
+**S4 — der Proxy entschied nach Dateiendung.** *(niedrig)* Jeder Pfad auf `.svg|.png|.jpg|.jpeg|.gif|.webp` lief am Proxy vorbei: kein Session-Refresh, kein `401` für API-Routen, keine Karenzsperre. Ausnutzbar war es nicht — UUIDs enden nicht auf `.png`, jede Seite prüft selbst, die DB hält die Sperre —, aber es hielt durch die zufällige Form der Routen. Matcher jetzt `/((?!_next/|favicon.ico).*)`.
+
+**S5 — die kanonische Auflösung lief in keiner Pipeline.** *(niedrig)* `scripts/e2e-mandant.ts` prüft Cookie-Override und Redirect-Matrix sauber, braucht aber die laufende App und `E2E_PASSWORD`. Die Entscheidung selbst ist jetzt als `selectableOrgs`/`selectActiveOrg` herausgezogen und in `tests/active-org.test.ts` festgenagelt, die DB-Hälfte in `supabase/tests/03-mandanten-kontext.test.sql` — beide laufen in der CI.
+
+**Belegt:** SQL-Proben vor und nach der Migration (vorher: 1 Zeile sichtbar, Insert erlaubt, 1 Zeile geändert — nachher: 0/`42501`/0, bei unverändert vollem Zugriff auf den aktiven Mandanten); neuer SQL-Test 03 grün und als Schritt im `db`-Job; `tests/active-org.test.ts` mit 12 Fällen; Header an einer echten Antwort des Produktionsservers gemessen (`/login` und eine API-Antwort); Redirect-Matrix nach dem Matcher-Umbau gemessen (`/dashboard`, `/rechnungen`, `/rechnungen/foo.png` → `307` `/login`; `/api/invoices/export` → `401`; `/login`, `/vorlagen/rechnung.md`, `/_next/static/...` → `200`). Dazu `npm test` (159), `typecheck`, `lint`, `build`.
+
+**Offen geblieben:** Die visuellen Kriterien (Theme-Flash, Hover/Focus, Empty States, `DocumentSheet`) stehen unverändert auf dem Nachweis vom 26.07.2026 — dieser Review war ein Sicherheitsreview am Code, kein Visual Loop. Ein Nonce für die CSP steht im Backlog.
