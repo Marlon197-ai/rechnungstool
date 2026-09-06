@@ -415,6 +415,8 @@ Alle drei sind Unterfälle derselben Regel wie AK „klarer Fehler statt stumm u
 
 **Warum:** Eine Zusage, die in einer Einstellung des Hosters lebt, ist nicht versioniert, nicht überprüfbar und beim nächsten Anbieterwechsel weg. Im Repo steht sie im Diff.
 
+**Der Storage-Ursprung gehört hinein.** Die Belegvorschau und der Download leiten mit `307` auf eine signierte Supabase-Storage-URL weiter; `object-src`/`connect-src`/`frame-src` müssen diesen Ursprung deshalb zulassen. Er wird aus der öffentlichen Supabase-URL abgeleitet, nicht eingetragen. Gefunden hat das der Visual Loop am selben Tag — die erste Fassung der Richtlinie hat die Vorschau in Produktion gebrochen, und nur der Blick auf die echte Seite hat es gezeigt.
+
 **Kosten, bewusst akzeptiert:** Die CSP trägt `script-src 'unsafe-inline'`. Next.js legt seinen Bootstrap inline ab, und next-themes setzt die Theme-Klasse per Inline-Script vor dem ersten Paint — genau das verhindert den Theme-Flash aus Spec 03. Ein Nonce müsste durch `proxy.ts` gereicht werden und macht jede Antwort unbedingt dynamisch; das ist eine eigene Runde wert und steht im Backlog. Der Rest der Richtlinie ist deshalb bewusst eng (`default-src 'self'`, `connect-src 'self'`, `object-src 'self'` nur für die eigene PDF-Vorschau, `worker-src 'self' blob:` für pdf.js).
 
 **Alternativen:** Auf Spec 16 warten — hätte den Zustand unbefristet festgeschrieben. Header im Proxy setzen — würde sie an die Session-Logik binden und für statische Antworten verlieren. CSP auch lokal — bricht HMR, und eine abgeschaltete Richtlinie schützt nichts.

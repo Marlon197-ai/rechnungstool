@@ -45,7 +45,7 @@ export function NavLinks({
               "focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
               isActive
                 ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
-                : "text-muted-foreground hover:bg-surface-2 hover:text-foreground",
+                : "text-muted-foreground hover:bg-sidebar-hover hover:text-foreground",
             )}
           >
             <Icon

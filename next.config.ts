@@ -25,23 +25,60 @@ import type { NextConfig } from "next";
  *                `/api/invoices/[id]/preview` als `<object>` ein.
  *   worker-src   pdf.js laedt seinen Worker als statisches Asset und faellt in
  *                manchen Browsern auf einen Blob-Worker zurueck.
- *   connect-src  `'self'` genuegt, weil kein Browser-Client mit Supabase
- *                spricht (siehe cookie-options.ts). Kommt das je dazu, muss
- *                die Supabase-URL hier hinein.
+ *   connect-src  `'self'` **plus der Storage-Ursprung** — siehe unten. Ein
+ *                Browser-Client, der mit der Datenbank spricht, existiert
+ *                weiterhin nicht (cookie-options.ts).
  */
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "object-src 'self'",
-  "worker-src 'self' blob:",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join("; ");
+
+/**
+ * Der Storage-Ursprung von Supabase gehoert in die CSP.
+ *
+ * Gefunden im Visual Loop am 06.09.2026 auf dem Produktionsserver: Die
+ * PDF-Vorschau einer festgeschriebenen Rechnung zeigte statt des Belegs den
+ * Fallback „Die PDF-Vorschau laesst sich in diesem Browser nicht einbetten."
+ * `/api/invoices/[id]/preview` und `/api/invoices/[id]/download` liefern das
+ * Dokument naemlich nicht selbst aus, sondern leiten mit `307` auf eine
+ * **signierte Storage-URL** weiter — also auf einen fremden Ursprung.
+ * `object-src 'self'` und `connect-src 'self'` weisen den ab: den
+ * `<object>`-Beleg genauso wie den `fetch` hinter „Herunterladen".
+ *
+ * Der Ursprung wird aus der oeffentlichen Supabase-URL abgeleitet (sie liegt
+ * ohnehin im Client-Bundle) und auf Schema und Host reduziert. Fehlt sie,
+ * bleibt die Richtlinie eng — dann laeuft die Anwendung ohnehin nicht.
+ */
+function storageOrigin(): string | null {
+  const raw = process.env["NEXT_PUBLIC_SUPABASE_URL"];
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
+function buildCsp(): string {
+  const storage = storageOrigin();
+  const withStorage = (directive: string) =>
+    storage ? `${directive} ${storage}` : directive;
+
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    // Der `fetch` hinter „Herunterladen" folgt der Weiterleitung auf Storage.
+    withStorage("connect-src 'self'"),
+    // Die eingebettete Belegvorschau (`<object data="/api/…/preview">`).
+    withStorage("object-src 'self'"),
+    // Chrome zeigt ein eingebettetes PDF in einem eigenen Rahmen.
+    withStorage("frame-src 'self'"),
+    "worker-src 'self' blob:",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+}
 
 const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "DENY" },
@@ -55,7 +92,7 @@ const SECURITY_HEADERS = [
   },
   ...(process.env.NODE_ENV === "production"
     ? [
-        { key: "Content-Security-Policy", value: CSP },
+        { key: "Content-Security-Policy", value: buildCsp() },
         {
           key: "Strict-Transport-Security",
           value: "max-age=63072000; includeSubDomains",
