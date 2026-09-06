@@ -21,7 +21,7 @@ declare
   ub uuid := 'e2222222-2222-2222-2222-222222222222';
   org_a uuid; org_b uuid;
   inv uuid; storno uuid; entwurf1 uuid; entwurf2 uuid;
-  job_lose uuid; job_beleg uuid;
+  job_lose uuid; job_beleg uuid; job_fremd uuid;
   antrag uuid; antrag2 uuid;
   v_token text; nummer text;
   cnt int; nrows int; blockiert boolean;
@@ -126,13 +126,18 @@ begin
 
   -- Ein Import-Job ohne Beleg (loeschbar) und einer, der zur finalisierten
   -- Rechnung gehoert (aufbewahrungspflichtig, guidelines 014).
-  insert into public.import_jobs (organization_id, status, file_type, source_path, original_filename)
-  values (org_a, 'extracted', 'pdf', org_a::text || '/imports/lose/quelle.pdf', 'kundenrechnung.pdf')
-  returning id into job_lose;
+  -- Die id wird vorab gezogen: `private.guard_import_job_source_path` (Spec 10,
+  -- Review 29.08.2026) verlangt das Praefix {organization_id}/imports/{job_id}/.
+  job_lose := gen_random_uuid();
+  job_beleg := gen_random_uuid();
 
-  insert into public.import_jobs (organization_id, status, file_type, source_path, original_filename, invoice_id)
-  values (org_a, 'confirmed', 'pdf', org_a::text || '/imports/beleg/quelle.pdf', 'beleg.pdf', inv)
-  returning id into job_beleg;
+  insert into public.import_jobs (id, organization_id, status, file_type, source_path, original_filename)
+  values (job_lose, org_a, 'extracted', 'pdf',
+          org_a::text || '/imports/' || job_lose::text || '/quelle.pdf', 'kundenrechnung.pdf');
+
+  insert into public.import_jobs (id, organization_id, status, file_type, source_path, original_filename, invoice_id)
+  values (job_beleg, org_a, 'confirmed', 'pdf',
+          org_a::text || '/imports/' || job_beleg::text || '/quelle.pdf', 'beleg.pdf', inv);
 
   -- Kontrollgruppe: derselbe Bestand in Kleinformat bei Mandant B.
   reset role;
@@ -141,8 +146,10 @@ begin
 
   insert into public.invoices (organization_id, status, issue_date, buyer_name, buyer_country_code)
   values (org_b, 'draft', date '2026-08-10', 'Fremd-Entwurf', 'DE');
-  insert into public.import_jobs (organization_id, status, file_type, source_path)
-  values (org_b, 'uploaded', 'pdf', org_b::text || '/imports/fremd/quelle.pdf');
+  job_fremd := gen_random_uuid();
+  insert into public.import_jobs (id, organization_id, status, file_type, source_path)
+  values (job_fremd, org_b, 'uploaded', 'pdf',
+          org_b::text || '/imports/' || job_fremd::text || '/quelle.pdf');
 
   select jsonb_agg(to_jsonb(i) order by i.id) into b_vorher
     from public.invoices i where i.organization_id = org_b;
@@ -460,7 +467,7 @@ begin
   end if;
 
   select object_path into v_text from public.pending_storage_deletions where organization_id = org_a;
-  if v_text is distinct from org_a::text || '/imports/lose/quelle.pdf' then
+  if v_text is distinct from org_a::text || '/imports/' || job_lose::text || '/quelle.pdf' then
     raise exception 'FAIL 9b: vorgemerkt ist %', coalesce(v_text, '<NULL>');
   end if;
 
