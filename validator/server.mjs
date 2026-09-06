@@ -14,6 +14,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -70,10 +71,66 @@ const TIMEOUT_MS = 120_000;
 /** Gegen Speicher-Erschoepfung durch uebergrosse Uploads. */
 const MAX_BODY = 32 * 1024 * 1024;
 
+/**
+ * Wie viele Pruefungen gleichzeitig laufen duerfen (Review Spec 16, V2).
+ *
+ * Jede Pruefung startet eine JVM, die bis zu zwei Minuten laufen und ein
+ * 32-MB-Dokument im Speicher halten darf. Ohne Obergrenze entscheidet die
+ * Zahl gleichzeitiger Anfragen darueber, ob die Maschine noch Speicher hat —
+ * und der Container stirbt genau dann, wenn am meisten los ist. Ein toter
+ * Container blockiert per Entwurf jede Finalisierung (guidelines 009, kein
+ * Bypass), deshalb ist ein ehrliches „gerade ausgelastet" die bessere Antwort
+ * als ein OOM.
+ *
+ * Zwei ist die Vorgabe fuer die kleinste sinnvolle Maschine; wer groesser
+ * faehrt, hebt sie ueber die Umgebung an.
+ */
+const MAX_CONCURRENT = Math.max(1, Number(process.env.VALIDATOR_MAX_CONCURRENT ?? 2));
+let running = 0;
+
+/**
+ * Vergleich in konstanter Zeit (Review Spec 16, V1).
+ *
+ * Vorher stand hier `!==` auf dem Header — ein Zeichenkettenvergleich, der
+ * beim ersten Unterschied abbricht und damit ueber die Antwortzeit verraet,
+ * wie viele Zeichen gestimmt haben. Ueber ein Netz ist das schwer
+ * auszunutzen, aber dieses Token ist die **einzige** Schutzschicht eines
+ * oeffentlich erreichbaren Dienstes.
+ *
+ * Verglichen werden die SHA-256-Abdruecke, nicht die Werte selbst: So sind
+ * beide Seiten immer gleich lang, und auch die Laenge des mitgeschickten
+ * Headers verraet nichts.
+ */
+const EXPECTED_AUTH_DIGEST = TOKEN
+  ? createHash("sha256").update(`Bearer ${TOKEN}`, "utf8").digest()
+  : null;
+
+function authorized(header) {
+  if (!EXPECTED_AUTH_DIGEST) return true;
+  if (typeof header !== "string") return false;
+
+  const actual = createHash("sha256").update(header, "utf8").digest();
+  return timingSafeEqual(actual, EXPECTED_AUTH_DIGEST);
+}
+
 const EXPECTED_SCENARIO = {
   xrechnung_cii: "EN16931 XRechnung (CII)",
   zugferd_en16931: "EN16931 (CII)",
 };
+
+/**
+ * Das erwartete Szenario zu einem Profil — oder nichts (Review Spec 16, V3).
+ *
+ * `EXPECTED_SCENARIO[profile]` mit einer fremden Zeichenkette trifft auch
+ * `__proto__` oder `constructor` und liefert dann ein Objekt statt `undefined`.
+ * Das war fail-closed (der Beleg galt als ungueltig), aber die Meldung wurde
+ * unsinnig: „erwartet war [object Object]".
+ */
+function expectedScenarioFor(profile) {
+  return typeof profile === "string" && Object.hasOwn(EXPECTED_SCENARIO, profile)
+    ? EXPECTED_SCENARIO[profile]
+    : undefined;
+}
 
 function kositErrors(report) {
   const errors = [];
@@ -109,7 +166,7 @@ async function validateXml(xml, profile) {
     const valid = /valid="([a-z]+)"/.exec(report)?.[1] === "true";
     const scenario = /<s:name>([^<]*)<\/s:name>/.exec(report)?.[1];
 
-    const expected = EXPECTED_SCENARIO[profile];
+    const expected = expectedScenarioFor(profile);
     if (valid && expected && scenario && scenario !== expected) {
       return {
         status: 200,
@@ -152,7 +209,13 @@ async function validatePdf(bytes) {
       stdout = result.stdout;
     } catch (error) {
       if (typeof error?.stdout !== "string" || error.stdout.trim() === "") {
-        return { status: 503, body: { error: `veraPDF lieferte keinen Bericht: ${error?.message ?? error}` } };
+        // Der Grund gehoert ins Container-Log, nicht in die Antwort (Review
+        // Spec 16, V4): Node-Fehlertexte tragen Programmpfade und die
+        // vollstaendige Kommandozeile, und die Antwort geht weiter in die
+        // Logs der Anwendung. Dokumentinhalte stehen hier nicht — der Body
+        // wird nirgends protokolliert.
+        console.error("veraPDF lieferte keinen Bericht:", error?.message ?? error);
+        return { status: 503, body: { error: "veraPDF lieferte keinen Bericht." } };
       }
       stdout = error.stdout;
     }
@@ -217,9 +280,9 @@ function readBody(req) {
   });
 }
 
-function send(res, status, body) {
+function send(res, status, body, extraHeaders = {}) {
   const payload = JSON.stringify(body);
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", ...extraHeaders });
   res.end(payload);
 }
 
@@ -228,11 +291,9 @@ const server = createServer(async (req, res) => {
 
   // Token-Pruefung vor allem anderen — ausser fuer /health, damit
   // Orchestrierer den Dienst ohne Secret beobachten koennen.
-  if (TOKEN && url.pathname !== "/health") {
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) {
-      send(res, 401, { error: "Nicht autorisiert." });
-      return;
-    }
+  if (url.pathname !== "/health" && !authorized(req.headers.authorization)) {
+    send(res, 401, { error: "Nicht autorisiert." });
+    return;
   }
 
   try {
@@ -257,33 +318,56 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (req.method === "POST" && url.pathname === "/validate/xml") {
-      const body = await readBody(req);
-      const { status, body: payload } = await validateXml(
-        body.toString("utf-8"),
-        url.searchParams.get("profile") ?? "",
-      );
-      send(res, status, payload);
-      return;
-    }
+    if (req.method === "POST" && url.pathname.startsWith("/validate/")) {
+      // Die Grenze greift **vor** dem Lesen des Bodys: Wer abgewiesen wird,
+      // soll nicht erst 32 MB durch den Speicher schicken (Review Spec 16, V2).
+      if (running >= MAX_CONCURRENT) {
+        send(
+          res,
+          503,
+          { error: "Der Prüfdienst ist ausgelastet. Bitte erneut versuchen." },
+          { "retry-after": "5" },
+        );
+        return;
+      }
 
-    if (req.method === "POST" && url.pathname === "/validate/pdf") {
-      const { status, body: payload } = await validatePdf(await readBody(req));
-      send(res, status, payload);
-      return;
-    }
+      running += 1;
+      try {
+        if (url.pathname === "/validate/xml") {
+          const body = await readBody(req);
+          const { status, body: payload } = await validateXml(
+            body.toString("utf-8"),
+            url.searchParams.get("profile") ?? "",
+          );
+          send(res, status, payload);
+          return;
+        }
 
-    if (req.method === "POST" && url.pathname === "/validate/zugferd") {
-      const { status, body: payload } = await validateZugferd(await readBody(req));
-      send(res, status, payload);
-      return;
+        if (url.pathname === "/validate/pdf") {
+          const { status, body: payload } = await validatePdf(await readBody(req));
+          send(res, status, payload);
+          return;
+        }
+
+        if (url.pathname === "/validate/zugferd") {
+          const { status, body: payload } = await validateZugferd(await readBody(req));
+          send(res, status, payload);
+          return;
+        }
+      } finally {
+        running -= 1;
+      }
     }
 
     send(res, 404, { error: "Unbekannter Endpunkt." });
   } catch (error) {
     // Keine Dokumentinhalte in die Antwort und nicht ins Log — der Body ist
-    // eine fremde Rechnung (rules/security.md).
-    send(res, 500, { error: `Prüfung fehlgeschlagen: ${error?.message ?? "unbekannt"}` });
+    // eine fremde Rechnung (rules/security.md). Seit dem Review zu Spec 16
+    // (V4) bleibt auch der Node-Fehlertext drinnen: Er nennt Pfade und
+    // Kommandozeilen, und die Antwort wandert weiter in die Logs der
+    // Anwendung. Fuer die Fehlersuche steht er im Container-Log.
+    console.error("Prüfung fehlgeschlagen:", error?.message ?? error);
+    send(res, 500, { error: "Prüfung fehlgeschlagen." });
   }
 });
 

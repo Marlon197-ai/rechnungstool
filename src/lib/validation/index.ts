@@ -18,12 +18,47 @@ export function getValidator(): Validator {
 
   if (url) {
     return new HttpContainerValidator(
-      url.replace(/\/+$/, ""),
+      assertSecureValidatorUrl(url).replace(/\/+$/, ""),
       process.env.VALIDATOR_TOKEN?.trim() || undefined,
     );
   }
 
   return new LocalProcessValidator();
+}
+
+/** Loopback — nur dort ist Klartext unbedenklich, weil er das Geraet nie verlaesst. */
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * `https` erzwingen, ausser gegen Loopback (Review Spec 16, S4).
+ *
+ * `HttpContainerValidator` haengt das Container-Token an **jeden** Request. Ein
+ * versehentliches `http://…` in der Produktionsumgebung schickt damit das
+ * einzige Geheimnis des Dienstes im Klartext durchs Netz — und nichts faellt
+ * auf, weil die Pruefung ja funktioniert. Die Entscheidung faellt deshalb hier,
+ * an der einzigen Stelle, die die URL liest, und sie faellt **geschlossen**:
+ * Ein `ValidatorUnavailableError` blockiert das Finalisieren, statt es
+ * ungeschuetzt laufen zu lassen (`rules/invoicing.md`, kein Bypass).
+ *
+ * Ausgenommen ist allein Loopback — der Weg, auf dem der Container lokal
+ * geprueft wird (`validator/README.md`, `scripts/check-validator.ts`).
+ */
+export function assertSecureValidatorUrl(raw: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    // Die URL bleibt aus der Meldung heraus — sie ist ein internes Detail und
+    // wandert sonst ueber die Fehleranzeige bis zum Nutzer (`rules/security.md`).
+    throw new ValidatorUnavailableError("VALIDATOR_URL ist keine gueltige URL.");
+  }
+
+  if (parsed.protocol === "https:") return raw;
+  if (parsed.protocol === "http:" && LOOPBACK_HOSTS.has(parsed.hostname)) return raw;
+
+  throw new ValidatorUnavailableError(
+    "VALIDATOR_URL muss https sein — Klartext ist nur gegen localhost zulaessig.",
+  );
 }
 
 /**
