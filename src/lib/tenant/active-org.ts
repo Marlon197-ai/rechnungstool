@@ -63,28 +63,125 @@ export const resolveActiveOrg = cache(async (): Promise<OrgResolution> => {
   // Das eine ist ein Betriebsfehler, das andere ein gueltiger Zustand.
   if (error || !data) return { state: "unavailable" };
 
-  const orgs: ActiveOrg[] = data
-    .map((membership) => membership.organizations)
-    .filter((org) => org !== null && org.deleted_at === null)
-    .map((org) => ({ id: org.id, name: org.name }));
-
-  if (orgs.length === 0) return { state: "no-org" };
-
   const cookieStore = await cookies();
   const preferredId = cookieStore.get(ACTIVE_ORG_COOKIE)?.value;
 
-  return { state: "ok", org: orgs.find((org) => org.id === preferredId) ?? orgs[0] };
+  const org = selectActiveOrg(selectableOrgs(data), preferredId);
+  return org ? { state: "ok", org } : { state: "no-org" };
 });
+
+/** Eine Membership-Zeile, so wie die Abfrage oben sie liefert. */
+export type MembershipRow = {
+  organizations: { id: string; name: string; deleted_at: string | null } | null;
+};
+
+/**
+ * Welche Mandanten stehen ueberhaupt zur Wahl?
+ *
+ * Stillgelegte fallen heraus (`deleted_at`), und eine Membership ohne
+ * Organisation ebenfalls — die entsteht nicht, aber die Abfrage laesst den Fall
+ * typseitig zu, und ein `!` waere hier eine Behauptung statt einer Pruefung.
+ *
+ * Rein und getestet (`tests/active-org.test.ts`, Review 06.09.2026, S5). Die
+ * Datenbank haelt dieselbe Regel seit S1 selbst — dies ist die zweite Schicht,
+ * nicht die einzige.
+ */
+export function selectableOrgs(rows: MembershipRow[]): ActiveOrg[] {
+  return rows
+    .map((membership) => membership.organizations)
+    .filter(
+      (org): org is NonNullable<MembershipRow["organizations"]> =>
+        org !== null && org.deleted_at === null,
+    )
+    .map((org) => ({ id: org.id, name: org.name }));
+}
+
+/**
+ * Die Wahl selbst: gueltige Cookie-Wahl, sonst die aelteste Mitgliedschaft.
+ *
+ * Der Cookie-Wert wird **nicht** geprueft, sondern gesucht — ein Wert, der zu
+ * keiner eigenen Mitgliedschaft gehoert, faellt damit auf die Vorgabe zurueck
+ * und kann keinen fremden Mandanten aktivieren. Muellwerte und leere Strings
+ * verhalten sich genauso; es gibt keinen Pfad, auf dem ein Cookie eine Org
+ * erzeugt, die nicht schon in `orgs` steht.
+ */
+export function selectActiveOrg(
+  orgs: ActiveOrg[],
+  preferredId: string | undefined,
+): ActiveOrg | null {
+  if (orgs.length === 0) return null;
+  return orgs.find((org) => org.id === preferredId) ?? orgs[0];
+}
 
 /**
  * Aufloesung fuer Aufrufer, die selbst entscheiden, was ein fehlender Mandant
- * bedeutet — Server Actions und Route Handler. Sie duerfen nicht umleiten:
- * eine Action gibt einen Fehlerzustand ins Formular zurueck, ein Route Handler
- * einen Statuscode.
+ * bedeutet — Server Actions. Sie duerfen nicht umleiten: eine Action gibt einen
+ * Fehlerzustand ins Formular zurueck.
+ *
+ * **Route Handler nehmen `requireActiveOrgForApi()`**: Hier faellt der
+ * Unterschied zwischen „kein Mandant" und „nicht pruefbar" weg, und genau der
+ * gehoert in einen Statuscode (Review 06.09.2026, S2).
  */
 export async function getActiveOrg(): Promise<ActiveOrg | null> {
   const resolution = await resolveActiveOrg();
   return resolution.state === "ok" ? resolution.org : null;
+}
+
+export type ApiOrgFailure = { status: 401 | 409 | 503; error: string };
+
+/**
+ * Die Antwort einer API-Route auf jeden Zustand ausser `ok`.
+ *
+ * Rein und deshalb pruefbar (`tests/active-org.test.ts`) — dasselbe Muster wie
+ * `graceGateFor` aus Spec 14. Vorher lief alles drei ueber `getActiveOrg()`
+ * nach `null` und von dort in ein pauschales `401 "Nicht angemeldet."`: Ein
+ * Ausfall der Membership-Abfrage schickte einen angemeldeten Nutzer zum Login,
+ * und niemand konnte an der Antwort erkennen, dass gerade die Datenbank hakte.
+ * Fail-closed war das immer, ehrlich nie.
+ *
+ * `409` statt `403` fuer den mitgliedslosen Fall: Nicht die Berechtigung fehlt,
+ * sondern der Kontozustand passt nicht zur Anfrage — dieselbe Unterscheidung,
+ * die der Proxy mit `423` gegen `401` trifft.
+ */
+export function apiOrgFailureFor(
+  state: Exclude<OrgResolution["state"], "ok">,
+): ApiOrgFailure {
+  switch (state) {
+    case "no-session":
+      return {
+        status: 401,
+        error: "Nicht angemeldet. Bitte neu anmelden und erneut versuchen.",
+      };
+    case "no-org":
+      return {
+        status: 409,
+        error:
+          "Dieses Konto gehört zu keiner Organisation. Bitte neu anmelden oder den Betreiber ansprechen.",
+      };
+    case "unavailable":
+      return {
+        status: 503,
+        error:
+          "Der Mandant lässt sich gerade nicht auflösen. Bitte später erneut versuchen.",
+      };
+  }
+}
+
+/**
+ * Aufloesung fuer Route Handler. Entweder der Mandant — oder die fertige
+ * Antwort, die die Route unveraendert zurueckgibt.
+ */
+export async function requireActiveOrgForApi(): Promise<
+  { org: ActiveOrg; response?: undefined } | { org?: undefined; response: Response }
+> {
+  const resolution = await resolveActiveOrg();
+
+  if (resolution.state === "ok") return { org: resolution.org };
+
+  const failure = apiOrgFailureFor(resolution.state);
+  return {
+    response: Response.json({ error: failure.error }, { status: failure.status }),
+  };
 }
 
 /**

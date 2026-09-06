@@ -150,7 +150,7 @@ jobs:
              on conflict (name) do update set secret = excluded.secret;"
           echo "Gate-Secret gesetzt (Laenge ${#SECRET})."
 
-      # 01, 08, 10, 11, 12 und 14. Die uebrigen Skripte unter supabase/tests/
+      # 01, 03, 08, 10, 11, 12 und 14. Die uebrigen Skripte unter supabase/tests/
       # setzen teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures);
       # sie kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
       # wegen fremder Annahmen dauerhaft rot steht, wird ignoriert statt
@@ -159,6 +159,20 @@ jobs:
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/01-fundament.test.sql
+
+      # Spec 03 (Review 06.09.2026, Befund S1). Was die Datenbank am
+      # Mandanten-Kontext allein zusichert: Ein stillgelegter Mandant
+      # (`organizations.deleted_at`) ist ueber PostgREST weder les- noch
+      # schreibbar, und ein fremder ohnehin nicht. Bis zum Review stand die
+      # Regel nur in `src/lib/tenant/active-org.ts` — mit gueltigem JWT und dem
+      # Publishable Key ging es daran vorbei. Der Test traegt seine Gegenprobe
+      # mit (der aktive Mandant bleibt vollstaendig benutzbar), damit er nicht
+      # gruen wird, wenn `is_member()` schlicht nichts mehr durchlaesst. Er
+      # braucht kein Gate-Secret und laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 03 — Mandanten-Kontext
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/03-mandanten-kontext.test.sql
 
       # Spec 08 (Review 27.08.2026, Befund R2). Das Skript deckt die DB-seitigen
       # Zusicherungen des Storno ab — den eng geschnittenen Uebergang

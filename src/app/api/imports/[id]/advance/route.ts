@@ -1,4 +1,4 @@
-import { getActiveOrg } from "@/lib/tenant/active-org";
+import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 import { createClient } from "@/lib/supabase/server";
 import { advanceImportJob } from "@/lib/import/stage";
 import { ADVANCE_LIMIT, checkRateLimit } from "@/lib/rate-limit";
@@ -19,10 +19,11 @@ export const dynamic = "force-dynamic";
 export async function POST(_request: Request, ctx: RouteContext<"/api/imports/[id]/advance">) {
   const { id } = await ctx.params;
 
-  const activeOrg = await getActiveOrg();
-  if (!activeOrg) {
-    return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
-  }
+  // 401 (keine Sitzung), 409 (kein Mandant) oder 503 (nicht pruefbar) — die
+  // drei Faelle liefen bis zum Review 06.09.2026 gemeinsam als 401 heraus (S2).
+  const org = await requireActiveOrgForApi();
+  if (org.response) return org.response;
+  const activeOrg = org.org;
 
   const limit = checkRateLimit(`advance:${activeOrg.id}`, ADVANCE_LIMIT);
   if (!limit.allowed) {

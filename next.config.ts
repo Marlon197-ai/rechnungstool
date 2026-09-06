@@ -1,6 +1,74 @@
 import type { NextConfig } from "next";
 
+/**
+ * Security-Header (Spec 03, Review 06.09.2026, Befund S3).
+ *
+ * Sie standen bisher nirgends. Die Shell traegt zwei nicht rueckholbare
+ * Aktionen — Abmelden und den Loeschantrag — und war ohne `frame-ancestors`
+ * einbettbar. Zugeordnet war der Punkt Spec 16 (S5), die auf unbestimmte Zeit
+ * zurueckgestellt ist; die Header kosten aber eine Repo-Aenderung und kein
+ * Deployment, also stehen sie hier statt in einer Anbieter-Einstellung.
+ *
+ * Die CSP gilt **nur in der Produktion**: `next dev` braucht `eval` und eine
+ * Websocket-Verbindung fuer HMR, und eine Richtlinie, die lokal jeden Tag
+ * stoert, wird abgeschaltet statt gepflegt. Gleiche Ueberlegung wie beim
+ * `secure`-Flag in `src/lib/supabase/cookie-options.ts`.
+ *
+ * Zu den einzelnen Direktiven:
+ *   script-src   `'unsafe-inline'` ist unvermeidbar — Next.js legt seinen
+ *                Bootstrap inline ab, und next-themes setzt die Theme-Klasse
+ *                per Inline-Script vor dem ersten Paint (genau das verhindert
+ *                den Theme-Flash aus Kriterium 32). Ein Nonce dafuer muesste
+ *                durch `proxy.ts` gereicht werden und macht jede Antwort
+ *                unbedingt dynamisch — das gehoert in eine eigene Runde.
+ *   object-src   `'self'`, nicht `'none'`: Die PDF-Vorschau bettet das eigene
+ *                `/api/invoices/[id]/preview` als `<object>` ein.
+ *   worker-src   pdf.js laedt seinen Worker als statisches Asset und faellt in
+ *                manchen Browsern auf einen Blob-Worker zurueck.
+ *   connect-src  `'self'` genuegt, weil kein Browser-Client mit Supabase
+ *                spricht (siehe cookie-options.ts). Kommt das je dazu, muss
+ *                die Supabase-URL hier hinein.
+ */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'self'",
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
+const SECURITY_HEADERS = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  // Belege tragen ihre ID im Pfad; die soll auch dann nicht abfliessen, wenn
+  // spaeter einmal ein externer Link in der App landet.
+  { key: "Referrer-Policy", value: "same-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), payment=()",
+  },
+  ...(process.env.NODE_ENV === "production"
+    ? [
+        { key: "Content-Security-Policy", value: CSP },
+        {
+          key: "Strict-Transport-Security",
+          value: "max-age=63072000; includeSubDomains",
+        },
+      ]
+    : []),
+];
+
 const nextConfig: NextConfig = {
+  async headers() {
+    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
+
   experimental: {
     /**
      * Der Puffer, den Next.js fuer jeden Request anlegt, weil diese App einen
