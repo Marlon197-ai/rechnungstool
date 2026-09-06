@@ -150,11 +150,15 @@ jobs:
              on conflict (name) do update set secret = excluded.secret;"
           echo "Gate-Secret gesetzt (Laenge ${#SECRET})."
 
-      # 01, 03, 08, 10, 11, 12 und 14. Die uebrigen Skripte unter supabase/tests/
-      # setzen teils Remote-Eigenschaften voraus (pg_cron, Storage, Fixtures);
-      # sie kommen einzeln dazu, sobald jedes im Runner gruen ist. Ein Job, der
-      # wegen fremder Annahmen dauerhaft rot steht, wird ignoriert statt
-      # gelesen.
+      # Ab dem 06.09.2026 laufen hier ALLE Skripte unter supabase/tests/ — 01, 03,
+      # 04, 05, 07, 08, 09, 10, 11, 12, 13 und 14 (a und b). Bis dahin standen
+      # fuenf davon in keiner Pipeline, weil ihnen Remote-Eigenschaften
+      # unterstellt wurden, die sie gar nicht brauchen. Die Bestandsaufnahme in
+      # PR #16 hat das widerlegt: keins der fuenf braucht pg_cron oder Storage,
+      # zwei waren schlicht rot (04 und 09, seit dem 03.08.2026) und drei nur
+      # ungeschuetzt. Ein Skript, das niemand startet, ist rot, ohne dass es
+      # jemand merkt — deshalb bekommt jedes seinen eigenen Schritt, und neue
+      # Skripte gehoeren ab sofort mit ihrem Arbeitspaket hier hinein.
       - name: SQL-Test 01 — Fundament
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -184,6 +188,45 @@ jobs:
       # merkte. Es braucht dieselben Voraussetzungen wie 01 — leere DB, alle
       # Migrationen, das Gate-Secret oben — laeuft komplett in einer Transaktion
       # mit ROLLBACK und persistiert nichts.
+      # Spec 04 (nachgereicht im Review 02.08.2026). Die DB-seitigen Zusicherungen
+      # der Verkaeufer-Stammdaten: Pflichtfelder und Formatpruefungen, der
+      # Nummernkreis je Mandant, der Stammdaten-Snapshot am finalisierten Beleg
+      # und die Mandantengrenze — dazu Teil C, der die Grenzen der DB-Schicht
+      # benennt (diese Faelle gelingen und haften damit allein an der App).
+      # Lief bis zum 06.09.2026 in keiner Pipeline und war seit dem 03.08.2026
+      # rot: `private.assert_invoice_totals` verlangt seither beim Festschreiben
+      # mindestens eine Position samt passender Aufschluesselung, die Fixtures
+      # stammten von davor. Braucht das Gate-Secret oben, laeuft in einer
+      # Transaktion mit ROLLBACK.
+      - name: SQL-Test 04 — Stammdaten
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/04-stammdaten.test.sql
+
+      # Spec 05. Was die Datenbank an `InvoiceDraft` und Rechnungs-Formular
+      # zusichert: die Positions- und Betragsstruktur, `assert_invoice_totals`
+      # selbst, Einheiten und Steuerkategorien. Die Betragswerte sind identisch
+      # mit Fall 2 aus `scripts/check-tax-engine.ts` — damit ist belegt, dass die
+      # in der App gerechneten Summen unveraendert in der DB landen. Das Skript
+      # war gruen, lief aber bis zum 06.09.2026 in keiner Pipeline. Braucht kein
+      # Gate-Secret, laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 05 — InvoiceDraft & Formular
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/05-invoicedraft.test.sql
+
+      # Spec 07, DB-Anteil. Der Flow selbst (Gate -> Preflight -> Commit ->
+      # Archivierung) startet KoSIT und veraPDF und ist aus SQL nicht pruefbar;
+      # dieses Skript deckt ab, worauf er aufsitzt: atomare Nummernvergabe mit
+      # Snapshot, Unveraenderbarkeit, Gap-Sicherheit, Storage-Isolation und die
+      # Gegenproben aus dem Review vom 04.08.2026 (Gate-Token S1,
+      # Artefaktpfad-Policy S2, Fingerabdruck S5). War gruen, lief aber bis zum
+      # 06.09.2026 nur von Hand. Braucht das Gate-Secret, ROLLBACK am Ende.
+      - name: SQL-Test 07 — Finalisierung
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/07-finalisierung.test.sql
+
       - name: SQL-Test 08 — Storno
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -197,6 +240,18 @@ jobs:
       # lief es ausschliesslich von Hand — derselbe Befund wie B6 in Spec 08.
       # Es braucht kein Gate-Secret und kein Storage, nur die leere DB mit allen
       # Migrationen, und laeuft komplett in einer Transaktion mit ROLLBACK.
+      # Spec 09, DB-Anteil. Filter-Parsing, ZIP-Bau und Signed URLs sind App-Code
+      # (`scripts/e2e-liste-export.ts`); hier stehen die DB-seitigen
+      # Zusicherungen der Liste: die Kennzahl-Definition aus guidelines 018, die
+      # Loeschbarkeit ausschliesslich von Entwuerfen und die Mandantentrennung.
+      # Wie 04 seit dem 03.08.2026 rot und unbemerkt — `r1` fehlte die
+      # Aufschluesselung, `r2` und der Gegenbeleg hatten keine Position.
+      # Braucht das Gate-Secret, laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 09 — Liste & Export
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/09-liste-export.test.sql
+
       - name: SQL-Test 10 — Import-Pipeline
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -235,6 +290,18 @@ jobs:
       # zu bemerken. Genau dafuer ist der Test gebaut, und ab hier laeuft er.
       # Er braucht kein Gate-Secret und kein Storage und legt seine Testspalte
       # in einer Transaktion mit ROLLBACK an.
+      # Spec 13, DB-Anteil (Befund S3 des Reviews). Das Gate selbst (veraPDF +
+      # Pflichtangaben-Check statt KoSIT) startet JVM-Prozesse und ist aus SQL
+      # nicht pruefbar — hier stehen die Garantien darunter: die Spalte
+      # `print_only` und ihre Unveraenderbarkeit, ihre Rolle im Fingerabdruck,
+      # die Kleinunternehmer-Aufschluesselung, das einzelne Artefakt und die
+      # Mandantentrennung. War gruen, lief aber bis zum 06.09.2026 nur von Hand.
+      # Braucht das Gate-Secret, laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 13 — Kleinunternehmer & PDF-only
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/13-pdf-only.test.sql
+
       - name: SQL-Test 14a — PII-Inventar (Drift)
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
@@ -252,26 +319,6 @@ jobs:
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/14-dsgvo-soft-delete.test.sql
-
-      # BESTANDSAUFNAHME (temporaer, 06.09.2026): die fuenf Skripte, die in keiner
-      # Pipeline laufen. Ein Lauf, alle Ergebnisse — deshalb die Schleife statt
-      # fuenf Schritten, die beim ersten roten abbrechen.
-      - name: SQL-Tests 04, 05, 07, 09, 13 — Bestandsaufnahme
-        env:
-          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-        run: |
-          fehler=0
-          for t in 04-stammdaten 05-invoicedraft 07-finalisierung 09-liste-export 13-pdf-only; do
-            echo "::group::$t"
-            if psql "$PGURL" -v ON_ERROR_STOP=1 -f "supabase/tests/$t.test.sql"; then
-              echo "ERGEBNIS $t: gruen"
-            else
-              echo "ERGEBNIS $t: ROT"
-              fehler=1
-            fi
-            echo "::endgroup::"
-          done
-          exit $fehler
 
       - name: Supabase stoppen
         if: always()
