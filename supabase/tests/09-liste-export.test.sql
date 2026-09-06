@@ -21,6 +21,16 @@ declare
   org_a uuid; org_b uuid;
   entwurf uuid; r1 uuid; r2 uuid; st uuid; fremd uuid;
   nummer text; nrows int; cnt bigint; v_net numeric; v_gross numeric;
+
+  -- Steueraufschluesselungen zu den Fixtures. `private.assert_invoice_totals`
+  -- (Spec 05, 03.08.2026) verlangt beim Festschreiben mindestens eine Position
+  -- und eine Aufschluesselung, die zu ihr passt — dieses Skript stammt von
+  -- davor und ist seither an genau dieser Stelle gescheitert, ohne dass es
+  -- jemand gemerkt hat: Es lief in keiner Pipeline (Bestandsaufnahme
+  -- 06.09.2026).
+  brk_100 jsonb := '[{"taxCategory":"S","taxRate":"19.00","taxableAmount":"100.00","taxAmount":"19.00","exemptionReason":null}]'::jsonb;
+  brk_200 jsonb := '[{"taxCategory":"S","taxRate":"19.00","taxableAmount":"200.00","taxAmount":"38.00","exemptionReason":null}]'::jsonb;
+  brk_neg200 jsonb := '[{"taxCategory":"S","taxRate":"19.00","taxableAmount":"-200.00","taxAmount":"-38.00","exemptionReason":null}]'::jsonb;
 begin
   insert into auth.users (id, instance_id, aud, role, email, encrypted_password,
                           created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
@@ -53,8 +63,10 @@ begin
 
   -- (2) Finalisierte Rechnung, Maerz.
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross)
-  values (org_a, 'draft', 380, date '2026-03-10', 'Kunden AG', 'DE', 100, 19, 119)
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross,
+                               tax_breakdown)
+  values (org_a, 'draft', 380, date '2026-03-10', 'Kunden AG', 'DE', 100, 19, 119,
+          brk_100)
   returning id into r1;
 
   insert into public.invoice_items
@@ -70,9 +82,15 @@ begin
 
   -- (3) Finalisierte Rechnung, Juni — wird gleich storniert.
   insert into public.invoices (organization_id, status, document_type, issue_date,
-                               buyer_name, buyer_country_code, total_net, total_tax, total_gross)
-  values (org_a, 'draft', 380, date '2026-06-15', 'Muster & Co, GmbH', 'DE', 200, 38, 238)
+                               buyer_name, buyer_country_code, total_net, total_tax, total_gross,
+                               tax_breakdown)
+  values (org_a, 'draft', 380, date '2026-06-15', 'Muster & Co, GmbH', 'DE', 200, 38, 238,
+          brk_200)
   returning id into r2;
+
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (r2, 1, 'Leistung', 1, 200, 19, 'S', 'C62', 200);
 
   select public.finalize_invoice(
     r2, v_token, public.invoice_fingerprint(r2), '{"legalName":"Lieferant GmbH"}'::jsonb, 'zugferd-2.3:en16931+xrechnung-3.0.2:cii',
@@ -84,9 +102,16 @@ begin
   -- (4) Der Gegenbeleg: eigene Rechnung, 384, negative Betraege, eigenes Datum.
   insert into public.invoices (organization_id, status, document_type, issue_date,
                                buyer_name, buyer_country_code, total_net, total_tax, total_gross,
-                               cancels_invoice_id)
-  values (org_a, 'draft', 384, date '2026-06-20', 'Muster & Co, GmbH', 'DE', -200, -38, -238, r2)
+                               tax_breakdown, cancels_invoice_id)
+  values (org_a, 'draft', 384, date '2026-06-20', 'Muster & Co, GmbH', 'DE', -200, -38, -238,
+          brk_neg200, r2)
   returning id into st;
+
+  -- Menge negativ, Einzelpreis positiv: BR-27 laesst keinen negativen
+  -- Einzelpreis zu (CHECK aus Spec 05), das Muster stammt aus Test 08/14.
+  insert into public.invoice_items
+    (invoice_id, position, description, quantity, unit_price, tax_rate, tax_category, unit_code, line_net)
+  values (st, 1, 'Leistung', -1, 200, 19, 'S', 'C62', -200);
 
   select public.finalize_invoice(
     st, v_token, public.invoice_fingerprint(st), '{"legalName":"Lieferant GmbH"}'::jsonb, 'zugferd-2.3:en16931+xrechnung-3.0.2:cii',
