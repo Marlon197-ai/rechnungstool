@@ -210,7 +210,16 @@ async function processJob(
   }
 }
 
-/** Job als gescheitert festhalten — mit Klartext, ohne Dokumentinhalt. */
+/**
+ * Job als gescheitert festhalten.
+ *
+ * Alle Texte, die hier ankommen, sind feste Saetze aus diesem Modul — der
+ * PDF-Pfad zitiert das Dokument nie. Das ist eine Eigenschaft **dieses
+ * Pfades**, nicht der Spalte: Der Markdown-Pfad in `lib/import/stage.ts`
+ * schreibt sehr wohl einen Ausschnitt der Quellzeile in `error_text` (Befund S6
+ * aus dem Spec-11-Review). Das PII-Inventar aus Spec 14 fuehrt die Spalte
+ * deshalb korrekt als „kann Dateiinhalt widerspiegeln, hart loeschen".
+ */
 async function fail(
   supabase: SupabaseClient<Database>,
   job: Job,

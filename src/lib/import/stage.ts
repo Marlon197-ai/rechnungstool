@@ -210,6 +210,18 @@ async function advanceMarkdown(
   return { status: "extracted", error: null };
 }
 
+/**
+ * Job als gescheitert festhalten.
+ *
+ * `text` landet unveraendert in `error_text` und ist bei einer
+ * Template-Abweichung **kein** reiner Klartext: `parseMarkdownInvoice` nennt die
+ * Fundstelle und zitiert dafuer bis zu 60 Zeichen der Quellzeile (`truncate` in
+ * `markdown/parse.ts`). Das ist gewollt — ohne die Fundstelle ist eine
+ * Zeilennummer fuer den Nutzer wertlos — aber es macht `error_text` zu einer
+ * Spalte, die Dateiinhalt tragen kann. Das PII-Inventar aus Spec 14 fuehrt sie
+ * genau so; wer den Kommentar an `fail()` im Worker liest, koennte sonst das
+ * Gegenteil annehmen (Befund S6 aus dem Spec-11-Review).
+ */
 async function failJob(
   jobId: string,
   organizationId: string,

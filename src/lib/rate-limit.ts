@@ -44,6 +44,20 @@ export type RateLimitResult = {
   retryAfterSeconds: number;
 };
 
+/**
+ * **Schluessel-Konvention.** Jeder Aufrufer schluesselt auf `"<zweck>:<user.id>"`
+ * — nie auf den Mandanten.
+ *
+ * Das steht hier und nicht in acht Route Handlern, weil es genau so
+ * auseinandergelaufen ist: `upload:` und `advance:` hingen bis zum
+ * Review-Nachtrag am Mandanten, die uebrigen sechs am Nutzer (Befund S5 aus dem
+ * Spec-11-Review). Der Zweck oben nennt den Nutzer, also gilt der Nutzer.
+ *
+ * Ein Zaehler am Mandanten waere zwar strenger, haette aber eine Nebenwirkung,
+ * die niemand bestellt hat: Ein Nutzer kann seine Kollegen im selben Mandanten
+ * aussperren. Die teure Stufe ist ohnehin der Worker, und der zieht seine
+ * Arbeit selbst (guidelines 008).
+ */
 export type RateLimitOptions = {
   /** Wie viele Anfragen im Fenster erlaubt sind. */
   limit: number;
