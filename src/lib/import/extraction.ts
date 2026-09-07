@@ -50,6 +50,24 @@ import { z } from "zod";
 export const MAX_EXTRACTION_LINES = 400;
 export const MAX_FIELD_LENGTH = 2000;
 
+/**
+ * Grenzen fuer die Bewertung (`field_confidence`) — Befund S6 aus dem
+ * Spec-11-Review.
+ *
+ * `MAX_EXTRACTION_LINES`/`MAX_FIELD_LENGTH` decken `extraction_result` ab, die
+ * Bewertung daneben war unbegrenzt: beliebig viele Schluessel, beliebig lange
+ * Schluessel, beliebig langes `alternative`. Beides steht in derselben Zeile
+ * derselben Tabelle und kommt mittelbar aus derselben hochgeladenen Datei.
+ *
+ * Die Zahlen leiten sich aus dem ab, was `ruleConfidence` ueberhaupt erzeugen
+ * kann: Schluessel sind Feldpfade (`buyer.name`, `lines.399.unitPrice`) — der
+ * laengste liegt bei rund 20 Zeichen, 64 ist grosszuegig und trotzdem eine
+ * Grenze. Bewertet werden je Position hoechstens die fuenf Felder aus
+ * `extractionLineSchema`, dazu die Kopffelder; `+ 32` deckt sie mit Reserve.
+ */
+export const MAX_FIELD_PATH_LENGTH = 64;
+export const MAX_CONFIDENCE_ENTRIES = MAX_EXTRACTION_LINES * 5 + 32;
+
 const nullableText = z.string().max(MAX_FIELD_LENGTH).nullable();
 
 /**
@@ -128,12 +146,23 @@ export type ExtractionResult = z.infer<typeof extractionSchema>;
  */
 export type FieldConfidence = "certain" | "unsure";
 
-export type ConfidenceReason =
-  | "pass_mismatch"
-  | "not_a_number"
-  | "not_a_date"
-  | "missing"
-  | "totals_mismatch";
+/**
+ * Die moeglichen Gruende, einmal aufgeschrieben.
+ *
+ * Bis zum Review-Nachtrag standen sie zweimal da — als Union und als
+ * `z.enum([...])` im Schema. Zwei Listen, die dasselbe meinen, laufen
+ * auseinander; ausserdem ist die Laenge dieser Liste die einzige ehrliche
+ * Obergrenze fuer `reasons` (Befund S6).
+ */
+export const CONFIDENCE_REASONS = [
+  "pass_mismatch",
+  "not_a_number",
+  "not_a_date",
+  "missing",
+  "totals_mismatch",
+] as const;
+
+export type ConfidenceReason = (typeof CONFIDENCE_REASONS)[number];
 
 export type FieldConfidenceEntry = {
   level: FieldConfidence;
@@ -168,15 +197,15 @@ export type FieldConfidenceMap = Record<string, FieldConfidenceEntry>;
  * unbemerkt als geprueft durchginge.
  */
 export const fieldConfidenceSchema = z.record(
-  z.string(),
+  z.string().max(MAX_FIELD_PATH_LENGTH),
   z.object({
     level: z.enum(["certain", "unsure"]),
-    reasons: z.array(
-      z.enum(["pass_mismatch", "not_a_number", "not_a_date", "missing", "totals_mismatch"]),
-    ),
-    alternative: z.string().nullable().optional(),
+    reasons: z.array(z.enum(CONFIDENCE_REASONS)).max(CONFIDENCE_REASONS.length),
+    alternative: z.string().max(MAX_FIELD_LENGTH).nullable().optional(),
   }),
-);
+).refine((map) => Object.keys(map).length <= MAX_CONFIDENCE_ENTRIES, {
+  message: `Mehr als ${MAX_CONFIDENCE_ENTRIES} bewertete Felder.`,
+});
 
 /** Ein leeres Ergebnis — der Ausgangspunkt jeder Extraktion. */
 export function emptyExtraction(): ExtractionResult {

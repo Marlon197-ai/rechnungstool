@@ -1,4 +1,5 @@
 import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
+import { getSessionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import {
@@ -54,7 +55,17 @@ export async function POST(request: Request) {
   if (org.response) return org.response;
   const activeOrg = org.org;
 
-  const limit = checkRateLimit(`upload:${activeOrg.id}`, UPLOAD_LIMIT);
+  // Der Zaehler haengt am Nutzer und nicht am Mandanten (Befund S5 aus dem
+  // Spec-11-Review). `rate-limit.ts` nennt als Zweck, „dass ein einzelner
+  // Nutzer die Pipeline nicht in einer Schleife flutet" — genau so schluesseln
+  // die sechs uebrigen Endpunkte, hier lief es als einziges anders. Der Nutzer
+  // steht nach `requireActiveOrgForApi()` fest (ohne Sitzung waere oben schon
+  // 401 herausgegangen) und kommt aus demselben `cache()`, kostet also keinen
+  // zweiten Roundtrip.
+  const user = await getSessionUser();
+  if (!user) return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
+
+  const limit = checkRateLimit(`upload:${user.id}`, UPLOAD_LIMIT);
   if (!limit.allowed) {
     return Response.json(
       { error: "Zu viele Uploads in kurzer Zeit. Bitte kurz warten." },

@@ -9,9 +9,13 @@ import {
 import { parseMarkdownInvoice } from "@/lib/import/markdown/parse";
 import {
   extractionSchema,
+  fieldConfidenceSchema,
+  MAX_CONFIDENCE_ENTRIES,
   MAX_EXTRACTION_LINES,
   MAX_FIELD_LENGTH,
+  MAX_FIELD_PATH_LENGTH,
 } from "@/lib/import/extraction";
+import { ruleConfidence } from "@/lib/import/confidence";
 
 /**
  * Die Grenzen der Import-Pipeline gegen fremde Eingabe (Review 29.08.2026).
@@ -247,5 +251,75 @@ describe("Die Grenzen des Schemas — Befund S2 im LLM-Pfad", () => {
       lines: [{ ...line, description: "x".repeat(MAX_FIELD_LENGTH + 1) }],
     };
     expect(extractionSchema.safeParse(long).success).toBe(false);
+  });
+});
+
+
+/**
+ * Befund S6 aus dem Spec-11-Review: `extraction_result` war begrenzt, die
+ * Bewertung daneben nicht — dabei steht sie in derselben Zeile derselben
+ * Tabelle und stammt mittelbar aus derselben hochgeladenen Datei.
+ *
+ * Die erste Zusicherung ist die wichtigste: Die Grenzen duerfen das, was
+ * `ruleConfidence` tatsaechlich erzeugt, nicht abschneiden. Eine Grenze, die
+ * den Normalfall trifft, ist keine Haertung, sondern ein Ausfall.
+ */
+describe("Die Grenzen der Bewertung — Befund S6", () => {
+  const entry = { level: "unsure" as const, reasons: ["missing" as const] };
+
+  it("laesst eine echte Bewertung ueber ein volles Dokument durch", () => {
+    const lines = Array.from({ length: MAX_EXTRACTION_LINES }, () => ({
+      description: "Leistung",
+      quantity: null,
+      unitPrice: null,
+      taxRate: null,
+      unitCode: null,
+    }));
+
+    const map = ruleConfidence({
+      invoiceNumber: null,
+      issueDate: null,
+      serviceDate: null,
+      buyerReference: null,
+      notes: null,
+      buyer: {
+        name: null,
+        addressLine1: null,
+        addressLine2: null,
+        postalCode: null,
+        city: null,
+        countryCode: null,
+        vatId: null,
+        email: null,
+      },
+      lines,
+      documentTotals: null,
+    });
+
+    expect(Object.keys(map).length).toBeGreaterThan(0);
+    expect(fieldConfidenceSchema.safeParse(map).success).toBe(true);
+  });
+
+  it("lehnt einen ueberlangen Feldpfad ab", () => {
+    const map = { ["x".repeat(MAX_FIELD_PATH_LENGTH + 1)]: entry };
+    expect(fieldConfidenceSchema.safeParse(map).success).toBe(false);
+  });
+
+  it("lehnt zu viele bewertete Felder ab", () => {
+    const map: Record<string, typeof entry> = {};
+    for (let i = 0; i <= MAX_CONFIDENCE_ENTRIES; i += 1) map[`f${i}`] = entry;
+    expect(fieldConfidenceSchema.safeParse(map).success).toBe(false);
+  });
+
+  it("lehnt ein ueberlanges `alternative` ab", () => {
+    const map = {
+      "buyer.name": { ...entry, alternative: "x".repeat(MAX_FIELD_LENGTH + 1) },
+    };
+    expect(fieldConfidenceSchema.safeParse(map).success).toBe(false);
+  });
+
+  it("lehnt einen unbekannten Grund ab", () => {
+    const map = { "buyer.name": { level: "unsure", reasons: ["sieht_komisch_aus"] } };
+    expect(fieldConfidenceSchema.safeParse(map).success).toBe(false);
   });
 });
