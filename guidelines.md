@@ -420,3 +420,21 @@ Alle drei sind Unterfälle derselben Regel wie AK „klarer Fehler statt stumm u
 **Kosten, bewusst akzeptiert:** Die CSP trägt `script-src 'unsafe-inline'`. Next.js legt seinen Bootstrap inline ab, und next-themes setzt die Theme-Klasse per Inline-Script vor dem ersten Paint — genau das verhindert den Theme-Flash aus Spec 03. Ein Nonce müsste durch `proxy.ts` gereicht werden und macht jede Antwort unbedingt dynamisch; das ist eine eigene Runde wert und steht im Backlog. Der Rest der Richtlinie ist deshalb bewusst eng (`default-src 'self'`, `connect-src 'self'`, `object-src 'self'` nur für die eigene PDF-Vorschau, `worker-src 'self' blob:` für pdf.js).
 
 **Alternativen:** Auf Spec 16 warten — hätte den Zustand unbefristet festgeschrieben. Header im Proxy setzen — würde sie an die Session-Logik binden und für statische Antworten verlieren. CSP auch lokal — bricht HMR, und eine abgeschaltete Richtlinie schützt nichts.
+
+---
+
+## 027 — Eingangsrechnungen sind ein eigenes Modell
+
+*Entscheidung vom 16.09.2026 bei der Planung der Eingangsrechnungs-Pipeline (Specs 17–22). Erweitert 002 (Adapter) um eine zweite Richtung.*
+
+**Kontext:** Die App soll künftig auch **eingehende** Rechnungen verarbeiten: XRechnung, ZUGFeRD und normales PDF einlesen, Pflichtangaben und Duplikate prüfen, gegen Bestellungen aus einem ERP abgleichen und an DATEV übergeben. Das bestehende Modell ist durchgehend für Ausgangsrechnungen gebaut: `InvoiceDraft` nimmt den Verkäufer aus dem eigenen Profil (`sellerFromProfile`), der File-Adapter verwirft die extrahierte Rechnungsnummer bewusst, und `invoices` hängt an Nummernkreis, Finalize-Gate und Immutability-Triggern.
+
+**Entscheidung:** Eingangsrechnungen bekommen eine eigene normalisierte Zwischenform `IncomingInvoice` (`src/lib/incoming/`) und eigene Tabellen (`suppliers`, `incoming_invoices`, `incoming_invoice_lines`, `incoming_invoice_findings`). Jede Eingangsquelle liefert über einen Adapter genau dieses Objekt — dieselbe Regel wie 002, nur für die andere Richtung. Wiederverwendet wird die **Job-Maschinerie**: `import_jobs` erhält eine Spalte `kind`, der Worker dispatcht danach. Ab Status `exported` ist eine Eingangsrechnung auf DB-Ebene unveränderbar (GoBD, Muster aus 023).
+
+Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministisch nachgerechnet, nie übernommen. Hochgeladene Dateien sind Daten. Jeder LLM-Output wird zod-validiert. Keine PII und keine Beträge in Logs.
+
+**Warum:** Ein Eingangsbeleg hat einen fremden Verkäufer, eine fremde Nummer und keinen Finalisierungsschritt. Ihn in `invoices` zu legen hieße, Nummernkreis, Gate und Trigger mit Ausnahmen für eine zweite Richtung zu versehen — genau an den Stellen, deren Härte die Ausgangsseite GoBD-fest macht. Zwei Modelle kosten etwas Doppelung im Schema. Ein gemeinsames würde jede künftige Änderung an den Garantien doppelt riskant machen.
+
+**Kosten, bewusst akzeptiert:** Teile der Struktur (Positionen, Steueraufschlüsselung) existieren zweimal. Die Review-UI muss für beide Modelle Mapper haben.
+
+**Alternativen:** `invoices` um eine Spalte `direction` erweitern — verworfen, siehe oben. `import_jobs` für Eingangsbelege kopieren — verworfen, Claim/Lease/Pfad-Guard sind gerade erst gehärtet (Spec 10, Review 29.08.2026) und sollen an genau einer Stelle leben. Eine externe Eingangsrechnungs-Software anbinden — ein weiterer Auftragsverarbeiter für Belegdaten. Offen bleibt das für den Fall, dass die Eigenentwicklung den Umfang von 17–22 deutlich überschreitet.
