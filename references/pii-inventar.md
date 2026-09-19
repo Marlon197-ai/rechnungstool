@@ -151,12 +151,93 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `field_confidence` | hart loeschen | Feldbezogene Guete zum extrahierten Inhalt; teilt dessen Schicksal. |
 | `file_type` | keine pii | Dateityp. |
 | `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | keine pii | Technischer Schluessel; entscheidet wie invoice_id, ob der Job aufbewahrt wird. |
 | `invoice_id` | keine pii | Technischer Schluessel; entscheidet, ob der Job aufbewahrt wird. |
+| `kind` | keine pii | Welche Richtung der Job bedient; Steuerwert ohne Personenbezug. |
 | `organization_id` | keine pii | Technischer Schluessel. |
 | `original_filename` | hart loeschen | Vom Nutzer vergebener Dateiname, kann Namen enthalten. |
 | `retry_count` | keine pii | Zaehler der Extraktionsversuche. |
 | `source_path` | hart loeschen | Zeigt auf die Quelldatei; Job und Datei werden geloescht. Ausnahme: gehoert der Job zu einer aufbewahrten Rechnung, bleibt beides 10 Jahre (guidelines 014). |
 | `status` | keine pii | Zustand der Pipeline. |
+
+## `public.suppliers`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `address_line1` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `address_line2` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `city` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `country_code` | aufbewahren | Bestandteil der Anschrift auf dem aufbewahrten Beleg. |
+| `created_at` | aufbewahren | Entstehungszeitpunkt des Stammsatzes, GoBD-Nachvollziehbarkeit. |
+| `iban` | aufbewahren | Zahlungsangabe des Belegs (BT-84); Teil der aufbewahrten Aufzeichnung. |
+| `id` | aufbewahren | Technischer Schluessel des Lieferanten am aufbewahrungspflichtigen Eingangsbeleg. |
+| `name` | aufbewahren | Name des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG — PII, aber aufbewahrungspflichtig. |
+| `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `postal_code` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_key` | aufbewahren | Abgeleitet aus USt-IdNr., Steuernummer oder Firmierung; teilt deren Schicksal. |
+| `tax_number` | aufbewahren | Steuernummer des Ausstellers, § 14 Abs. 4 Nr. 2 UStG. |
+| `vat_id` | aufbewahren | USt-IdNr. des Ausstellers, § 14 Abs. 4 Nr. 2 UStG — Voraussetzung des Vorsteuerabzugs. |
+
+## `public.incoming_invoices`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `buyer_reference` | aufbewahren | Kaeuferreferenz des Belegs (BT-10), Bestandteil der Aufzeichnung. |
+| `created_at` | aufbewahren | Entstehungszeitpunkt des Datensatzes. |
+| `currency` | aufbewahren | Bestandteil des Belegs. |
+| `document_due_payable` | aufbewahren | Ausgewiesener Zahlbetrag, Bestandteil des Belegs. |
+| `document_grand_total` | aufbewahren | Ausgewiesener Betrag, Bestandteil des Belegs. |
+| `document_line_total` | aufbewahren | Ausgewiesener Betrag, § 14 Abs. 4 Nr. 7 UStG. |
+| `document_tax_basis_total` | aufbewahren | Ausgewiesener Betrag, § 14 Abs. 4 Nr. 7 UStG. |
+| `document_tax_total` | aufbewahren | Ausgewiesener Steuerbetrag, § 14 Abs. 4 Nr. 8 UStG. |
+| `document_type` | aufbewahren | Belegart (380/381/384), Pflichtangabe. |
+| `exported_at` | aufbewahren | Zeitpunkt der Uebergabe an die Buchhaltung, GoBD. |
+| `external_number` | aufbewahren | Rechnungsnummer des Ausstellers, § 14 Abs. 4 Nr. 4 UStG. |
+| `external_number_normalized` | aufbewahren | Normalisierte Fassung derselben Nummer; teilt deren Schicksal. |
+| `file_sha256` | aufbewahren | Fingerabdruck der Belegdatei; Nachweis der Unveraendertheit (GoBD). |
+| `id` | aufbewahren | § 147 Abs. 1 Nr. 4 AO i. V. m. § 14b Abs. 1 UStG: empfangene Rechnungen 10 Jahre. |
+| `issue_date` | aufbewahren | Rechnungsdatum, § 14 Abs. 4 Nr. 3 UStG. |
+| `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `purchase_order_reference` | aufbewahren | Bestellnummer (BT-13), Grundlage des Abgleichs und Bestandteil des Belegs. |
+| `received_at` | aufbewahren | Eingangszeitpunkt des Belegs, GoBD. |
+| `service_date` | aufbewahren | Leistungsdatum, § 14 Abs. 4 Nr. 6 UStG. |
+| `service_period_end` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
+| `service_period_start` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
+| `source` | aufbewahren | Herkunft des Belegs, GoBD-Nachvollziehbarkeit der Erfassung. |
+| `status` | aufbewahren | Belegzustand, Teil der aufbewahrungspflichtigen Aufzeichnung. |
+| `supplier_id` | aufbewahren | Zuordnung zum Rechnungsaussteller. |
+| `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen des Ausstellers; teilt deren Schicksal. |
+| `tax_breakdown` | aufbewahren | Steueraufschluesselung, § 14 Abs. 4 Nr. 8 UStG. |
+
+## `public.incoming_invoice_lines`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | aufbewahren | Entstehungszeitpunkt der Position. |
+| `description` | aufbewahren | Leistungsbeschreibung, § 14 Abs. 4 Nr. 5 UStG. |
+| `id` | aufbewahren | Positionen sind Bestandteil des aufbewahrungspflichtigen Belegs. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung zum Beleg. |
+| `line_net` | aufbewahren | Positionsbetrag, Bestandteil des Belegs. |
+| `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `position` | aufbewahren | Bestandteil des Belegs. |
+| `quantity` | aufbewahren | Menge, § 14 Abs. 4 Nr. 5 UStG. |
+| `tax_category` | aufbewahren | Steuerkategorie (BT-151), Bestandteil des Belegs. |
+| `tax_rate` | aufbewahren | Steuersatz, § 14 Abs. 4 Nr. 8 UStG. |
+| `unit_code` | aufbewahren | Einheit (BT-130), Bestandteil des Belegs. |
+| `unit_price` | aufbewahren | Einzelpreis, Bestandteil des Belegs. |
+
+## `public.incoming_invoice_findings`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `code` | keine pii | Maschinenlesbarer Bezeichner; der CHECK haelt Dokumentinhalt heraus. |
+| `created_at` | aufbewahren | Zeitpunkt der Pruefung, GoBD. |
+| `finding_type` | aufbewahren | Art des Pruefvermerks, GoBD-Nachvollziehbarkeit der Verarbeitung. |
+| `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung des Pruefvermerks zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
+| `organization_id` | aufbewahren | Zuordnung des Pruefvermerks zum Mandanten. |
+| `related_incoming_invoice_id` | aufbewahren | Verkettung zweier Belege (Duplikat), GoBD-Nachvollziehbarkeit. |
+| `severity` | aufbewahren | Schwere des Pruefvermerks, GoBD-Nachvollziehbarkeit. |
 
 ## `public.deletion_requests`
 

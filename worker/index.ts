@@ -99,6 +99,11 @@ function enqueue(jobId: string): void {
  * Dieselbe Bedingung wie in `claim_import_job` — bewusst doppelt: Hier
  * entscheidet sie, *wonach gesucht* wird, dort entscheidet sie **atomar**, wer
  * den Job bekommt. Ein Treffer hier ist eine Vermutung, kein Anspruch.
+ *
+ * Seit Spec 17 gehoert `kind = 'outgoing_draft'` dazu (guidelines 027). Der
+ * Claim weist einen Eingangs-Job ohnehin ab — ohne den Filter hier fragte der
+ * Worker aber bei jedem Durchlauf erneut nach Jobs, die er nie bekommt. Den
+ * Dispatch fuer `incoming_invoice` baut Spec 19.
  */
 async function sweep(): Promise<void> {
   // Abgelaufene Sperrfristen wegraeumen. `isCoolingDown` tut das nur fuer Jobs,
@@ -115,6 +120,7 @@ async function sweep(): Promise<void> {
     .from("import_jobs")
     .select("id")
     .eq("file_type", "pdf")
+    .eq("kind", "outgoing_draft")
     .or(`status.eq.uploaded,and(status.eq.extracting,claimed_at.lt.${staleBefore})`)
     .order("created_at", { ascending: true })
     .limit(20);
@@ -147,8 +153,14 @@ async function main(): Promise<void> {
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "import_jobs" },
       (payload) => {
-        const job = payload.new as { id?: string; file_type?: string | null };
-        if (job.file_type === "pdf" && job.id) enqueue(job.id);
+        const job = payload.new as {
+          id?: string;
+          file_type?: string | null;
+          kind?: string | null;
+        };
+        if (job.file_type === "pdf" && job.kind === "outgoing_draft" && job.id) {
+          enqueue(job.id);
+        }
       },
     )
     .on(
@@ -162,8 +174,14 @@ async function main(): Promise<void> {
           id?: string;
           status?: string;
           file_type?: string | null;
+          kind?: string | null;
         };
-        if (job.file_type === "pdf" && job.status === "uploaded" && job.id) {
+        if (
+          job.file_type === "pdf" &&
+          job.kind === "outgoing_draft" &&
+          job.status === "uploaded" &&
+          job.id
+        ) {
           enqueue(job.id);
         }
       },

@@ -7,6 +7,7 @@ Nach diesem Paket durchläuft jede eingelesene Eingangsrechnung eine **determini
 
 ## Abhängigkeiten
 - **Spec 17** — Status `checked`/`needs_review`/`approved`/`rejected`, Befund-Tabelle, Spalten `supplier_key`, `external_number_normalized`.
+  - **Achtung, aus dem Debrief von 17:** Die Kette ist streng linear — `checked → approved` gibt es **nicht**, auch ein befundfreier Beleg läuft über `needs_review`. Entweder wird `needs_review` hier als „wartet auf Freigabe" verstanden, oder 20 zieht den direkten Übergang mit einer eigenen Migration nach. Das ist eine Entscheidung dieses Pakets, keine stillschweigende Lockerung des Guards.
 - **Spec 18** — `keys.ts`, Persistenz, Detailansicht, sha256-Duplikat beim Upload (Ebene 1).
 - **Spec 19** — optional: Sobald 19 steht, laufen die Prüfungen auch für LLM-Belege und werden nach jeder Korrektur im Review erneut ausgeführt. 20 ist ohne 19 baubar und verifizierbar (XML-Belege).
 - **Spec 13** — `checkMandatoryFields` in `src/lib/invoice/mandatory-fields.ts`.

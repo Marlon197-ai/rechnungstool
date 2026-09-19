@@ -320,6 +320,18 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/14-dsgvo-soft-delete.test.sql
 
+      # Spec 17 (guidelines 027). Das Fundament der Eingangsseite: die
+      # Mandantengrenze bis in Positionen und Befunde hinein (zusammengesetzter
+      # Fremdschluessel statt Policy-Unterselect), der stillgelegte Mandant,
+      # die Statusmaschine, die Unveraenderbarkeit ab `exported`, der
+      # Duplikatriegel auf der Quelldatei und die Zusage, dass der bestehende
+      # Worker einen Eingangs-Job nicht claimt. Braucht kein Gate-Secret und
+      # kein Storage, laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 17 — Eingangsrechnungen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17-incoming-invoices.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

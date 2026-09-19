@@ -13,6 +13,16 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 
 ---
 
+## 2026-09-19 — Der lokale Stack war die bessere Prüfung, nicht der Notnagel
+**Erwartet:** Migration wie immer über den Supabase-MCP gegen die Entwicklungsinstanz anwenden, `get_advisors` hinterher, Typen von dort erzeugen. `supabase start` lokal fällt aus — Port 54322 gehörte einem fremden Stack.
+**Tatsächlich:** Der MCP war über Stunden nicht erreichbar (`Connection terminated due to connection timeout`, jede Abfrage). Der lokale Start dagegen lief auf Anhieb durch: Der fremde Stack (`supabase_*_RAG_bauen`) blockiert 54322 nicht mehr. Damit lief die Verifikation **von Null** statt inkrementell — alle 41 Migrationen, alle 14 Prüfskripte, beide Gegenproben, und die Typen aus einer Datenbank, die genau dem Dateistand entspricht. Das ist strenger als der gewohnte Weg: Auf der gewachsenen Instanz wäre nicht aufgefallen, ob die Migration aus den Dateien allein reproduzierbar ist — genau der offene Punkt, für den der CI-`db`-Job existiert.
+**Konsequenz:** Für Schema-Arbeitspakete zuerst `npx supabase start` versuchen (mit den Ausschlüssen des CI-Jobs) und das Skript dort fahren; der MCP ist für das Anwenden auf der Entwicklungsinstanz und `get_advisors` da, nicht für die Prüfung. Die Notiz „supabase start läuft lokal nicht" ist überholt.
+
+## 2026-09-19 — Eine generierte Datei altert still
+**Erwartet:** `src/lib/supabase/types.ts` ist aktuell; das Paket fügt vier Tabellen hinzu und der Diff zeigt genau die.
+**Tatsächlich:** Die Datei war seit dem Initial-Commit (Spec 15) nicht neu erzeugt worden und hatte mehrere Pakete verpasst — unter anderem `deletion_run_log` aus Spec 14, angelegt am 05.09.2026. Aufgefallen ist es nur, weil das Neugenerieren 354 Zeilen mehr lieferte. `typecheck` war die ganze Zeit grün: Fehlende Tabellen fallen erst auf, wenn jemand sie benutzt.
+**Konsequenz:** Die Typen gehören in dieselbe Zeile der Checkliste wie die Migration — „TS-Typen neu" heißt neu erzeugen und committen, auch wenn nichts sie einfordert. Kandidat für den Backlog: ein CI-Schritt, der im `db`-Job die Typen erzeugt und gegen die committete Datei diffed. Dann altert sie nicht mehr still.
+
 ## 2026-09-03 — Ein Test, der nicht in der CI steht, ist nach vier Wochen kaputt
 **Erwartet:** `supabase/tests/12-umsatz.test.sql` liegt im Repo, war bei der Verifikation von Spec 12 grün und prüft weiterhin, was es prüfen soll — es fehlte nur der CI-Schritt.
 **Tatsächlich:** Beim Aufnehmen in die Pipeline scheiterte es sofort im **Setup**: „Rechnung % hat keine Position und kann nicht festgeschrieben werden". `spec05_integrity_hardening` hat am 03.08.2026 Positionen und Steueraufschlüsselung zur Voraussetzung des Festschreibens gemacht; das Skript stammt vom 01.08. und wurde danach nur noch von Hand gestartet. Es war also **einen Monat lang** wirkungslos, ohne dass irgendetwas rot wurde. Spec 08 hatte exakt dasselbe Problem und hat es am 06.08. bemerkt — weil sein Skript in der CI liegt.

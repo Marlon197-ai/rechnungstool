@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
   public: {
     Tables: {
       admin_access_log: {
@@ -79,6 +74,45 @@ export type Database = {
         }
         Relationships: []
       }
+      deletion_run_log: {
+        Row: {
+          blocked_shared: number
+          drafts_deleted: number
+          id: string
+          import_jobs_deleted: number
+          organizations: number
+          ran_at: string
+          requests_executed: number
+          requests_overdue: number
+          storage_open: number
+          storage_paths_queued: number
+        }
+        Insert: {
+          blocked_shared: number
+          drafts_deleted: number
+          id?: string
+          import_jobs_deleted: number
+          organizations: number
+          ran_at?: string
+          requests_executed: number
+          requests_overdue: number
+          storage_open: number
+          storage_paths_queued: number
+        }
+        Update: {
+          blocked_shared?: number
+          drafts_deleted?: number
+          id?: string
+          import_jobs_deleted?: number
+          organizations?: number
+          ran_at?: string
+          requests_executed?: number
+          requests_overdue?: number
+          storage_open?: number
+          storage_paths_queued?: number
+        }
+        Relationships: []
+      }
       import_jobs: {
         Row: {
           claimed_at: string | null
@@ -89,7 +123,9 @@ export type Database = {
           field_confidence: Json | null
           file_type: Database["public"]["Enums"]["import_file_type"] | null
           id: string
+          incoming_invoice_id: string | null
           invoice_id: string | null
+          kind: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename: string | null
           retry_count: number
@@ -105,7 +141,9 @@ export type Database = {
           field_confidence?: Json | null
           file_type?: Database["public"]["Enums"]["import_file_type"] | null
           id?: string
+          incoming_invoice_id?: string | null
           invoice_id?: string | null
+          kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename?: string | null
           retry_count?: number
@@ -121,7 +159,9 @@ export type Database = {
           field_confidence?: Json | null
           file_type?: Database["public"]["Enums"]["import_file_type"] | null
           id?: string
+          incoming_invoice_id?: string | null
           invoice_id?: string | null
+          kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id?: string
           original_filename?: string | null
           retry_count?: number
@@ -129,6 +169,13 @@ export type Database = {
           status?: Database["public"]["Enums"]["import_job_status"]
         }
         Relationships: [
+          {
+            foreignKeyName: "import_jobs_incoming_invoice_id_fkey"
+            columns: ["incoming_invoice_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "import_jobs_invoice_id_fkey"
             columns: ["invoice_id"]
@@ -141,6 +188,209 @@ export type Database = {
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incoming_invoice_findings: {
+        Row: {
+          code: string
+          created_at: string
+          finding_type: Database["public"]["Enums"]["incoming_finding_type"]
+          id: string
+          incoming_invoice_id: string
+          organization_id: string
+          related_incoming_invoice_id: string | null
+          severity: Database["public"]["Enums"]["incoming_finding_severity"]
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          finding_type: Database["public"]["Enums"]["incoming_finding_type"]
+          id?: string
+          incoming_invoice_id: string
+          organization_id: string
+          related_incoming_invoice_id?: string | null
+          severity: Database["public"]["Enums"]["incoming_finding_severity"]
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          finding_type?: Database["public"]["Enums"]["incoming_finding_type"]
+          id?: string
+          incoming_invoice_id?: string
+          organization_id?: string
+          related_incoming_invoice_id?: string | null
+          severity?: Database["public"]["Enums"]["incoming_finding_severity"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incoming_invoice_findings_incoming_invoice_id_organization_fkey"
+            columns: ["incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incoming_invoice_findings_related_incoming_invoice_id_orga_fkey"
+            columns: ["related_incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      incoming_invoice_lines: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          incoming_invoice_id: string
+          line_net: number | null
+          organization_id: string
+          position: number
+          quantity: number | null
+          tax_category: string | null
+          tax_rate: number | null
+          unit_code: string | null
+          unit_price: number | null
+        }
+        Insert: {
+          created_at?: string
+          description: string
+          id?: string
+          incoming_invoice_id: string
+          line_net?: number | null
+          organization_id: string
+          position: number
+          quantity?: number | null
+          tax_category?: string | null
+          tax_rate?: number | null
+          unit_code?: string | null
+          unit_price?: number | null
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          incoming_invoice_id?: string
+          line_net?: number | null
+          organization_id?: string
+          position?: number
+          quantity?: number | null
+          tax_category?: string | null
+          tax_rate?: number | null
+          unit_code?: string | null
+          unit_price?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incoming_invoice_lines_incoming_invoice_id_organization_id_fkey"
+            columns: ["incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      incoming_invoices: {
+        Row: {
+          buyer_reference: string | null
+          created_at: string
+          currency: string
+          document_due_payable: number | null
+          document_grand_total: number | null
+          document_line_total: number | null
+          document_tax_basis_total: number | null
+          document_tax_total: number | null
+          document_type: number
+          exported_at: string | null
+          external_number: string | null
+          external_number_normalized: string | null
+          file_sha256: string | null
+          id: string
+          issue_date: string | null
+          organization_id: string
+          purchase_order_reference: string | null
+          received_at: string
+          service_date: string | null
+          service_period_end: string | null
+          service_period_start: string | null
+          source: Database["public"]["Enums"]["incoming_invoice_source"]
+          status: Database["public"]["Enums"]["incoming_invoice_status"]
+          supplier_id: string | null
+          supplier_key: string | null
+          tax_breakdown: Json | null
+        }
+        Insert: {
+          buyer_reference?: string | null
+          created_at?: string
+          currency?: string
+          document_due_payable?: number | null
+          document_grand_total?: number | null
+          document_line_total?: number | null
+          document_tax_basis_total?: number | null
+          document_tax_total?: number | null
+          document_type?: number
+          exported_at?: string | null
+          external_number?: string | null
+          external_number_normalized?: string | null
+          file_sha256?: string | null
+          id?: string
+          issue_date?: string | null
+          organization_id: string
+          purchase_order_reference?: string | null
+          received_at?: string
+          service_date?: string | null
+          service_period_end?: string | null
+          service_period_start?: string | null
+          source: Database["public"]["Enums"]["incoming_invoice_source"]
+          status?: Database["public"]["Enums"]["incoming_invoice_status"]
+          supplier_id?: string | null
+          supplier_key?: string | null
+          tax_breakdown?: Json | null
+        }
+        Update: {
+          buyer_reference?: string | null
+          created_at?: string
+          currency?: string
+          document_due_payable?: number | null
+          document_grand_total?: number | null
+          document_line_total?: number | null
+          document_tax_basis_total?: number | null
+          document_tax_total?: number | null
+          document_type?: number
+          exported_at?: string | null
+          external_number?: string | null
+          external_number_normalized?: string | null
+          file_sha256?: string | null
+          id?: string
+          issue_date?: string | null
+          organization_id?: string
+          purchase_order_reference?: string | null
+          received_at?: string
+          service_date?: string | null
+          service_period_end?: string | null
+          service_period_start?: string | null
+          source?: Database["public"]["Enums"]["incoming_invoice_source"]
+          status?: Database["public"]["Enums"]["incoming_invoice_status"]
+          supplier_id?: string | null
+          supplier_key?: string | null
+          tax_breakdown?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incoming_invoices_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incoming_invoices_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
         ]
@@ -523,6 +773,62 @@ export type Database = {
           },
         ]
       }
+      suppliers: {
+        Row: {
+          address_line1: string | null
+          address_line2: string | null
+          city: string | null
+          country_code: string | null
+          created_at: string
+          iban: string | null
+          id: string
+          name: string
+          organization_id: string
+          postal_code: string | null
+          supplier_key: string
+          tax_number: string | null
+          vat_id: string | null
+        }
+        Insert: {
+          address_line1?: string | null
+          address_line2?: string | null
+          city?: string | null
+          country_code?: string | null
+          created_at?: string
+          iban?: string | null
+          id?: string
+          name: string
+          organization_id: string
+          postal_code?: string | null
+          supplier_key: string
+          tax_number?: string | null
+          vat_id?: string | null
+        }
+        Update: {
+          address_line1?: string | null
+          address_line2?: string | null
+          city?: string | null
+          country_code?: string | null
+          created_at?: string
+          iban?: string | null
+          id?: string
+          name?: string
+          organization_id?: string
+          postal_code?: string | null
+          supplier_key?: string
+          tax_number?: string | null
+          vat_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "suppliers_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -548,7 +854,9 @@ export type Database = {
           field_confidence: Json | null
           file_type: Database["public"]["Enums"]["import_file_type"] | null
           id: string
+          incoming_invoice_id: string | null
           invoice_id: string | null
+          kind: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename: string | null
           retry_count: number
@@ -612,6 +920,7 @@ export type Database = {
     Enums: {
       deletion_request_status: "pending" | "cancelled" | "executed"
       import_file_type: "pdf" | "markdown"
+      import_job_kind: "outgoing_draft" | "incoming_invoice"
       import_job_status:
         | "uploaded"
         | "parsing"
@@ -619,6 +928,26 @@ export type Database = {
         | "extracted"
         | "failed"
         | "confirmed"
+      incoming_finding_severity: "error" | "warning" | "info"
+      incoming_finding_type:
+        | "duplicate"
+        | "missing_field"
+        | "calc_mismatch"
+        | "po_mismatch"
+        | "validation"
+      incoming_invoice_source:
+        | "xrechnung_cii"
+        | "xrechnung_ubl"
+        | "zugferd"
+        | "pdf_llm"
+      incoming_invoice_status:
+        | "received"
+        | "extracted"
+        | "checked"
+        | "needs_review"
+        | "approved"
+        | "exported"
+        | "rejected"
       invoice_status: "draft" | "finalized" | "cancelled"
       membership_role: "owner" | "member"
     }
@@ -750,6 +1079,7 @@ export const Constants = {
     Enums: {
       deletion_request_status: ["pending", "cancelled", "executed"],
       import_file_type: ["pdf", "markdown"],
+      import_job_kind: ["outgoing_draft", "incoming_invoice"],
       import_job_status: [
         "uploaded",
         "parsing",
@@ -758,8 +1088,32 @@ export const Constants = {
         "failed",
         "confirmed",
       ],
+      incoming_finding_severity: ["error", "warning", "info"],
+      incoming_finding_type: [
+        "duplicate",
+        "missing_field",
+        "calc_mismatch",
+        "po_mismatch",
+        "validation",
+      ],
+      incoming_invoice_source: [
+        "xrechnung_cii",
+        "xrechnung_ubl",
+        "zugferd",
+        "pdf_llm",
+      ],
+      incoming_invoice_status: [
+        "received",
+        "extracted",
+        "checked",
+        "needs_review",
+        "approved",
+        "exported",
+        "rejected",
+      ],
       invoice_status: ["draft", "finalized", "cancelled"],
       membership_role: ["owner", "member"],
     },
   },
 } as const
+
