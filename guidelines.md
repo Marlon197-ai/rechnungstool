@@ -438,3 +438,21 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 **Kosten, bewusst akzeptiert:** Teile der Struktur (Positionen, Steueraufschlüsselung) existieren zweimal. Die Review-UI muss für beide Modelle Mapper haben.
 
 **Alternativen:** `invoices` um eine Spalte `direction` erweitern — verworfen, siehe oben. `import_jobs` für Eingangsbelege kopieren — verworfen, Claim/Lease/Pfad-Guard sind gerade erst gehärtet (Spec 10, Review 29.08.2026) und sollen an genau einer Stelle leben. Eine externe Eingangsrechnungs-Software anbinden — ein weiterer Auftragsverarbeiter für Belegdaten. Offen bleibt das für den Fall, dass die Eigenentwicklung den Umfang von 17–22 deutlich überschreitet.
+
+## 028 — Ein abgeleiteter Schlüssel erbt die Datenschutzpflichten seiner Quelle
+
+*Entscheidung vom 20.09.2026 während Spec 18, ausgelöst durch einen DSGVO-Prüfhook. Ergänzt 027 und 015/020 (Löschpfad).*
+
+**Kontext:** `supplierKey()` bildet aus den Angaben des Rechnungsausstellers einen Schlüssel, unter dem ein Lieferant im Mandanten wiedererkannt wird. Mit Spec 17 lautete die Kette USt-IdNr. → Steuernummer → Firmierung. Spec 18 zog die **IBAN** als dritte Stufe ein, weil ein eingehender Beleg ohne beide Steuermerkmale häufig ist und die Firmierung sich an jedem Tippfehler aufspaltet. Die Änderung war fachlich klein und datenschutzrechtlich nicht: Eine Bankverbindung stand damit normalisiert in einer **zweiten** Spalte (`suppliers.supplier_key`, `incoming_invoices.supplier_key`) — zusätzlich zu `suppliers.iban`, wo sie inventarisiert war. Die Beschreibung im PII-Inventar („abgeleitet aus USt-IdNr., Steuernummer oder Firmierung") war ab diesem Moment still falsch, und der Drift-Test konnte es nicht merken: Er vergleicht **Spalten** gegen das Dokument, nicht deren Bedeutung.
+
+**Entscheidung:** Ein abgeleiteter Wert erbt die Klassifikation **und** die Transparenzpflicht seiner schärfsten möglichen Quelle. Konkret:
+
+1. Ändert sich die **Ableitungsregel** einer Spalte, ist ihr Eintrag im PII-Inventar Teil derselben Änderung — nicht eine Nacharbeit. Der Eintrag nennt jede Quelle, die der Wert annehmen kann, nicht nur die häufigste.
+2. Kann ein abgeleiteter Wert ein schärferes Datum annehmen als bisher (hier: Bankverbindung statt Steuermerkmal), ist das eine **Änderung der Verarbeitung** und gehört in die Betroffeneninformation nach Art. 13/14 DSGVO — vor dem ersten echten Beleg, nicht danach. Verankert als Vorbedingung in `specs/16-deployment.md`.
+3. Die Rechtsgrundlage erbt sich mit (hier Art. 6 Abs. 1 lit. b und c DSGVO i. V. m. § 147 AO, wie für `suppliers.iban` selbst). **Offenzulegen ist die Verarbeitung, nicht ihre Zulässigkeit** — dass etwas erlaubt ist, ersetzt nicht, dass es gesagt wird.
+
+**Warum:** Der Drift-Test schützt gegen eine fehlende Zeile, nicht gegen eine falsch gewordene. Genau diese Lücke ist hier aufgegangen, und sie geht bei jeder Normalisierung, jedem Hash und jedem zusammengesetzten Schlüssel wieder auf — Spec 20 (Duplikatindex), 21 (Bestellabgleich) und 22 (DATEV-Export) bauen alle auf abgeleiteten Schlüsseln auf.
+
+**Kosten, bewusst akzeptiert:** Jede Änderung an einer Ableitungsregel kostet einen Blick ins Inventar und gegebenenfalls einen Satz in Spec 16. Das ist billiger als eine Datenschutzerklärung, die die tatsächliche Verarbeitung nicht abbildet.
+
+**Alternativen:** Die IBAN nur als Hash speichern — verworfen, weil der Schlüssel beim Debuggen lesbar bleiben soll und der Hash die Verarbeitung nicht beseitigt, sondern nur verbirgt. Die IBAN-Stufe streichen — verworfen, der Namensfallback spaltet denselben Lieferanten an jedem Tippfehler auf.

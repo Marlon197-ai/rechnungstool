@@ -28,7 +28,7 @@ Schnitt und Reihenfolge beruhen auf den Findings aus `references/discovery.md` u
 | 15 | Git, GitHub & CI | `specs/15-git-ci.md` | — | ✅ (26.08.2026: Repo privat auf GitHub, CI in drei Jobs grün, Probe-PR #1 gemerged. Zwei Kriterien bewusst offen → 16: Branch-Protection ist im Free-Plan für private Repos gesperrt, `.env.local.example` fehlt. **Review 04.09.2026:** Secret-Scan nachgeholt und belegt; Härtungsbefunde S1–S5 am selben Tag behoben — Werkzeug-Versionen und Prüfsummen an einer Stelle, Workflow-`permissions`, SHA-gepinnte Actions; Validierungs-Container dabei erstmals gebaut) |
 | 16 | Deployment (Vercel, Container, Prod-DB) | `specs/16-deployment.md` | 15, 07 | ⏸️ zurückgestellt |
 | 17 | Eingangsrechnungen: Fundament (Modell, Tabellen, Status, RLS) | `specs/17-eingangsrechnungen-fundament.md` | 01, 10, 14, 15 | ✅ |
-| 18 | Eingang: XRechnung (CII/UBL) & ZUGFeRD deterministisch einlesen | `specs/18-eingang-xml-einlesen.md` | 17, 07 | ⏳ |
+| 18 | Eingang: XRechnung (CII/UBL) & ZUGFeRD deterministisch einlesen | `specs/18-eingang-xml-einlesen.md` | 17, 07 | 🚧 (20.09.2026, Teil 1: Doku-Grundlage aus lokalen Quellen — Context7 weiterhin nicht erreichbar —, XML-Härtung und Parser gebaut und mit zwei roten Gegenproben belegt, `supplierKey` erweitert, Migration `xml`. Offen: Adapter, Upload-Route, Advance-Stage, KoSIT-Anbindung, UI, SQL-Test 18) |
 | 19 | Eingang: PDF-Extraktion über den Worker + Review | `specs/19-eingang-pdf-extraktion.md` | 17, 10 (Worker-E2E), 11 | ⏳ |
 | 20 | Eingang: Pflichtangaben-, Rechen- & Duplikatprüfung | `specs/20-eingang-pruefungen.md` | 18, 13 (19 optional) | ⏳ |
 | 21 | Eingang: Bestellungen (`PurchaseOrderSource`, CSV) & Abgleich | `specs/21-eingang-bestellabgleich.md` | 20 | ⏳ |

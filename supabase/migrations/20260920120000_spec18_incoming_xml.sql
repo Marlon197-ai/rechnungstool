@@ -1,0 +1,46 @@
+-- Spec 18 — Eingang: XRechnung und ZUGFeRD deterministisch einlesen.
+--
+-- `import_file_type` lernt `xml`. Eine eingehende XRechnung ist weder ein PDF
+-- noch Markdown, und der Typ entscheidet ueber den Dateinamen im Storage-Pfad
+-- (`src/lib/import/source.ts`).
+--
+-- Zwei Dinge, die hier bewusst **nicht** stehen:
+--
+--   1. **Der Pfad-Guard bleibt unangetastet.** Entgegen dem urspruenglichen
+--      Text der Spec musste `private.guard_import_job_source_path()` (Spec 10,
+--      Review 29.08.2026, S1) nicht erweitert werden: Er prueft das Praefix
+--      `{organization_id}/imports/{id}/` und sieht den Dateinamen ueberhaupt
+--      nicht. Eine neue Endung ist ihm gleichgueltig, und
+--      `supabase/tests/10-import-pipeline.test.sql` bleibt ohne Zutun gruen.
+--
+--   2. **Die Praezisierung des PII-Inventars steht in der Spec-17-Migration**,
+--      nicht hier als `update`. Anlass ist die Schluesselkette in
+--      `supplierKey()`, die mit Spec 18 die IBAN als dritte Stufe aufnimmt
+--      (Entscheidung 20.09.2026) — damit kann `supplier_key` im Einzelfall
+--      eine Bankverbindung enthalten, und die alte Begruendung waere still
+--      falsch geworden.
+--
+--      Der erste Versuch war ein `update` an dieser Stelle, weil eine
+--      gelaufene Migration normalerweise nicht umgeschrieben wird. Das
+--      funktioniert hier nicht: `scripts/check-pii-inventar.ts` liest die
+--      `insert`-Tupel der Migrationen und vergleicht den Begruendungstext
+--      wortgleich mit `references/pii-inventar.md`. Ein `update` ist fuer den
+--      Drift-Test unsichtbar — das Dokument waere sofort rot gewesen, und
+--      zwar zu Recht, denn die Quelle der Wahrheit ist dort das Tupel.
+--      Vertretbar ist die Korrektur an der Quelle, weil die Spec-17-Migration
+--      nachweislich **nirgends persistent gelaufen** ist (siehe ihren eigenen
+--      Debrief, offener Punkt 2: nicht auf der Entwicklungsinstanz
+--      angewandt); lokal und CI bauen von Null. Die Spur, wann und warum sich
+--      eine datenschutzrelevante Beschreibung geaendert hat, liegt in
+--      `changelog.md` und in der Git-Historie.
+--
+--      Klassifikation unveraendert `aufbewahren`, wie schon fuer
+--      `suppliers.iban` selbst. Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO
+--      (Abwicklung des zugrunde liegenden Vertrags) und lit. c i. V. m.
+--      § 147 Abs. 1 Nr. 4 AO, § 14b Abs. 1 UStG.
+
+-- `if not exists`, damit ein erneuter Lauf gegen einen bereits migrierten
+-- Stand nicht abbricht. Der Wert wird hier nur **angelegt** und nirgends
+-- verwendet — PostgreSQL laesst einen frisch hinzugefuegten Enum-Wert
+-- innerhalb derselben Transaktion nicht benutzen.
+alter type public.import_file_type add value if not exists 'xml';

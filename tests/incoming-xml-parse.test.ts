@@ -1,0 +1,186 @@
+import { describe, expect, test } from "vitest";
+
+import {
+  attr,
+  child,
+  children,
+  descend,
+  ownText,
+  parseInvoiceXml,
+  text,
+} from "@/lib/incoming/xml/parse";
+
+/**
+ * Der Parser der Eingangsseite (Spec 18, Task 4).
+ *
+ * Geprueft werden die Zusagen, die `parse.ts` den Adaptern gibt — nicht, dass
+ * `fast-xml-parser` funktioniert:
+ *
+ *   1. **Betraege bleiben Strings.** Die wichtigste Zeile dieses Moduls ist
+ *      `parseTagValue: false`. Faellt sie, wird aus `119.00` ein `number`, und
+ *      der exakte Wert ist weg, bevor irgendeine Decimal-Bibliothek ihn sieht.
+ *   2. **Entities werden nicht aufgeloest.**
+ *   3. **Kaputtes XML liefert keinen Teilbaum**, sondern einen Fehler.
+ *   4. Ein Element ist ueber `children()` immer eine Liste — egal ob es einmal
+ *      oder zehnmal vorkommt.
+ */
+
+const CII = `<?xml version="1.0" encoding="UTF-8"?>
+<rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100">
+  <rsm:ExchangedDocument>
+    <ram:ID>RE-2026-0815</ram:ID>
+    <ram:TypeCode>380</ram:TypeCode>
+  </rsm:ExchangedDocument>
+  <rsm:SupplyChainTradeTransaction>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:SpecifiedTradeProduct><ram:Name>Wartung</ram:Name></ram:SpecifiedTradeProduct>
+      <ram:SpecifiedLineTradeDelivery>
+        <ram:BilledQuantity unitCode="HUR">3.5</ram:BilledQuantity>
+      </ram:SpecifiedLineTradeDelivery>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:IncludedSupplyChainTradeLineItem>
+      <ram:SpecifiedTradeProduct><ram:Name>Ersatzteil</ram:Name></ram:SpecifiedTradeProduct>
+    </ram:IncludedSupplyChainTradeLineItem>
+    <ram:ApplicableHeaderTradeSettlement>
+      <ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+        <ram:LineTotalAmount>100.00</ram:LineTotalAmount>
+        <ram:GrandTotalAmount currencyID="EUR">119.00</ram:GrandTotalAmount>
+        <ram:TaxTotalAmount>19.000</ram:TaxTotalAmount>
+        <ram:DuePayableAmount>0119.00</ram:DuePayableAmount>
+      </ram:SpecifiedTradeSettlementHeaderMonetarySummation>
+    </ram:ApplicableHeaderTradeSettlement>
+  </rsm:SupplyChainTradeTransaction>
+</rsm:CrossIndustryInvoice>`;
+
+function root() {
+  const parsed = parseInvoiceXml(CII);
+  if (!parsed.ok) throw new Error("Fixture liess sich nicht parsen");
+  return parsed.root;
+}
+
+function summation() {
+  return descend(
+    root(),
+    "CrossIndustryInvoice",
+    "SupplyChainTradeTransaction",
+    "ApplicableHeaderTradeSettlement",
+    "SpecifiedTradeSettlementHeaderMonetarySummation",
+  );
+}
+
+describe("Betraege bleiben Strings", () => {
+  test("ein Betrag kommt als String an, nicht als Zahl", () => {
+    const totals = summation();
+
+    expect(text(totals, "GrandTotalAmount")).toBe("119.00");
+    expect(typeof text(totals, "GrandTotalAmount")).toBe("string");
+  });
+
+  test("die Schreibweise der Quelle bleibt exakt erhalten", () => {
+    // Genau hier wuerde `parseTagValue: true` zuschlagen: `119.00` → 119,
+    // `19.000` → 19, `0119.00` → 119. Alle drei Strings sind Belegdaten und
+    // muessen unveraendert aufbewahrt werden (Spec 17: `documentTotals` sind
+    // das **Gelieferte**, kein Rechenergebnis).
+    const totals = summation();
+
+    expect(text(totals, "LineTotalAmount")).toBe("100.00");
+    expect(text(totals, "TaxTotalAmount")).toBe("19.000");
+    expect(text(totals, "DuePayableAmount")).toBe("0119.00");
+  });
+
+  test("Attribute kommen ebenfalls als String", () => {
+    expect(attr(child(summation(), "GrandTotalAmount"), "currencyID")).toBe("EUR");
+  });
+});
+
+describe("Haertung", () => {
+  test("Entities werden nicht aufgeloest", () => {
+    // Die Datei kaeme so gar nicht bis hierher (`detect.ts` weist sie ab).
+    // Dass der Parser sie zusaetzlich nicht aufloest, ist der zweite Riegel.
+    const withEntity = `<?xml version="1.0"?>
+<CrossIndustryInvoice xmlns="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100">
+  <ID>&amp;lol;</ID>
+</CrossIndustryInvoice>`;
+
+    const parsed = parseInvoiceXml(withEntity);
+    expect(parsed.ok).toBe(true);
+
+    const value = parsed.ok ? text(child(parsed.root, "CrossIndustryInvoice"), "ID") : null;
+    expect(value).toBe("&amp;lol;");
+  });
+
+  test("kaputtes XML liefert einen Fehler und keinen Teilbaum", () => {
+    const kaputt = `<?xml version="1.0"?>
+<CrossIndustryInvoice><ExchangedDocument><ID>RE-1</ID></CrossIndustryInvoice>`;
+
+    const parsed = parseInvoiceXml(kaputt);
+
+    expect(parsed.ok).toBe(false);
+    expect(parsed.ok === false && parsed.code).toBe("xml_malformed");
+  });
+
+  test("die Fehlermeldung traegt keinen Dokumentinhalt nach aussen", () => {
+    const mitGeheimnis = `<?xml version="1.0"?>
+<Invoice><Kunde>Musterfirma GmbH</Kunde><Betrag>4711.00</Betrag>`;
+
+    const parsed = parseInvoiceXml(mitGeheimnis);
+
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.reason).not.toContain("Musterfirma");
+    expect(parsed.reason).not.toContain("4711");
+  });
+});
+
+describe("Zugriff auf den Baum", () => {
+  test("Namensraum-Praefixe sind entfernt", () => {
+    // `rsm:CrossIndustryInvoice` ist im Baum `CrossIndustryInvoice`. Der
+    // Adapter wird damit unabhaengig vom Praefix der Quelle.
+    expect(child(root(), "CrossIndustryInvoice")).not.toBeNull();
+    expect(child(root(), "rsm:CrossIndustryInvoice")).toBeNull();
+  });
+
+  test("children() liefert auch bei einem einzigen Vorkommen eine Liste", () => {
+    const transaction = descend(root(), "CrossIndustryInvoice", "SupplyChainTradeTransaction");
+
+    expect(children(transaction, "IncludedSupplyChainTradeLineItem")).toHaveLength(2);
+    expect(children(transaction, "ApplicableHeaderTradeSettlement")).toHaveLength(1);
+    expect(children(transaction, "GibtEsNicht")).toHaveLength(0);
+  });
+
+  test("ein fehlendes Element ist null und kein Fehler", () => {
+    // Auf der Eingangsseite ist Fehlendes der Normalfall — daraus wird in
+    // Spec 20 ein Befund, hier darf es nichts werfen.
+    expect(descend(root(), "CrossIndustryInvoice", "GibtEsNicht", "ErstRecht")).toBeNull();
+    expect(text(null, "Egal")).toBeNull();
+    expect(attr(null, "unitCode")).toBeNull();
+    expect(children(null, "Egal")).toHaveLength(0);
+  });
+
+  test("ein Element mit Attributen liefert trotzdem seinen Text", () => {
+    const quantity = descend(
+      children(
+        descend(root(), "CrossIndustryInvoice", "SupplyChainTradeTransaction"),
+        "IncludedSupplyChainTradeLineItem",
+      )[0] ?? null,
+      "SpecifiedLineTradeDelivery",
+    );
+
+    expect(text(quantity, "BilledQuantity")).toBe("3.5");
+    expect(attr(child(quantity, "BilledQuantity"), "unitCode")).toBe("HUR");
+    expect(ownText(child(quantity, "BilledQuantity"))).toBe("3.5");
+  });
+
+  test("ein leeres Element ist null und nicht der Leerstring", () => {
+    const leer = parseInvoiceXml(
+      `<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID></ID><Note>   </Note></Invoice>`,
+    );
+
+    expect(leer.ok).toBe(true);
+    if (!leer.ok) return;
+
+    const invoice = child(leer.root, "Invoice");
+    expect(text(invoice, "ID")).toBeNull();
+    expect(text(invoice, "Note")).toBeNull();
+  });
+});

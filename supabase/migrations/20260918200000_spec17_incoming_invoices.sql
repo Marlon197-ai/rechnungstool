@@ -591,7 +591,7 @@ grant  execute on function public.claim_import_job(uuid, text, integer) to servi
 insert into private.pii_inventory (table_schema, table_name, column_name, classification, basis) values
 ('public','suppliers','id','aufbewahren','Technischer Schluessel des Lieferanten am aufbewahrungspflichtigen Eingangsbeleg.'),
 ('public','suppliers','organization_id','aufbewahren','Zuordnung des aufbewahrungspflichtigen Belegs.'),
-('public','suppliers','supplier_key','aufbewahren','Abgeleitet aus USt-IdNr., Steuernummer oder Firmierung; teilt deren Schicksal.'),
+('public','suppliers','supplier_key','aufbewahren','Abgeleitet aus USt-IdNr., Steuernummer, IBAN oder Firmierung; teilt deren Schicksal. Enthaelt im Einzelfall eine Bankverbindung; Rechtsgrundlage wie bei suppliers.iban (Art. 6 Abs. 1 lit. b und c DSGVO i. V. m. § 147 AO).'),
 ('public','suppliers','name','aufbewahren','Name des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG — PII, aber aufbewahrungspflichtig.'),
 ('public','suppliers','address_line1','aufbewahren','Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG.'),
 ('public','suppliers','address_line2','aufbewahren','Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG.'),
@@ -611,7 +611,7 @@ insert into private.pii_inventory (table_schema, table_name, column_name, classi
 ('public','incoming_invoices','document_type','aufbewahren','Belegart (380/381/384), Pflichtangabe.'),
 ('public','incoming_invoices','external_number','aufbewahren','Rechnungsnummer des Ausstellers, § 14 Abs. 4 Nr. 4 UStG.'),
 ('public','incoming_invoices','external_number_normalized','aufbewahren','Normalisierte Fassung derselben Nummer; teilt deren Schicksal.'),
-('public','incoming_invoices','supplier_key','aufbewahren','Abgeleitet aus den Steuermerkmalen des Ausstellers; teilt deren Schicksal.'),
+('public','incoming_invoices','supplier_key','aufbewahren','Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Ausstellers; teilt deren Schicksal. Redundante Kopie von suppliers.supplier_key.'),
 ('public','incoming_invoices','issue_date','aufbewahren','Rechnungsdatum, § 14 Abs. 4 Nr. 3 UStG.'),
 ('public','incoming_invoices','service_date','aufbewahren','Leistungsdatum, § 14 Abs. 4 Nr. 6 UStG.'),
 ('public','incoming_invoices','service_period_start','aufbewahren','Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG.'),

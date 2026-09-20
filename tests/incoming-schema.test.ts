@@ -289,12 +289,49 @@ describe("Duplikat-Schlüssel", () => {
     );
   });
 
-  test("der Lieferantenschlüssel nimmt zuerst die USt-IdNr.", () => {
+  test("der Lieferantenschlüssel folgt der Kette USt-IdNr. → Steuernummer → IBAN → Name", () => {
     const supplier = validInvoice().supplier;
+    const ohneSteuermerkmal = { ...supplier, vatId: null, taxNumber: null };
+
     expect(supplierKey(supplier)).toBe("DE123456789");
     expect(supplierKey({ ...supplier, vatId: null, taxNumber: "013/815/08151" })).toBe(
-      "013/815/08151",
+      "01381508151",
     );
-    expect(supplierKey({ ...supplier, vatId: null, taxNumber: null })).toBe("ZULIEFERER GMBH");
+    expect(supplierKey({ ...ohneSteuermerkmal, iban: "DE89 3704 0044 0532 0130 00" })).toBe(
+      "DE89370400440532013000",
+    );
+    expect(supplierKey({ ...ohneSteuermerkmal, iban: null })).toBe("ZULIEFERER GMBH");
+  });
+
+  test("derselbe Lieferant in unterschiedlicher Schreibweise ergibt denselben Schlüssel", () => {
+    const supplier = validInvoice().supplier;
+
+    // Genau der Fall, für den es den Schlüssel gibt: Zwei Belege desselben
+    // Lieferanten dürfen nicht zwei Lieferanten anlegen, nur weil die Quelle
+    // die USt-IdNr. gruppiert schreibt.
+    expect(supplierKey({ ...supplier, vatId: "DE 123 456 789" })).toBe(supplierKey(supplier));
+    expect(supplierKey({ ...supplier, vatId: "de123456789" })).toBe(supplierKey(supplier));
+
+    const mitSteuernummer = { ...supplier, vatId: null };
+    expect(supplierKey({ ...mitSteuernummer, taxNumber: "013 815 08151" })).toBe(
+      supplierKey({ ...mitSteuernummer, taxNumber: "013/815/08151" }),
+    );
+  });
+
+  test("eine leere Angabe fällt auf die nächste Stufe durch, statt einen leeren Schlüssel zu liefern", () => {
+    // `supplier_key` ist `not null` mit `char_length between 1 and 200`
+    // (Spec 17). Ein Leerstring wäre kein Schlüssel, sondern ein Insert-Fehler
+    // — und eine USt-IdNr., die nur aus Trennzeichen besteht, ist keine.
+    const supplier = validInvoice().supplier;
+
+    // Die Fixture hat keine Steuernummer — die leere USt-IdNr. fällt damit auf
+    // die IBAN durch.
+    expect(supplierKey({ ...supplier, vatId: "   " })).toBe("DE02120300000000202051");
+    expect(supplierKey({ ...supplier, vatId: "-/-", taxNumber: "  " })).toBe(
+      "DE02120300000000202051",
+    );
+    expect(supplierKey({ ...supplier, vatId: "", taxNumber: "", iban: " " })).toBe(
+      "ZULIEFERER GMBH",
+    );
   });
 });

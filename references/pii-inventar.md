@@ -174,7 +174,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `name` | aufbewahren | Name des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG — PII, aber aufbewahrungspflichtig. |
 | `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
 | `postal_code` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
-| `supplier_key` | aufbewahren | Abgeleitet aus USt-IdNr., Steuernummer oder Firmierung; teilt deren Schicksal. |
+| `supplier_key` | aufbewahren | Abgeleitet aus USt-IdNr., Steuernummer, IBAN oder Firmierung; teilt deren Schicksal. Enthaelt im Einzelfall eine Bankverbindung; Rechtsgrundlage wie bei suppliers.iban (Art. 6 Abs. 1 lit. b und c DSGVO i. V. m. § 147 AO). |
 | `tax_number` | aufbewahren | Steuernummer des Ausstellers, § 14 Abs. 4 Nr. 2 UStG. |
 | `vat_id` | aufbewahren | USt-IdNr. des Ausstellers, § 14 Abs. 4 Nr. 2 UStG — Voraussetzung des Vorsteuerabzugs. |
 
@@ -206,7 +206,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `source` | aufbewahren | Herkunft des Belegs, GoBD-Nachvollziehbarkeit der Erfassung. |
 | `status` | aufbewahren | Belegzustand, Teil der aufbewahrungspflichtigen Aufzeichnung. |
 | `supplier_id` | aufbewahren | Zuordnung zum Rechnungsaussteller. |
-| `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen des Ausstellers; teilt deren Schicksal. |
+| `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Ausstellers; teilt deren Schicksal. Redundante Kopie von suppliers.supplier_key. |
 | `tax_breakdown` | aufbewahren | Steueraufschluesselung, § 14 Abs. 4 Nr. 8 UStG. |
 
 ## `public.incoming_invoice_lines`

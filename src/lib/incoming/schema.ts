@@ -419,11 +419,46 @@ export function normalizeExternalNumber(value: string): string {
 /**
  * Schluessel eines Lieferanten innerhalb eines Mandanten.
  *
- * USt-IdNr. vor Steuernummer vor Name: Die beiden Steuermerkmale sind
- * eindeutig, der Name ist es nicht — aber ein Beleg ohne beide ist normal
- * genug, dass er einen Schluessel braucht statt eines Fehlers.
+ * Kette: USt-IdNr. → Steuernummer → IBAN → Firmierung. Die ersten drei sind
+ * Merkmale, die der Lieferant nicht beliebig variiert; der Name ist es nicht,
+ * steht aber am Ende, damit **jeder** Beleg einen Schluessel bekommt. Genau das
+ * verlangt `suppliers.supplier_key` — die Spalte ist `not null` und traegt den
+ * Unique-Index `(organization_id, supplier_key)` (Spec 17).
+ *
+ * Die IBAN-Stufe kam mit Spec 18 dazu (Entscheidung 20.09.2026): Ein
+ * eingehender Beleg ohne beide Steuermerkmale ist haeufig genug, und die IBAN
+ * identifiziert den Zahlungsempfaenger schaerfer als eine Firmierung, die sich
+ * in jedem Tippfehler aufspaltet. Sie steht aber **hinter** den Steuermerkmalen,
+ * weil eine wechselnde IBAN bei gleichem Lieferanten fachlich ein Warnsignal
+ * ist (Spec 21) und kein Identitaetswechsel.
+ *
+ * **Normalisiert wird je Stufe unterschiedlich**, weil die Merkmale
+ * unterschiedlich geschrieben werden:
+ *   - USt-IdNr. und IBAN: alles ausser Ziffern und Buchstaben faellt weg
+ *     („DE 123 456 789" und „DE123456789" sind derselbe Lieferant).
+ *   - Steuernummer: **nur Ziffern** — die Trennzeichen sind je Bundesland
+ *     anders gesetzt („013/815/08151", „013 815 08151").
+ *   - Name: Leerraum gefaltet, sonst unveraendert uebernommen.
+ *
+ * Ein Praefix je Stufe braucht es nicht: Eine auf Alphanumerik reduzierte
+ * USt-IdNr. ist elf bis vierzehn Zeichen mit fuehrendem Laendercode, eine
+ * Steuernummer sind reine Ziffern, eine IBAN ist bis zu 34 Zeichen lang. Die
+ * Wertebereiche ueberschneiden sich nicht.
  */
 export function supplierKey(supplier: IncomingSupplier): string {
-  const identifier = supplier.vatId ?? supplier.taxNumber ?? supplier.name;
-  return identifier.replace(/\s+/g, " ").trim().toUpperCase();
+  const vatId = alphanumeric(supplier.vatId);
+  if (vatId) return vatId;
+
+  const taxNumber = supplier.taxNumber?.replace(/\D/g, "") ?? "";
+  if (taxNumber) return taxNumber;
+
+  const iban = alphanumeric(supplier.iban);
+  if (iban) return iban;
+
+  return supplier.name.replace(/\s+/g, " ").trim().toUpperCase();
+}
+
+/** Ziffern und Buchstaben, auf Grossbuchstaben gefaltet. Leerstring = kein Wert. */
+function alphanumeric(value: string | null): string {
+  return (value ?? "").replace(/[^0-9a-zA-Z]/g, "").toUpperCase();
 }
