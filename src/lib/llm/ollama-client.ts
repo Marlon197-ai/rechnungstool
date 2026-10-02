@@ -63,10 +63,21 @@ export function ollamaConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Ollam
  * `$schema` wird entfernt: Ollama uebersetzt das Schema in eine Grammatik und
  * hat fuer das Meta-Feld keine Verwendung.
  */
+export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
+  const json = z.toJSONSchema(schema, { io: "output" }) as Record<string, unknown>;
+  delete json.$schema;
+  return json;
+}
+
+/**
+ * Das JSON-Schema der **Ausgangsseite**.
+ *
+ * Seit Spec 19 nur noch ein benannter Aufruf von `jsonSchemaOf` — die
+ * Eingangsseite bringt ihr eigenes Schema mit (`ExtractionProfile`), und die
+ * Erzeugung ist fuer beide dieselbe.
+ */
 export function extractionJsonSchema(): Record<string, unknown> {
-  const schema = z.toJSONSchema(extractionSchema, { io: "output" }) as Record<string, unknown>;
-  delete schema.$schema;
-  return schema;
+  return jsonSchemaOf(extractionSchema);
 }
 
 export type ChatMessage = {

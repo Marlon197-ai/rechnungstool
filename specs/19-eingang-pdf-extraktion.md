@@ -1,6 +1,6 @@
 # 19 — Eingang: PDF-Extraktion über den Worker + Review
 
-**Status:** ⏳
+**Status:** 🚧 (Tasks 3–4 erledigt, Rest wartet auf 18 Teil 2 und Worker-E2E aus 10)
 
 ## Ziel
 Nach diesem Paket werden auch **normale PDF-Rechnungen** ohne eingebettete XML eingelesen: Der lokale Worker übernimmt Jobs mit `kind = incoming_invoice`, rendert das PDF, lässt das Vision-Modell die Daten **aus Sicht des Empfängers** extrahieren (Lieferant ist der Absender, die fremde Rechnungsnummer bleibt erhalten) und schreibt eine Eingangsrechnung mit Feld-Confidence zurück. In einer Split-View kann der Nutzer die Felder neben dem Original prüfen und korrigieren. ZUGFeRD-Belege mit Profil MINIMUM/BASIC WL bekommen darüber ihre Positionen.
