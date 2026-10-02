@@ -182,15 +182,30 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
+| `buyer_address_line1` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
+| `buyer_address_line2` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
+| `buyer_city` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
+| `buyer_country_code` | aufbewahren | Bestandteil der Anschrift auf dem aufbewahrten Beleg. |
+| `buyer_name` | aufbewahren | Name des Leistungsempfaengers auf dem Beleg, § 14 Abs. 4 Nr. 1 UStG; bei Einzelunternehmern der Klarname. |
+| `buyer_postal_code` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
 | `buyer_reference` | aufbewahren | Kaeuferreferenz des Belegs (BT-10), Bestandteil der Aufzeichnung. |
+| `buyer_vat_id` | aufbewahren | USt-IdNr. des Leistungsempfaengers (BT-48), Bestandteil des Belegs. |
+| `checked_at` | aufbewahren | Zeitpunkt der letzten Pruefung, GoBD-Nachvollziehbarkeit. |
+| `checks_stale` | keine pii | Steuerwert: ob das Pruefergebnis noch gilt. |
 | `created_at` | aufbewahren | Entstehungszeitpunkt des Datensatzes. |
 | `currency` | aufbewahren | Bestandteil des Belegs. |
+| `document_allowance_charges` | aufbewahren | Nachlaesse und Zuschlaege auf Belegebene (BG-20/21), § 14 Abs. 4 Nr. 7 UStG. |
+| `document_allowance_total` | aufbewahren | Ausgewiesener Betrag (BT-107), Bestandteil des Belegs. |
+| `document_charge_total` | aufbewahren | Ausgewiesener Betrag (BT-108), Bestandteil des Belegs. |
 | `document_due_payable` | aufbewahren | Ausgewiesener Zahlbetrag, Bestandteil des Belegs. |
 | `document_grand_total` | aufbewahren | Ausgewiesener Betrag, Bestandteil des Belegs. |
 | `document_line_total` | aufbewahren | Ausgewiesener Betrag, § 14 Abs. 4 Nr. 7 UStG. |
+| `document_prepaid_amount` | aufbewahren | Ausgewiesener Betrag (BT-113), Bestandteil des Belegs. |
+| `document_rounding_amount` | aufbewahren | Ausgewiesener Betrag (BT-114), Bestandteil des Belegs. |
 | `document_tax_basis_total` | aufbewahren | Ausgewiesener Betrag, § 14 Abs. 4 Nr. 7 UStG. |
 | `document_tax_total` | aufbewahren | Ausgewiesener Steuerbetrag, § 14 Abs. 4 Nr. 8 UStG. |
 | `document_type` | aufbewahren | Belegart (380/381/384), Pflichtangabe. |
+| `duplicate_of_id` | aufbewahren | Verkettung zweier Belege (Duplikat), GoBD-Nachvollziehbarkeit. |
 | `exported_at` | aufbewahren | Zeitpunkt der Uebergabe an die Buchhaltung, GoBD. |
 | `external_number` | aufbewahren | Rechnungsnummer des Ausstellers, § 14 Abs. 4 Nr. 4 UStG. |
 | `external_number_normalized` | aufbewahren | Normalisierte Fassung derselben Nummer; teilt deren Schicksal. |
@@ -200,6 +215,10 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
 | `purchase_order_reference` | aufbewahren | Bestellnummer (BT-13), Grundlage des Abgleichs und Bestandteil des Belegs. |
 | `received_at` | aufbewahren | Eingangszeitpunkt des Belegs, GoBD. |
+| `rejected_at` | aufbewahren | Zeitpunkt der Ablehnung, GoBD. |
+| `rejected_by` | aufbewahren | Nutzerkennung der ablehnenden Person; pseudonym, nach Kontoloeschung auf einen anonymisierten Nutzer zeigend. GoBD-Nachvollziehbarkeit. |
+| `rejection_note` | aufbewahren | Freitext zur Ablehnung; kann Namen enthalten. Teil der aufbewahrten Aufzeichnung zum Beleg. |
+| `rejection_reason` | aufbewahren | Grund der Ablehnung aus fester Liste, GoBD-Nachvollziehbarkeit. |
 | `service_date` | aufbewahren | Leistungsdatum, § 14 Abs. 4 Nr. 6 UStG. |
 | `service_period_end` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
 | `service_period_start` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
@@ -213,6 +232,8 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
+| `allowance_total` | aufbewahren | Positionsnachlass (BG-27), Bestandteil des Belegs. |
+| `charge_total` | aufbewahren | Positionszuschlag (BG-28), Bestandteil des Belegs. |
 | `created_at` | aufbewahren | Entstehungszeitpunkt der Position. |
 | `description` | aufbewahren | Leistungsbeschreibung, § 14 Abs. 4 Nr. 5 UStG. |
 | `id` | aufbewahren | Positionen sind Bestandteil des aufbewahrungspflichtigen Belegs. |
@@ -220,6 +241,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `line_net` | aufbewahren | Positionsbetrag, Bestandteil des Belegs. |
 | `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
 | `position` | aufbewahren | Bestandteil des Belegs. |
+| `price_base_quantity` | aufbewahren | Basismenge des Preises (BT-149), Bestandteil des Belegs. |
 | `quantity` | aufbewahren | Menge, § 14 Abs. 4 Nr. 5 UStG. |
 | `tax_category` | aufbewahren | Steuerkategorie (BT-151), Bestandteil des Belegs. |
 | `tax_rate` | aufbewahren | Steuersatz, § 14 Abs. 4 Nr. 8 UStG. |
@@ -230,11 +252,15 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
+| `acknowledged_at` | aufbewahren | Zeitpunkt der Quittung, GoBD-Nachvollziehbarkeit der Freigabe. |
+| `acknowledged_by` | aufbewahren | Nutzerkennung der quittierenden Person; pseudonym, nach Kontoloeschung auf einen anonymisierten Nutzer zeigend. GoBD-Nachvollziehbarkeit. |
 | `code` | keine pii | Maschinenlesbarer Bezeichner; der CHECK haelt Dokumentinhalt heraus. |
 | `created_at` | aufbewahren | Zeitpunkt der Pruefung, GoBD. |
+| `field_path` | keine pii | Pfad ins Datenmodell; der CHECK haelt Dokumentinhalt heraus. |
 | `finding_type` | aufbewahren | Art des Pruefvermerks, GoBD-Nachvollziehbarkeit der Verarbeitung. |
 | `id` | keine pii | Technischer Schluessel. |
 | `incoming_invoice_id` | aufbewahren | Zuordnung des Pruefvermerks zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
+| `legal_basis` | keine pii | Norm aus fester Struktur (UStG/UStDV/EN 16931); der CHECK haelt Dokumentinhalt heraus. |
 | `organization_id` | aufbewahren | Zuordnung des Pruefvermerks zum Mandanten. |
 | `related_incoming_invoice_id` | aufbewahren | Verkettung zweier Belege (Duplikat), GoBD-Nachvollziehbarkeit. |
 | `severity` | aufbewahren | Schwere des Pruefvermerks, GoBD-Nachvollziehbarkeit. |

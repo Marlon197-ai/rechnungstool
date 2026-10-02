@@ -63,6 +63,9 @@ export const MAX_INCOMING_FIELD_LENGTH = 2000;
 /** Wie viele Steuergruppen ein Beleg hoechstens fuehrt (BG-23 je Kategorie/Satz). */
 export const MAX_TAX_BREAKDOWN_ENTRIES = 32;
 
+/** Wie viele Nachlaesse/Zuschlaege auf Belegebene (BG-20/BG-21) gefuehrt werden. */
+export const MAX_DOCUMENT_ALLOWANCE_CHARGES = 32;
+
 /**
  * Feldlaengen, die enger sind als `MAX_INCOMING_FIELD_LENGTH`.
  *
@@ -229,6 +232,27 @@ export const incomingSupplierSchema = z.object({
   iban: boundedText(LIMITS.iban, "IBAN"),
 });
 
+/**
+ * Der Rechnungsempfaenger (BG-7) — aus unserer Sicht **wir**.
+ *
+ * Er wird nicht uebernommen, sondern geprueft (Spec 20): § 14 Abs. 4 Nr. 1
+ * UStG verlangt Name und Anschrift auch des Leistungsempfaengers, und eine
+ * Rechnung an eine andere Firma ist kein Beleg fuer den Vorsteuerabzug dieses
+ * Mandanten (`buyer_not_own_company`). Alles nullable aus demselben Grund wie
+ * beim Lieferanten: Eine Luecke ist ein Befund, kein Parse-Fehler.
+ */
+export const incomingBuyerSchema = z.object({
+  /** BT-44 Buyer name. */
+  name: boundedText(LIMITS.name, "Name des Empfängers"),
+  addressLine1: boundedText(LIMITS.addressLine, "Straße des Empfängers"),
+  addressLine2: boundedText(LIMITS.addressLine, "Adresszusatz des Empfängers"),
+  postalCode: boundedText(LIMITS.postalCode, "Postleitzahl des Empfängers"),
+  city: boundedText(LIMITS.city, "Ort des Empfängers"),
+  countryCode: countryCode.nullable(),
+  /** BT-48 Buyer VAT identifier. */
+  vatId: boundedText(LIMITS.vatId, "USt-IdNr. des Empfängers"),
+});
+
 /** Eine Position des Eingangsbelegs (BG-25). */
 export const incomingLineSchema = z.object({
   /** BT-126 LineID. Fortlaufend ab 1, vom Adapter vergeben. */
@@ -247,6 +271,15 @@ export const incomingLineSchema = z.object({
     .nullable(),
   /** BT-146 Item net price. */
   unitPrice: amountString.nullable(),
+  /**
+   * BT-149 Item price base quantity — „Preis je 100 Stueck". Fehlt sie, gilt 1.
+   * Ohne sie waere jede Position mit Staffelpreis ein falscher Rechenbefund.
+   */
+  priceBaseQuantity: quantityString.nullable(),
+  /** Summe der Positions-Nachlaesse (BG-27, Σ BT-136), wie geliefert. */
+  allowanceTotal: amountString.nullable(),
+  /** Summe der Positions-Zuschlaege (BG-28, Σ BT-141), wie geliefert. */
+  chargeTotal: amountString.nullable(),
   /** BT-152 Invoiced item VAT rate. */
   taxRate: taxRateString.nullable(),
   /** BT-151 Invoiced item VAT category code. */
@@ -274,6 +307,24 @@ export const incomingTaxBreakdownEntrySchema = z.object({
 });
 
 /**
+ * Ein Nachlass oder Zuschlag auf Belegebene (BG-20/BG-21).
+ *
+ * Steht als Liste und nicht nur als Summe (BT-107/BT-108), weil er einer
+ * Steuergruppe zugeordnet ist (BT-95/BT-102) und deren Basis veraendert
+ * (BT-116). Mit der Summe allein liesse sich BR-CO-13 pruefen, die
+ * Gruppenbasis aber nicht.
+ */
+export const incomingDocumentAllowanceChargeSchema = z.object({
+  kind: z.enum(["allowance", "charge"]),
+  /** BT-92 / BT-99 */
+  amount: amountString,
+  /** BT-95 / BT-102 */
+  category: incomingTaxCategorySchema.nullable(),
+  /** BT-96 / BT-103 */
+  rate: taxRateString.nullable(),
+});
+
+/**
  * Die im Dokument **ausgewiesenen** Summen (BG-22).
  *
  * Kein LLM rechnet, und kein Lieferant rechnet fuer uns: Diese Werte werden
@@ -283,12 +334,20 @@ export const incomingTaxBreakdownEntrySchema = z.object({
 export const incomingDocumentTotalsSchema = z.object({
   /** BT-106 Sum of Invoice line net amount. */
   lineTotal: amountString.nullable(),
+  /** BT-107 Sum of allowances on document level. */
+  allowanceTotal: amountString.nullable(),
+  /** BT-108 Sum of charges on document level. */
+  chargeTotal: amountString.nullable(),
   /** BT-109 Invoice total amount without VAT. */
   taxBasisTotal: amountString.nullable(),
   /** BT-110 Invoice total VAT amount. */
   taxTotal: amountString.nullable(),
   /** BT-112 Invoice total amount with VAT. */
   grandTotal: amountString.nullable(),
+  /** BT-113 Paid amount (Vorauszahlung). */
+  prepaidAmount: amountString.nullable(),
+  /** BT-114 Rounding amount. */
+  roundingAmount: amountString.nullable(),
   /** BT-115 Amount due for payment. */
   duePayable: amountString.nullable(),
 });
@@ -326,9 +385,13 @@ export const incomingInvoiceSchema = z
     externalNumber: z
       .string()
       .min(1, "Rechnungsnummer des Lieferanten fehlt")
-      .max(LIMITS.reference, "Rechnungsnummer ist zu lang"),
-    /** BT-2 Invoice issue date. */
-    issueDate: isoDate,
+      .max(LIMITS.reference, "Rechnungsnummer ist zu lang")
+      // Nullable seit Spec 20: Ein Beleg ohne Nummer muss ablegbar sein, damit
+      // er als Pflichtangaben-Befund sichtbar wird — sonst verschwaende er
+      // schon beim Einlesen (19, LLM-Quelle). Fuer XML ist BT-1 ohnehin Pflicht.
+      .nullable(),
+    /** BT-2 Invoice issue date. Nullable aus demselben Grund wie die Nummer. */
+    issueDate: isoDate.nullable(),
     /** BT-72 Actual delivery date. */
     serviceDate: isoDate.nullable(),
     /** BG-14 Invoicing period. Entweder Datum oder Zeitraum, oder keins von beiden. */
@@ -338,6 +401,7 @@ export const incomingInvoiceSchema = z
     /** BT-13 Purchase order reference — der Anker des Bestellabgleichs (21). */
     purchaseOrderReference: boundedText(LIMITS.reference, "Bestellnummer"),
     supplier: incomingSupplierSchema,
+    buyer: incomingBuyerSchema,
     lines: z
       .array(incomingLineSchema)
       .max(
@@ -347,6 +411,9 @@ export const incomingInvoiceSchema = z
     taxBreakdown: z
       .array(incomingTaxBreakdownEntrySchema)
       .max(MAX_TAX_BREAKDOWN_ENTRIES, "Zu viele Steuergruppen"),
+    documentAllowanceCharges: z
+      .array(incomingDocumentAllowanceChargeSchema)
+      .max(MAX_DOCUMENT_ALLOWANCE_CHARGES, "Zu viele Nachlässe oder Zuschläge"),
     documentTotals: incomingDocumentTotalsSchema,
   })
   .refine((invoice) => !(invoice.serviceDate !== null && invoice.servicePeriod !== null), {
@@ -363,6 +430,10 @@ export const incomingInvoiceSchema = z
   );
 
 export type IncomingSupplier = z.infer<typeof incomingSupplierSchema>;
+export type IncomingBuyer = z.infer<typeof incomingBuyerSchema>;
+export type IncomingDocumentAllowanceCharge = z.infer<
+  typeof incomingDocumentAllowanceChargeSchema
+>;
 export type IncomingLine = z.infer<typeof incomingLineSchema>;
 export type IncomingTaxBreakdownEntry = z.infer<typeof incomingTaxBreakdownEntrySchema>;
 export type IncomingDocumentTotals = z.infer<typeof incomingDocumentTotalsSchema>;

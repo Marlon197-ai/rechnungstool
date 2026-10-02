@@ -1,6 +1,6 @@
 import { SMALL_BUSINESS_CATEGORY } from "@/lib/invoice/draft/schema";
 import type { DraftBuyer, DraftLine, DraftSeller } from "@/lib/invoice/draft/schema";
-import type { InvoiceTotals } from "@/lib/invoice/tax/engine";
+import type { TaxGroup } from "@/lib/invoice/tax/engine";
 import { UNTAXED_CATEGORIES } from "@/lib/invoice/tax/engine";
 
 /**
@@ -71,12 +71,41 @@ export type MandatoryFieldsDraft = {
  */
 export type MandatoryFieldSource = "seller" | "invoice";
 
+/**
+ * Maschinenlesbare Kennung je Problem.
+ *
+ * Die Eingangsseite (Spec 20) legt jedes Problem als Befund mit eigenem Code
+ * ab. Ohne diese Kennung muesste sie die Regeln am Wortlaut von `field`
+ * wiedererkennen — also ein zweites Mal kennen, und beim naechsten
+ * umformulierten Satz still falsch werden.
+ */
+export type MandatoryFieldCode =
+  | "seller_name"
+  | "seller_address_line1"
+  | "seller_postal_code"
+  | "seller_city"
+  | "buyer_name"
+  | "buyer_address_line1"
+  | "buyer_postal_code"
+  | "buyer_city"
+  | "seller_tax_id"
+  | "issue_date"
+  | "invoice_number"
+  | "line_description"
+  | "tax_breakdown"
+  | "exemption_note";
+
 export type MandatoryFieldProblem = {
   /** Menschenlesbare Bezeichnung — sie erscheint unveraendert in der Oberflaeche. */
   field: string;
   /** Die Rechtsgrundlage, damit der Nutzer die Forderung einordnen kann. */
   rule: string;
   source: MandatoryFieldSource;
+  code: MandatoryFieldCode;
+  /** Bei `line_description`: Index der Position (0-basiert). */
+  lineIndex?: number;
+  /** Bei `exemption_note`: die betroffene Steuerkategorie. */
+  taxCategory?: string;
 };
 
 function blank(value: string | null | undefined): boolean {
@@ -93,42 +122,57 @@ function blank(value: string | null | undefined): boolean {
  * pruefen koennte; sie entsteht in `finalize_invoice` und ist dort gegen
  * Luecken abgesichert (guidelines 007).
  */
+/**
+ * Was die Pruefung von den Summen liest: nur die Gruppen, und von ihnen nur
+ * Kategorie und Befreiungshinweis. Ein `InvoiceTotals` erfuellt das
+ * strukturell; die Eingangsseite (Spec 20) uebergibt die **gelieferte**
+ * Aufschluesselung, ohne Summen erfinden zu muessen, die sie nicht hat.
+ */
+export type MandatoryFieldsTotals = {
+  groups: ReadonlyArray<Pick<TaxGroup, "taxCategory" | "exemptionReason">>;
+};
+
 export function checkMandatoryFields(
   draft: MandatoryFieldsDraft,
-  totals: InvoiceTotals,
+  totals: MandatoryFieldsTotals,
   invoiceNumber: string | null,
 ): MandatoryFieldProblem[] {
   const problems: MandatoryFieldProblem[] = [];
-  const add = (source: MandatoryFieldSource, field: string, rule: string) =>
-    problems.push({ field, rule, source });
+  const add = (
+    source: MandatoryFieldSource,
+    code: MandatoryFieldCode,
+    field: string,
+    rule: string,
+    extra: Pick<MandatoryFieldProblem, "lineIndex" | "taxCategory"> = {},
+  ) => problems.push({ field, rule, source, code, ...extra });
 
   // --- Nr. 1: Name und Anschrift des leistenden Unternehmers ---------------
   const seller = draft.seller;
   const sellerRule = "§ 14 Abs. 4 Nr. 1 UStG";
-  if (blank(seller.legalName)) add("seller", "Name des Rechnungsstellers", sellerRule);
-  if (blank(seller.addressLine1)) add("seller", "Straße des Rechnungsstellers", sellerRule);
-  if (blank(seller.postalCode)) add("seller", "PLZ des Rechnungsstellers", sellerRule);
-  if (blank(seller.city)) add("seller", "Ort des Rechnungsstellers", sellerRule);
+  if (blank(seller.legalName)) add("seller", "seller_name", "Name des Rechnungsstellers", sellerRule);
+  if (blank(seller.addressLine1)) add("seller", "seller_address_line1", "Straße des Rechnungsstellers", sellerRule);
+  if (blank(seller.postalCode)) add("seller", "seller_postal_code", "PLZ des Rechnungsstellers", sellerRule);
+  if (blank(seller.city)) add("seller", "seller_city", "Ort des Rechnungsstellers", sellerRule);
 
   // --- Nr. 2: Name und Anschrift des Leistungsempfaengers ------------------
   const buyer = draft.buyer;
-  if (blank(buyer.name)) add("invoice", "Name des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
-  if (blank(buyer.addressLine1)) add("invoice", "Straße des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
-  if (blank(buyer.postalCode)) add("invoice", "PLZ des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
-  if (blank(buyer.city)) add("invoice", "Ort des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
+  if (blank(buyer.name)) add("invoice", "buyer_name", "Name des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
+  if (blank(buyer.addressLine1)) add("invoice", "buyer_address_line1", "Straße des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
+  if (blank(buyer.postalCode)) add("invoice", "buyer_postal_code", "PLZ des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
+  if (blank(buyer.city)) add("invoice", "buyer_city", "Ort des Empfängers", "§ 14 Abs. 4 Nr. 1 UStG");
 
   // --- Nr. 2: Steuernummer **oder** USt-IdNr. ------------------------------
   // Ausdruecklich ein Oder: Das Gesetz verlangt eines von beiden, nicht beides.
   // Dieselbe Regel gilt im E-Rechnungs-Pfad als BR-DE-16.
   if (blank(seller.taxNumber) && blank(seller.vatId)) {
-    add("seller", "Steuernummer oder USt-IdNr. des Rechnungsstellers", "§ 14 Abs. 4 Nr. 2 UStG");
+    add("seller", "seller_tax_id", "Steuernummer oder USt-IdNr. des Rechnungsstellers", "§ 14 Abs. 4 Nr. 2 UStG");
   }
 
   // --- Nr. 3: Ausstellungsdatum -------------------------------------------
-  if (blank(draft.issueDate)) add("invoice", "Rechnungsdatum", "§ 14 Abs. 4 Nr. 3 UStG");
+  if (blank(draft.issueDate)) add("invoice", "issue_date", "Rechnungsdatum", "§ 14 Abs. 4 Nr. 3 UStG");
 
   // --- Nr. 4: Fortlaufende Rechnungsnummer ---------------------------------
-  if (blank(invoiceNumber)) add("invoice", "Rechnungsnummer", "§ 14 Abs. 4 Nr. 4 UStG");
+  if (blank(invoiceNumber)) add("invoice", "invoice_number", "Rechnungsnummer", "§ 14 Abs. 4 Nr. 4 UStG");
 
   // --- Nr. 5: Menge und handelsuebliche Bezeichnung ------------------------
   // Die Menge selbst kann nicht fehlen (das Schema erzwingt sie) und darf beim
@@ -138,15 +182,17 @@ export function checkMandatoryFields(
     if (blank(line.description)) {
       add(
         "invoice",
+        "line_description",
         `Bezeichnung der Leistung in Position ${index + 1}`,
         "§ 14 Abs. 4 Nr. 5 UStG",
+        { lineIndex: index },
       );
     }
   });
 
   // --- Nr. 7: Entgelt, aufgeschluesselt nach Steuersaetzen ------------------
   if (totals.groups.length === 0) {
-    add("invoice", "Aufschlüsselung des Entgelts nach Steuersätzen", "§ 14 Abs. 4 Nr. 7 UStG");
+    add("invoice", "tax_breakdown", "Aufschlüsselung des Entgelts nach Steuersätzen", "§ 14 Abs. 4 Nr. 7 UStG");
   }
 
   // --- Nr. 8: Steuerbetrag **oder** Hinweis auf die Steuerbefreiung ---------
@@ -178,8 +224,10 @@ export function checkMandatoryFields(
     if (group.taxCategory === SMALL_BUSINESS_CATEGORY) {
       add(
         "seller",
+        "exemption_note",
         `Hinweis auf die Steuerbefreiung (Steuergruppe ${group.taxCategory})`,
         "§ 14 Abs. 4 Nr. 8 UStG",
+        { taxCategory: group.taxCategory },
       );
       continue;
     }
@@ -193,8 +241,10 @@ export function checkMandatoryFields(
     // die dieses Feld nicht haben.
     add(
       "invoice",
+      "exemption_note",
       `Hinweis auf die Steuerbefreiung für Steuergruppe ${group.taxCategory} — diese Kategorie wird noch nicht unterstützt`,
       "§ 14 Abs. 4 Nr. 8 UStG",
+      { taxCategory: group.taxCategory },
     );
   }
 

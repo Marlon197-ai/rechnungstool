@@ -222,9 +222,18 @@ begin
   if not blockiert then raise exception 'FAIL 3b: received -> exported war erlaubt'; end if;
 
   -- Der dokumentierte Weg dagegen ist offen.
+  --
+  -- Seit Spec 20 setzt `checked`/`needs_review` nur noch der Prueflauf
+  -- (`apply_incoming_checks`, Gate-Secret), und die Freigabe verlangt eine
+  -- quittierte Warnung. Hier geht es um die Statusmaschine, nicht um den Lauf:
+  -- Die Marke, die der Lauf intern setzt, wird deshalb direkt gesetzt. Den Lauf
+  -- selbst prueft `20-incoming-checks.test.sql`.
   update public.incoming_invoices set status = 'extracted'    where id = inv;
-  update public.incoming_invoices set status = 'checked'      where id = inv;
+  perform set_config('incoming.applying_checks', inv::text, true);
+  update public.incoming_invoices set status = 'checked', checks_stale = false where id = inv;
   update public.incoming_invoices set status = 'needs_review' where id = inv;
+  perform set_config('incoming.applying_checks', '', true);
+  update public.incoming_invoice_findings set acknowledged_at = now() where id = find;
   update public.incoming_invoices set status = 'approved'     where id = inv;
 
   select status::text into v_status from public.incoming_invoices where id = inv;
@@ -258,7 +267,10 @@ begin
   returning id into inv2;
 
   update public.incoming_invoices set status = 'extracted' where id = inv2;
-  update public.incoming_invoices set status = 'rejected'  where id = inv2;
+  -- Seit Spec 20 mit Grund aus der festen Liste.
+  update public.incoming_invoices
+     set status = 'rejected', rejection_reason = 'incorrect_content'
+   where id = inv2;
 
   select status::text into v_status from public.incoming_invoices where id = inv2;
   if v_status <> 'rejected' then raise exception 'FAIL 3f: der Beleg steht auf %', v_status; end if;
