@@ -13,6 +13,13 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-02 — Eingang: Adapter, Upload, Stufen, KoSIT, UI (Spec 18, Teil 2) 🚧
+- **Gebaut:** Adapter CII/UBL/ZUGFeRD (`src/lib/incoming/adapters/`) und `read.ts`, `persist_incoming_invoice` (atomar, idempotent), `apply_incoming_validation` (Gate `incoming_checks`), Upload `POST /api/incoming`, Stufen `POST /api/incoming/[id]/advance`, Quelldatei-Route, Seiten `/eingang` und `/eingang/[id]`, Dropzone für beide Richtungen. Neue Pflicht-Variable `INCOMING_CHECKS_GATE_SECRET`.
+- **Review-Befund B1 behoben:** Die Storage-Policy für Quelldateien fehlte seit dem 04.08.2026 — jeder Upload über die Nutzersitzung (auch Spec 10) scheiterte an der RLS. Neue Policy `invoice_import_sources_insert`, eng wie die für Artefakte.
+- **Review-Befunde N5/N6 behoben:** SQL-Test 20 läuft jetzt in der CI; die Ausgangsseite filtert `import_jobs` auf `kind = 'outgoing_draft'`.
+- **Verifiziert:** `npm test` 322 grün (+43); 16 SQL-Tests grün auf lokalem PostgreSQL 16 mit Supabase-Attrappe (`supabase start` von der Egress-Policy blockiert), Gegenproben für Test 18 rot; Pipeline-Durchlauf mit lokalem KoSIT für CII, UBL, ZUGFeRD und ZUGFeRD ohne Positionen — Beträge in der DB = Strings der Quelle, Stufen idempotent; typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Offen:** Visual Verification Loop und Browser-E2E (Supabase-Stack nötig). Details im Debrief von Spec 18.
+
 ## 2026-09-20 — Eingang: XML-Härtung, Parser und Doku-Grundlage (Spec 18, Teil 1) 🚧
 - **Task 1 ohne Context7 erledigt.** Der MCP war erneut nicht erreichbar (dritter Tag in Folge). Statt aus dem Gedächtnis abzuleiten, ist die Grundlage aus **lokal vorliegenden normativen Quellen** gezogen und als §7 „Dokumentstruktur UBL" in `references/format-research.md` festgeschrieben: Namensräume und Elementfolge aus den UBL-2.1-XSDs der KoSIT-Konfiguration, `cbc:BuyerReference` aus `XRechnung-UBL-validation.xsl`, der CII-Namensraum aus `CrossIndustryInvoice_100pD16B.xsd` (`targetNamespace`). Jede Zeile ist mit ihrer Quelle benannt.
 - **Die offene Frage aus Task 1 ist beantwortet:** Der KoSIT-Container hat die **UBL-Szenarien bereits geladen** (`EN16931-UBL-validation.xsl`, `UBL-Invoice-2`, `UBL-CreditNote-2` in `scenarios.xml`). Die in der Spec vorgesehene Konfigurationsergänzung entfällt ersatzlos. Lizenz Apache-2.0, damit unbedenklich.

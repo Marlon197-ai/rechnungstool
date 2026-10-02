@@ -55,6 +55,9 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/imports/[i
     .select("*")
     .eq("id", id)
     .eq("organization_id", activeOrg.id)
+    // Ein Eingangs-Job laeuft ueber `/api/incoming/[id]/advance` — hier
+    // koennte ihn die Ausgangs-Stufe sonst auf `uploaded` zuruecksetzen.
+    .eq("kind", "outgoing_draft")
     .maybeSingle();
 
   if (!job) {

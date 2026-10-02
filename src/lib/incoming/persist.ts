@@ -3,15 +3,16 @@ import {
   supplierKey,
   type IncomingInvoice,
 } from "@/lib/incoming/schema";
-import type { Json } from "@/lib/supabase/types";
+import type { Json, TablesInsert } from "@/lib/supabase/types";
 
 /**
  * `IncomingInvoice` → Zeilen fuer `public.persist_incoming_invoice` (Spec 18).
  *
  * Rein und getestet. Die Spaltennamen sind die der Tabellen — die RPC liest die
  * Objekte mit `jsonb_populate_record`, ein Tippfehler hier waere dort eine still
- * leere Spalte. `tests/incoming-persist.test.ts` haelt die Namen gegen die
- * generierten Typen fest.
+ * leere Spalte. Die `satisfies`-Klauseln halten die Namen deshalb zur
+ * Compile-Zeit gegen die generierten Typen fest: Eine Spalte, die es nicht
+ * gibt, ist ein Typfehler.
  *
  * Betraege bleiben Strings: Postgres liest `"266.64"` verlustfrei in
  * `numeric(14,2)`; ein JS-`number` dazwischen waere genau die Float-Strecke,
@@ -20,10 +21,12 @@ import type { Json } from "@/lib/supabase/types";
  * (`SCALE`, `adapters/common.ts`).
  */
 
+type Columns<T> = { [K in keyof T]?: Json };
+
 export type PersistPayload = {
-  supplier: { [key: string]: Json };
-  invoice: { [key: string]: Json };
-  lines: Array<{ [key: string]: Json }>;
+  supplier: Columns<TablesInsert<"suppliers">> & { [key: string]: Json | undefined };
+  invoice: Columns<TablesInsert<"incoming_invoices">> & { [key: string]: Json | undefined };
+  lines: Array<Columns<TablesInsert<"incoming_invoice_lines">> & { [key: string]: Json | undefined }>;
 };
 
 export function toPersistPayload(invoice: IncomingInvoice, profileId: string | null): PersistPayload {
@@ -41,7 +44,7 @@ export function toPersistPayload(invoice: IncomingInvoice, profileId: string | n
       vat_id: supplier.vatId,
       tax_number: supplier.taxNumber,
       iban: supplier.iban,
-    },
+    } satisfies Columns<TablesInsert<"suppliers">>,
     invoice: {
       source: invoice.source,
       document_type: invoice.documentType,
@@ -75,7 +78,7 @@ export function toPersistPayload(invoice: IncomingInvoice, profileId: string | n
       buyer_country_code: buyer.countryCode,
       buyer_vat_id: buyer.vatId,
       profile_id: profileId,
-    },
+    } satisfies Columns<TablesInsert<"incoming_invoices">>,
     lines: invoice.lines.map((line) => ({
       position: line.position,
       description: line.description,
@@ -88,6 +91,6 @@ export function toPersistPayload(invoice: IncomingInvoice, profileId: string | n
       tax_rate: line.taxRate,
       tax_category: line.taxCategory,
       line_net: line.lineNet,
-    })),
+    }) satisfies Columns<TablesInsert<"incoming_invoice_lines">>),
   };
 }

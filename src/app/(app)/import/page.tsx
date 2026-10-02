@@ -32,6 +32,8 @@ export default async function ImportPage() {
     .from("import_jobs")
     .select("id, status, file_type, original_filename, error_text, created_at, invoice_id")
     .eq("organization_id", activeOrg.id)
+    // Eingangsbelege stehen unter `/eingang` (guidelines 027).
+    .eq("kind", "outgoing_draft")
     .order("created_at", { ascending: false })
     .limit(25);
 

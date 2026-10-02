@@ -370,6 +370,7 @@ export type Database = {
           supplier_id: string | null
           supplier_key: string | null
           tax_breakdown: Json | null
+          validated_at: string | null
         }
         Insert: {
           buyer_address_line1?: string | null
@@ -420,6 +421,7 @@ export type Database = {
           supplier_id?: string | null
           supplier_key?: string | null
           tax_breakdown?: Json | null
+          validated_at?: string | null
         }
         Update: {
           buyer_address_line1?: string | null
@@ -470,6 +472,7 @@ export type Database = {
           supplier_id?: string | null
           supplier_key?: string | null
           tax_breakdown?: Json | null
+          validated_at?: string | null
         }
         Relationships: [
           {

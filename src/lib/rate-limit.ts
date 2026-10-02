@@ -172,3 +172,10 @@ export const PREVIEW_LIMIT: RateLimitOptions = { limit: 60, windowSeconds: 300 }
  * Archiv waere die eigentliche Antwort und steht in `backlog.md`.
  */
 export const EXPORT_LIMIT: RateLimitOptions = { limit: 20, windowSeconds: 300 };
+
+/**
+ * Eingangsseite (Spec 18): Die zweite Stufe startet einen KoSIT-Lauf (JVM) —
+ * dieselbe Groessenordnung wie der Preflight des Festschreibens.
+ */
+export const INCOMING_ADVANCE_LIMIT: RateLimitOptions = { limit: 60, windowSeconds: 300 };
+export const INCOMING_VALIDATE_LIMIT: RateLimitOptions = { limit: 30, windowSeconds: 300 };

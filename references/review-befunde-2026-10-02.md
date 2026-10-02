@@ -17,7 +17,7 @@ Eine echte Supabase-Instanz ließ sich in dieser Umgebung nicht starten: Die Egr
 
 | # | Befund | Schwere | Status | Beleg |
 |---|---|---|---|---|
-| B1 | Import-Upload scheitert an der Storage-RLS | Hoch (Bug) | **bestätigt** | SQL |
+| B1 | Import-Upload scheitert an der Storage-RLS | Hoch (Bug) | **bestätigt → behoben (Spec 18)** | SQL |
 | B2 | Präpariertes PDF: Speicher-DoS im Worker plus endlose Wiederholung | Hoch (DoS) | **bestätigt** | Reproduktion + SQL |
 | B3 | Rate-Limits umgehbar, Import-Schleife direkt per PostgREST | Mittel | **bestätigt** | SQL + Code |
 | B4 | Archivpfade festgeschriebener Rechnungen lassen sich belegen | Mittel (Innentäter, GoBD) | **bestätigt** | SQL |
@@ -26,8 +26,8 @@ Eine echte Supabase-Instanz ließ sich in dieser Umgebung nicht starten: Die Egr
 | N2 | Karenzsperre greift nicht für Storage, Eingangstabellen, Festschreiben/Storno | Niedrig | **bestätigt** | SQL |
 | N3 | `deleteDrafts` prüft den Typ seines Arguments nicht | Niedrig | bestätigt | Code |
 | N4 | Wegwerf-Skripte und CSS-Backup committet | Hygiene | bestätigt | Dateien |
-| N5 | SQL-Test 20 läuft nicht in der CI | Niedrig (neu) | bestätigt | Code |
-| N6 | Ausgangs-Import sieht Eingangs-Jobs | Niedrig (neu, latent) | bestätigt | Code |
+| N5 | SQL-Test 20 läuft nicht in der CI | Niedrig (neu) | bestätigt → behoben | Code |
+| N6 | Ausgangs-Import sieht Eingangs-Jobs | Niedrig (neu, latent) | bestätigt → behoben | Code |
 
 ---
 
@@ -43,7 +43,7 @@ Eine echte Supabase-Instanz ließ sich in dieser Umgebung nicht starten: Die Egr
 ERROR:  new row violates row-level security policy for table "objects"
 ```
 
-**Stand der Behebung:** Ein Fix liegt lokal vor, ist aber noch nicht gepusht. Die Migration `20261003090000_spec18_incoming_upload.sql` (Spec 18) ergänzt die Policy `invoice_import_sources_insert`. Sie erlaubt nur `{org}/imports/{job}/quelle.<typ>` für einen eigenen Job **ohne** `source_path`, mit Dateinamen passend zum Dateityp und ohne Karenzsperre.
+**Stand der Behebung:** Behoben mit Spec 18. Die Migration `20261003090000_spec18_incoming_upload.sql` (Spec 18) ergänzt die Policy `invoice_import_sources_insert`. Sie erlaubt nur `{org}/imports/{job}/quelle.<typ>` für einen eigenen Job **ohne** `source_path`, mit Dateinamen passend zum Dateityp und ohne Karenzsperre.
 
 ## B2 — Präpariertes PDF: Speicher-DoS im Worker und endlose Wiederholung (Hoch)
 
@@ -151,10 +151,13 @@ Zusätzlich prüfen `finalize_invoice`, `cancel_invoice` und `apply_incoming_che
 
 ## N6 — Ausgangs-Import sieht Eingangs-Jobs (Niedrig, neu, noch latent)
 
-Seit Spec 17 teilen sich beide Richtungen `import_jobs` (`kind`). `src/app/(app)/import/page.tsx` (Abfrage Z. 32) und `src/app/api/imports/[id]/advance/route.ts` filtern nicht auf `kind = 'outgoing_draft'`. Sobald Spec 18 Eingangs-Jobs anlegt, erscheinen sie in der Ausgangs-Importliste, und die Ausgangs-Stufe könnte einen Eingangs-PDF-Job auf `uploaded` zurücksetzen. Der Worker-`sweep()` (`worker/index.ts:122`) filtert ebenfalls nicht auf `kind`; `claim_import_job` weist solche Jobs zwar ab, sie werden aber alle 30 s erneut angefasst. Die Behebung gehört zu Spec 18.
+Seit Spec 17 teilen sich beide Richtungen `import_jobs` (`kind`). `src/app/(app)/import/page.tsx` (Abfrage Z. 32) und `src/app/api/imports/[id]/advance/route.ts` filtern nicht auf `kind = 'outgoing_draft'`. Sobald Spec 18 Eingangs-Jobs anlegt, erscheinen sie in der Ausgangs-Importliste, und die Ausgangs-Stufe könnte einen Eingangs-PDF-Job auf `uploaded` zurücksetzen. **Korrektur:** Der Worker filtert bereits auf `kind = 'outgoing_draft'` (`worker/index.ts`, Sweep und Realtime) — die Aussage im ersten Stand dieser Datei war falsch. **Behoben** in Spec 18 für Import-Liste, Ausgangs-Stufe, Review-Laden und `confirmImport`.
 
 ---
 
 ## Erledigt bzw. nicht mehr zutreffend
 
-Gegenüber dem ersten Durchgang ist keiner der Befunde B1–B5, N1–N4 behoben. B1 ist lokal in der Spec-18-Arbeit behoben (Migration `20261003090000`), aber noch nicht gepusht.
+- **B1** behoben mit Spec 18 (Migration `20261003090000_spec18_incoming_upload.sql`, Policy `invoice_import_sources_insert`; SQL-Test 18 prüft sie, Gegenprobe ohne Policy rot).
+- **N5** behoben: SQL-Tests 18 und 20 laufen in der CI.
+- **N6** behoben (siehe dort, inkl. Korrektur zum Worker).
+- Offen: B2, B3, B4, B5, N1, N2, N3, N4.

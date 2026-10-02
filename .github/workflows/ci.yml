@@ -332,6 +332,25 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17-incoming-invoices.test.sql
 
+      # Spec 18. Upload und Persistenz der Eingangsseite: die Storage-Policy
+      # fuer Quelldateien (Review 02.10.2026, Befund B1 — ohne sie scheiterte
+      # jeder Upload ueber die Nutzersitzung), der Fingerabdruck am Job, die
+      # atomare und idempotente Persistenz, das Gate auf den KoSIT-Befunden und
+      # die Mandantengrenze mit zwei Nutzern. Setzt sein Gate-Secret
+      # (`incoming_checks`) selbst, laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 18 — Eingang, Upload & Persistenz
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/18-incoming-xml.test.sql
+
+      # Spec 20. Stand bis zum Review 02.10.2026 (Befund N5) in keiner Pipeline,
+      # obwohl der Kommentar oben genau das verlangt. Freigabe-Guard,
+      # Unique-Index des fachlichen Duplikats, Quittieren und Mandantengrenze.
+      - name: SQL-Test 20 — Eingang, Pruefungen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/20-incoming-checks.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

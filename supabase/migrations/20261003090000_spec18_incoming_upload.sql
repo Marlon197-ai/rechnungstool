@@ -122,6 +122,14 @@ create unique index import_jobs_incoming_sha256_uq
 alter table public.incoming_invoices
   add column profile_id text check (char_length(profile_id) <= 200);
 
+-- Wann KoSIT den Beleg zuletzt geprueft hat (oder es versucht hat — dann steht
+-- `validator_unavailable` daneben). `null` heisst: noch nie. Die Stufe
+-- entscheidet daran, ob die Validierung noch aussteht. Gesetzt wird die Spalte
+-- von `apply_incoming_validation`; sie ist Information, keine Freigabe-
+-- voraussetzung — die haengt an den Befunden selbst (Spec 20).
+alter table public.incoming_invoices
+  add column validated_at timestamptz;
+
 -- ============================================================================
 -- 3 — Persistenz: ein Beleg pro Job, atomar und idempotent
 -- ============================================================================
@@ -348,6 +356,16 @@ begin
     from jsonb_to_recordset(p_findings) as f(
            type text, severity text, code text, "fieldPath" text, "legalBasis" text)
   on conflict do nothing;
+
+  -- Der Vermerk ist ein Pruefergebnis wie `checked_at`: Er laeuft unter
+  -- derselben Kennung wie der Prueflauf aus Spec 20, damit der Guard ihn nicht
+  -- als inhaltliche Aenderung liest und den Beleg als „veraltet geprueft"
+  -- markiert.
+  perform set_config('incoming.applying_checks', p_invoice_id::text, true);
+  update public.incoming_invoices
+     set validated_at = now()
+   where id = p_invoice_id;
+  perform set_config('incoming.applying_checks', '', true);
 end;
 $$;
 
@@ -363,4 +381,5 @@ grant  execute on function public.apply_incoming_validation(uuid, jsonb, text) t
 insert into private.pii_inventory (table_schema, table_name, column_name, classification, basis) values
 ('public','import_jobs','file_sha256','hart loeschen','Fingerabdruck der hochgeladenen Datei; teilt das Schicksal des Jobs. Am aufbewahrten Beleg steht derselbe Wert in incoming_invoices.file_sha256.'),
 ('public','import_jobs','error_code','keine pii','Maschinenlesbarer Fehlerbezeichner; der CHECK haelt Dokumentinhalt heraus.'),
-('public','incoming_invoices','profile_id','aufbewahren','Profilkennung des Belegs (ZUGFeRD-/XRechnung-URN), Bestandteil der aufbewahrten Aufzeichnung.');
+('public','incoming_invoices','profile_id','aufbewahren','Profilkennung des Belegs (ZUGFeRD-/XRechnung-URN), Bestandteil der aufbewahrten Aufzeichnung.'),
+('public','incoming_invoices','validated_at','aufbewahren','Zeitpunkt der KoSIT-Pruefung, GoBD-Nachvollziehbarkeit der Verarbeitung.');

@@ -146,9 +146,11 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `claimed_at` | keine pii | Lease-Zeitpunkt. |
 | `claimed_by` | keine pii | Worker-Kennung. |
 | `created_at` | keine pii | Zeitpunkt des Uploads. |
+| `error_code` | keine pii | Maschinenlesbarer Fehlerbezeichner; der CHECK haelt Dokumentinhalt heraus. |
 | `error_text` | hart loeschen | Kann Dateiinhalt widerspiegeln; teilt das Schicksal des Jobs. |
 | `extraction_result` | hart loeschen | Extrahierter Rechnungsinhalt inkl. Kaeuferdaten. Ausnahme: gehoert der Job zu einer aufbewahrten Rechnung, bleibt er als Nachweis der Herkunft (guidelines 014). |
 | `field_confidence` | hart loeschen | Feldbezogene Guete zum extrahierten Inhalt; teilt dessen Schicksal. |
+| `file_sha256` | hart loeschen | Fingerabdruck der hochgeladenen Datei; teilt das Schicksal des Jobs. Am aufbewahrten Beleg steht derselbe Wert in incoming_invoices.file_sha256. |
 | `file_type` | keine pii | Dateityp. |
 | `id` | keine pii | Technischer Schluessel. |
 | `incoming_invoice_id` | keine pii | Technischer Schluessel; entscheidet wie invoice_id, ob der Job aufbewahrt wird. |
@@ -213,6 +215,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `id` | aufbewahren | § 147 Abs. 1 Nr. 4 AO i. V. m. § 14b Abs. 1 UStG: empfangene Rechnungen 10 Jahre. |
 | `issue_date` | aufbewahren | Rechnungsdatum, § 14 Abs. 4 Nr. 3 UStG. |
 | `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `profile_id` | aufbewahren | Profilkennung des Belegs (ZUGFeRD-/XRechnung-URN), Bestandteil der aufbewahrten Aufzeichnung. |
 | `purchase_order_reference` | aufbewahren | Bestellnummer (BT-13), Grundlage des Abgleichs und Bestandteil des Belegs. |
 | `received_at` | aufbewahren | Eingangszeitpunkt des Belegs, GoBD. |
 | `rejected_at` | aufbewahren | Zeitpunkt der Ablehnung, GoBD. |
@@ -227,6 +230,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `supplier_id` | aufbewahren | Zuordnung zum Rechnungsaussteller. |
 | `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Ausstellers; teilt deren Schicksal. Redundante Kopie von suppliers.supplier_key. |
 | `tax_breakdown` | aufbewahren | Steueraufschluesselung, § 14 Abs. 4 Nr. 8 UStG. |
+| `validated_at` | aufbewahren | Zeitpunkt der KoSIT-Pruefung, GoBD-Nachvollziehbarkeit der Verarbeitung. |
 
 ## `public.incoming_invoice_lines`
 
