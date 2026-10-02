@@ -115,6 +115,20 @@ export class HttpContainerValidator implements Validator {
     };
   }
 
+  async validateIncomingXml(xml: string): Promise<ValidationResult> {
+    // Ohne `profile`: Der Container setzt dann keine Szenario-Erwartung
+    // (`expectedScenarioFor(undefined)` in `validator/server.mjs`).
+    const data = await this.post("/validate/xml", xml, "application/xml");
+
+    return {
+      valid: data.valid,
+      engine: "kosit",
+      report: data.report,
+      errors: data.errors ?? [],
+      scenario: data.scenario,
+    };
+  }
+
   async validatePdfA(pdf: Uint8Array): Promise<ValidationResult> {
     const data = await this.post(
       "/validate/pdf",

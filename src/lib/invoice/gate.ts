@@ -38,3 +38,24 @@ export function gateToken(): string {
 
   return token;
 }
+
+/**
+ * Dasselbe Muster fuer die Eingangsseite (Spec 18/20): `apply_incoming_checks`
+ * und `apply_incoming_validation` ersetzen Pruefbefunde. Direkt ueber PostgREST
+ * aufgerufen, liesse sich damit ein Fehlerbefund vor der Freigabe entfernen.
+ *
+ * Ein **eigenes** Geheimnis (`private.gate_secrets`, Zeile `incoming_checks`)
+ * statt des Festschreibe-Geheimnisses: Wer die Eingangspruefung betreibt, soll
+ * damit nicht zugleich Ausgangsrechnungen festschreiben koennen.
+ */
+export function incomingChecksGateToken(): string {
+  const token = process.env.INCOMING_CHECKS_GATE_SECRET?.trim();
+
+  if (!token) {
+    throw new GateSecretMissingError(
+      "INCOMING_CHECKS_GATE_SECRET ist nicht gesetzt. Ohne dieses server-seitige Geheimnis lassen sich Eingangsbelege nicht prüfen.",
+    );
+  }
+
+  return token;
+}

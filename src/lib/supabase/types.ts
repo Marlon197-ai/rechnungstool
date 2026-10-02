@@ -118,9 +118,11 @@ export type Database = {
           claimed_at: string | null
           claimed_by: string | null
           created_at: string
+          error_code: string | null
           error_text: string | null
           extraction_result: Json | null
           field_confidence: Json | null
+          file_sha256: string | null
           file_type: Database["public"]["Enums"]["import_file_type"] | null
           id: string
           incoming_invoice_id: string | null
@@ -136,9 +138,11 @@ export type Database = {
           claimed_at?: string | null
           claimed_by?: string | null
           created_at?: string
+          error_code?: string | null
           error_text?: string | null
           extraction_result?: Json | null
           field_confidence?: Json | null
+          file_sha256?: string | null
           file_type?: Database["public"]["Enums"]["import_file_type"] | null
           id?: string
           incoming_invoice_id?: string | null
@@ -154,9 +158,11 @@ export type Database = {
           claimed_at?: string | null
           claimed_by?: string | null
           created_at?: string
+          error_code?: string | null
           error_text?: string | null
           extraction_result?: Json | null
           field_confidence?: Json | null
+          file_sha256?: string | null
           file_type?: Database["public"]["Enums"]["import_file_type"] | null
           id?: string
           incoming_invoice_id?: string | null
@@ -194,31 +200,43 @@ export type Database = {
       }
       incoming_invoice_findings: {
         Row: {
+          acknowledged_at: string | null
+          acknowledged_by: string | null
           code: string
           created_at: string
+          field_path: string | null
           finding_type: Database["public"]["Enums"]["incoming_finding_type"]
           id: string
           incoming_invoice_id: string
+          legal_basis: string | null
           organization_id: string
           related_incoming_invoice_id: string | null
           severity: Database["public"]["Enums"]["incoming_finding_severity"]
         }
         Insert: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
           code: string
           created_at?: string
+          field_path?: string | null
           finding_type: Database["public"]["Enums"]["incoming_finding_type"]
           id?: string
           incoming_invoice_id: string
+          legal_basis?: string | null
           organization_id: string
           related_incoming_invoice_id?: string | null
           severity: Database["public"]["Enums"]["incoming_finding_severity"]
         }
         Update: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
           code?: string
           created_at?: string
+          field_path?: string | null
           finding_type?: Database["public"]["Enums"]["incoming_finding_type"]
           id?: string
           incoming_invoice_id?: string
+          legal_basis?: string | null
           organization_id?: string
           related_incoming_invoice_id?: string | null
           severity?: Database["public"]["Enums"]["incoming_finding_severity"]
@@ -242,6 +260,8 @@ export type Database = {
       }
       incoming_invoice_lines: {
         Row: {
+          allowance_total: number | null
+          charge_total: number | null
           created_at: string
           description: string
           id: string
@@ -249,6 +269,7 @@ export type Database = {
           line_net: number | null
           organization_id: string
           position: number
+          price_base_quantity: number | null
           quantity: number | null
           tax_category: string | null
           tax_rate: number | null
@@ -256,6 +277,8 @@ export type Database = {
           unit_price: number | null
         }
         Insert: {
+          allowance_total?: number | null
+          charge_total?: number | null
           created_at?: string
           description: string
           id?: string
@@ -263,6 +286,7 @@ export type Database = {
           line_net?: number | null
           organization_id: string
           position: number
+          price_base_quantity?: number | null
           quantity?: number | null
           tax_category?: string | null
           tax_rate?: number | null
@@ -270,6 +294,8 @@ export type Database = {
           unit_price?: number | null
         }
         Update: {
+          allowance_total?: number | null
+          charge_total?: number | null
           created_at?: string
           description?: string
           id?: string
@@ -277,6 +303,7 @@ export type Database = {
           line_net?: number | null
           organization_id?: string
           position?: number
+          price_base_quantity?: number | null
           quantity?: number | null
           tax_category?: string | null
           tax_rate?: number | null
@@ -295,15 +322,30 @@ export type Database = {
       }
       incoming_invoices: {
         Row: {
+          buyer_address_line1: string | null
+          buyer_address_line2: string | null
+          buyer_city: string | null
+          buyer_country_code: string | null
+          buyer_name: string | null
+          buyer_postal_code: string | null
           buyer_reference: string | null
+          buyer_vat_id: string | null
+          checked_at: string | null
+          checks_stale: boolean
           created_at: string
           currency: string
+          document_allowance_charges: Json | null
+          document_allowance_total: number | null
+          document_charge_total: number | null
           document_due_payable: number | null
           document_grand_total: number | null
           document_line_total: number | null
+          document_prepaid_amount: number | null
+          document_rounding_amount: number | null
           document_tax_basis_total: number | null
           document_tax_total: number | null
           document_type: number
+          duplicate_of_id: string | null
           exported_at: string | null
           external_number: string | null
           external_number_normalized: string | null
@@ -311,8 +353,15 @@ export type Database = {
           id: string
           issue_date: string | null
           organization_id: string
+          profile_id: string | null
           purchase_order_reference: string | null
           received_at: string
+          rejected_at: string | null
+          rejected_by: string | null
+          rejection_note: string | null
+          rejection_reason:
+            | Database["public"]["Enums"]["incoming_rejection_reason"]
+            | null
           service_date: string | null
           service_period_end: string | null
           service_period_start: string | null
@@ -323,15 +372,30 @@ export type Database = {
           tax_breakdown: Json | null
         }
         Insert: {
+          buyer_address_line1?: string | null
+          buyer_address_line2?: string | null
+          buyer_city?: string | null
+          buyer_country_code?: string | null
+          buyer_name?: string | null
+          buyer_postal_code?: string | null
           buyer_reference?: string | null
+          buyer_vat_id?: string | null
+          checked_at?: string | null
+          checks_stale?: boolean
           created_at?: string
           currency?: string
+          document_allowance_charges?: Json | null
+          document_allowance_total?: number | null
+          document_charge_total?: number | null
           document_due_payable?: number | null
           document_grand_total?: number | null
           document_line_total?: number | null
+          document_prepaid_amount?: number | null
+          document_rounding_amount?: number | null
           document_tax_basis_total?: number | null
           document_tax_total?: number | null
           document_type?: number
+          duplicate_of_id?: string | null
           exported_at?: string | null
           external_number?: string | null
           external_number_normalized?: string | null
@@ -339,8 +403,15 @@ export type Database = {
           id?: string
           issue_date?: string | null
           organization_id: string
+          profile_id?: string | null
           purchase_order_reference?: string | null
           received_at?: string
+          rejected_at?: string | null
+          rejected_by?: string | null
+          rejection_note?: string | null
+          rejection_reason?:
+            | Database["public"]["Enums"]["incoming_rejection_reason"]
+            | null
           service_date?: string | null
           service_period_end?: string | null
           service_period_start?: string | null
@@ -351,15 +422,30 @@ export type Database = {
           tax_breakdown?: Json | null
         }
         Update: {
+          buyer_address_line1?: string | null
+          buyer_address_line2?: string | null
+          buyer_city?: string | null
+          buyer_country_code?: string | null
+          buyer_name?: string | null
+          buyer_postal_code?: string | null
           buyer_reference?: string | null
+          buyer_vat_id?: string | null
+          checked_at?: string | null
+          checks_stale?: boolean
           created_at?: string
           currency?: string
+          document_allowance_charges?: Json | null
+          document_allowance_total?: number | null
+          document_charge_total?: number | null
           document_due_payable?: number | null
           document_grand_total?: number | null
           document_line_total?: number | null
+          document_prepaid_amount?: number | null
+          document_rounding_amount?: number | null
           document_tax_basis_total?: number | null
           document_tax_total?: number | null
           document_type?: number
+          duplicate_of_id?: string | null
           exported_at?: string | null
           external_number?: string | null
           external_number_normalized?: string | null
@@ -367,8 +453,15 @@ export type Database = {
           id?: string
           issue_date?: string | null
           organization_id?: string
+          profile_id?: string | null
           purchase_order_reference?: string | null
           received_at?: string
+          rejected_at?: string | null
+          rejected_by?: string | null
+          rejection_note?: string | null
+          rejection_reason?:
+            | Database["public"]["Enums"]["incoming_rejection_reason"]
+            | null
           service_date?: string | null
           service_period_end?: string | null
           service_period_start?: string | null
@@ -379,6 +472,13 @@ export type Database = {
           tax_breakdown?: Json | null
         }
         Relationships: [
+          {
+            foreignKeyName: "incoming_invoices_duplicate_of_fk"
+            columns: ["duplicate_of_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
           {
             foreignKeyName: "incoming_invoices_organization_id_fkey"
             columns: ["organization_id"]
@@ -507,7 +607,7 @@ export type Database = {
           small_business_note: string | null
           spec_version: string | null
           status: Database["public"]["Enums"]["invoice_status"]
-          tax_breakdown: Json
+          tax_breakdown: NonNullable<Json>
           total_gross: number
           total_net: number
           total_tax: number
@@ -544,7 +644,7 @@ export type Database = {
           small_business_note?: string | null
           spec_version?: string | null
           status?: Database["public"]["Enums"]["invoice_status"]
-          tax_breakdown?: Json
+          tax_breakdown?: NonNullable<Json>
           total_gross?: number
           total_net?: number
           total_tax?: number
@@ -581,7 +681,7 @@ export type Database = {
           small_business_note?: string | null
           spec_version?: string | null
           status?: Database["public"]["Enums"]["invoice_status"]
-          tax_breakdown?: Json
+          tax_breakdown?: NonNullable<Json>
           total_gross?: number
           total_net?: number
           total_tax?: number
@@ -834,6 +934,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_incoming_checks: {
+        Args: {
+          p_duplicate_of_id: string
+          p_findings: Json
+          p_gate_token: string
+          p_invoice_id: string
+        }
+        Returns: Database["public"]["Enums"]["incoming_invoice_status"]
+      }
+      apply_incoming_validation: {
+        Args: { p_findings: Json; p_gate_token: string; p_invoice_id: string }
+        Returns: undefined
+      }
       bootstrap_organization: { Args: { p_name?: string }; Returns: string }
       cancel_invoice: {
         Args: {
@@ -849,9 +962,11 @@ export type Database = {
           claimed_at: string | null
           claimed_by: string | null
           created_at: string
+          error_code: string | null
           error_text: string | null
           extraction_result: Json | null
           field_confidence: Json | null
+          file_sha256: string | null
           file_type: Database["public"]["Enums"]["import_file_type"] | null
           id: string
           incoming_invoice_id: string | null
@@ -887,6 +1002,16 @@ export type Database = {
         Returns: string
       }
       invoice_fingerprint: { Args: { p_invoice_id: string }; Returns: string }
+      persist_incoming_invoice: {
+        Args: {
+          p_file_sha256: string
+          p_invoice: Json
+          p_job_id: string
+          p_lines: Json
+          p_supplier: Json
+        }
+        Returns: Json
+      }
       replace_invoice_items: {
         Args: { p_invoice_id: string; p_items: Json }
         Returns: number
@@ -919,7 +1044,7 @@ export type Database = {
     }
     Enums: {
       deletion_request_status: "pending" | "cancelled" | "executed"
-      import_file_type: "pdf" | "markdown"
+      import_file_type: "pdf" | "markdown" | "xml"
       import_job_kind: "outgoing_draft" | "incoming_invoice"
       import_job_status:
         | "uploaded"
@@ -948,6 +1073,13 @@ export type Database = {
         | "approved"
         | "exported"
         | "rejected"
+      incoming_rejection_reason:
+        | "duplicate"
+        | "not_addressed_to_us"
+        | "incorrect_content"
+        | "missing_mandatory_data"
+        | "not_ordered"
+        | "other"
       invoice_status: "draft" | "finalized" | "cancelled"
       membership_role: "owner" | "member"
     }
@@ -965,12 +1097,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -994,11 +1126,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1019,11 +1151,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1044,11 +1176,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1061,11 +1193,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1078,7 +1210,7 @@ export const Constants = {
   public: {
     Enums: {
       deletion_request_status: ["pending", "cancelled", "executed"],
-      import_file_type: ["pdf", "markdown"],
+      import_file_type: ["pdf", "markdown", "xml"],
       import_job_kind: ["outgoing_draft", "incoming_invoice"],
       import_job_status: [
         "uploaded",
@@ -1110,6 +1242,14 @@ export const Constants = {
         "approved",
         "exported",
         "rejected",
+      ],
+      incoming_rejection_reason: [
+        "duplicate",
+        "not_addressed_to_us",
+        "incorrect_content",
+        "missing_mandatory_data",
+        "not_ordered",
+        "other",
       ],
       invoice_status: ["draft", "finalized", "cancelled"],
       membership_role: ["owner", "member"],

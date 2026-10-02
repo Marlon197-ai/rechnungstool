@@ -31,6 +31,7 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const FILE_TYPE_LABEL: Record<ImportFileType, string> = {
   pdf: "PDF",
   markdown: "Markdown",
+  xml: "XML",
 };
 
 /**
@@ -159,11 +160,15 @@ export function sanitizeFilename(raw: string | null | undefined): string {
 const SOURCE_FILE: Record<ImportFileType, string> = {
   pdf: "quelle.pdf",
   markdown: "quelle.md",
+  // Spec 18: XRechnung (CII/UBL) als reines XML. Die Storage-Policy
+  // `invoice_import_sources_insert` kennt genau diese drei Namen.
+  xml: "quelle.xml",
 };
 
 export const SOURCE_CONTENT_TYPE: Record<ImportFileType, string> = {
   pdf: "application/pdf",
   markdown: "text/markdown",
+  xml: "application/xml",
 };
 
 /**
