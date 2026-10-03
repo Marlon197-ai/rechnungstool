@@ -323,10 +323,10 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "import_jobs_incoming_invoice_id_fkey"
-            columns: ["incoming_invoice_id"]
+            columns: ["incoming_invoice_id", "organization_id"]
             isOneToOne: false
             referencedRelation: "incoming_invoices"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organization_id"]
           },
           {
             foreignKeyName: "import_jobs_invoice_id_fkey"
@@ -770,10 +770,10 @@ export type Database = {
           },
           {
             foreignKeyName: "incoming_invoices_supplier_id_fkey"
-            columns: ["supplier_id"]
+            columns: ["supplier_id", "organization_id"]
             isOneToOne: false
             referencedRelation: "suppliers"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "organization_id"]
           },
         ]
       }

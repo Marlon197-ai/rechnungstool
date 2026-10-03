@@ -332,6 +332,14 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17-incoming-invoices.test.sql
 
+      # Review 04.10.2026 zu Spec 17 (S2–S5): Lieferant und Import-Job nur im
+      # eigenen Mandanten, Schreibsperre in der Loesch-Karenz, Loeschen nur vor
+      # der ersten Pruefung.
+      - name: SQL-Test 17b — Eingang, Review-Befunde
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17b-incoming-review-fixes.test.sql
+
       # Spec 18. Upload und Persistenz der Eingangsseite: die Storage-Policy
       # fuer Quelldateien (Review 02.10.2026, Befund B1 — ohne sie scheiterte
       # jeder Upload ueber die Nutzersitzung), der Fingerabdruck am Job, die
