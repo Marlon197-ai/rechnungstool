@@ -3,7 +3,8 @@ import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/g
 import { applyPurchaseOrderMatch } from "@/lib/incoming/checks/po";
 import { runIncomingChecks } from "@/lib/incoming/checks/run";
 import type { DuplicateCandidate } from "@/lib/incoming/checks/types";
-import { supplierKey, type IncomingInvoice, type IncomingStatus } from "@/lib/incoming/schema";
+import { normalizeExternalNumber, supplierKey, type IncomingInvoice, type IncomingStatus } from "@/lib/incoming/schema";
+import { shiftIsoDate, SUSPICION_WINDOW_DAYS } from "@/lib/incoming/checks/duplicates";
 
 /**
  * Die Pruefstufe ausfuehren und speichern (Spec 20).
@@ -24,6 +25,14 @@ import { supplierKey, type IncomingInvoice, type IncomingStatus } from "@/lib/in
  */
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Obergrenze nach der fachlichen Eingrenzung (gleiche Nummer oder ± 30 Tage
+ * desselben Lieferanten). Sie greift nur bei einem Lieferanten mit mehr als
+ * 500 Belegen in zwei Monaten — und dann sind die neuesten die relevanten.
+ */
+const MAX_DUPLICATE_CANDIDATES = 500;
+
 
 export type ApplyChecksOutcome =
   | { ok: true; status: IncomingStatus }
@@ -59,15 +68,35 @@ export async function applyIncomingChecks(
   }
 
   const key = supplierKey(invoice.supplier);
-  const { data: others, error: candidatesError } = await supabase
-    .from("incoming_invoices")
-    // Betraege als Text: Der Duplikat-Verdacht vergleicht Bruttobetraege, und
-    // ein JS-`number` dazwischen waere ein Float-Vergleich (rules/invoicing.md).
-    .select("id, status, supplier_key, external_number_normalized, issue_date, grand_total:document_grand_total::text, duplicate_of_id")
-    .eq("organization_id", organizationId)
-    .eq("supplier_key", key)
-    .neq("id", invoiceId)
-    .limit(500);
+  const normalized = invoice.externalNumber ? normalizeExternalNumber(invoice.externalNumber) : "";
+
+  // Review Spec 20 (G3): Kandidaten **fachlich** eingrenzen statt pauschal 500
+  // Belege des Lieferanten in beliebiger Reihenfolge — dabei konnte ein echter
+  // Verdacht herausfallen. Gebraucht werden genau die Belege mit derselben
+  // Nummer (Ebene 2) und die im Zeitfenster der Ebene 3. Beide Werte sind
+  // fuer den Filter unbedenklich: die Nummer ist `[0-9A-Z]*`, das Datum ISO.
+  const filters: string[] = [];
+  if (normalized !== "") filters.push(`external_number_normalized.eq.${normalized}`);
+  if (invoice.issueDate) {
+    filters.push(
+      `and(issue_date.gte.${shiftIsoDate(invoice.issueDate, -SUSPICION_WINDOW_DAYS)},issue_date.lte.${shiftIsoDate(invoice.issueDate, SUSPICION_WINDOW_DAYS)})`,
+    );
+  }
+
+  const { data: others, error: candidatesError } =
+    filters.length === 0
+      ? { data: [], error: null }
+      : await supabase
+          .from("incoming_invoices")
+          // Betraege als Text: Der Duplikat-Verdacht vergleicht Bruttobetraege, und
+          // ein JS-`number` dazwischen waere ein Float-Vergleich (rules/invoicing.md).
+          .select("id, status, supplier_key, external_number_normalized, issue_date, grand_total:document_grand_total::text, duplicate_of_id")
+          .eq("organization_id", organizationId)
+          .eq("supplier_key", key)
+          .neq("id", invoiceId)
+          .or(filters.join(","))
+          .order("issue_date", { ascending: false })
+          .limit(MAX_DUPLICATE_CANDIDATES);
 
   if (candidatesError) {
     return { ok: false, code: "candidates_unavailable", error: "Die Duplikatprüfung ließ sich nicht vorbereiten." };

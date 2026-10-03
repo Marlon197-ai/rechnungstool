@@ -68,6 +68,9 @@ export async function revalidateIncomingInvoice(
 function guardMessage(message: string | undefined): string {
   if (!message) return "Die Aktion wurde von der Datenbank abgewiesen.";
   if (message.includes("offene Fehlerbefunde")) return "Freigabe nicht möglich: Es gibt offene Fehlerbefunde.";
+  if (message.includes("Formatpruefung (KoSIT) ist nicht gelaufen")) {
+    return "Freigabe nicht möglich: Die Formatprüfung (KoSIT) ist noch nicht gelaufen. Bitte die Prüfung erneut ausführen.";
+  }
   if (message.includes("nicht quittierte Warnungen")) return "Freigabe nicht möglich: Alle Warnungen müssen zuerst quittiert werden.";
   if (message.includes("Duplikat")) return "Freigabe nicht möglich: Der Beleg ist als Duplikat erkannt.";
   if (message.includes("nach der letzten Pruefung geaendert")) {

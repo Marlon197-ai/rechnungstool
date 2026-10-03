@@ -282,6 +282,26 @@ export async function recheckIncomingInvoice(
   invoiceId: string,
   organizationId: string,
 ): Promise<{ code: string | null; error: string | null }> {
+  // Review Spec 20 (G1): Ist die Formatpruefung noch nicht gelungen
+  // (`validated_at` leer oder Pruefdienst war nicht erreichbar), laeuft sie
+  // hier mit — sonst fuehrte dieser Pfad zu `checked` ohne KoSIT und ohne den
+  // Abgleich gespeicherter Zeilen gegen die Datei (Review Spec 18, D1b).
+  const { data: state } = await supabase
+    .from("incoming_invoices")
+    .select("validated_at")
+    .eq("id", invoiceId)
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  const { count: unavailable } = await supabase
+    .from("incoming_invoice_findings")
+    .select("id", { count: "exact", head: true })
+    .eq("incoming_invoice_id", invoiceId)
+    .eq("organization_id", organizationId)
+    .eq("code", "validator_unavailable");
+  if (!state?.validated_at || (unavailable ?? 0) > 0) {
+    return validateIncomingInvoice(supabase, invoiceId, organizationId);
+  }
+
   const source = await readSourceOf(supabase, invoiceId, organizationId);
   if (!source.ok) return { code: source.code, error: source.error };
 

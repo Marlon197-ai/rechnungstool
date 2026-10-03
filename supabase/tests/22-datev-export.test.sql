@@ -15,6 +15,13 @@
 
 begin;
 
+-- Seit Review Spec 20 (G1) verlangt die Freigabe eine gelungene
+-- Formatpruefung (`validated_at`). Belege dieses Tests gelten als validiert,
+-- sofern ein Abschnitt nichts anderes sagt; die Freigabesperre ohne
+-- Validierung prueft `20-incoming-checks.test.sql` (Abschnitt 11). Nur in
+-- dieser Transaktion (ROLLBACK).
+alter table public.incoming_invoices alter column validated_at set default now();
+
 insert into private.gate_secrets (name, secret)
 values ('incoming_checks', 'test-secret-datev-0123456789abcdef012345')
 on conflict (name) do update set secret = excluded.secret;

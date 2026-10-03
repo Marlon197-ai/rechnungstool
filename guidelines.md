@@ -457,6 +457,30 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 
 **Alternativen:** Die IBAN nur als Hash speichern — verworfen, weil der Schlüssel beim Debuggen lesbar bleiben soll und der Hash die Verarbeitung nicht beseitigt, sondern nur verbirgt. Die IBAN-Stufe streichen — verworfen, der Namensfallback spaltet denselben Lieferanten an jedem Tippfehler auf.
 
+## 029 — Prüfstufe der Eingangsseite: exakt vergleichen, eigene Rechenkette, Pflichtangaben als quittierbare Warnung
+
+*Entscheidung vom 02.10.2026 während Spec 20, nachgetragen am 04.10.2026 (Review Spec 20, A1). Die Spec verlangt die Begründung in guidelines; bis dahin stand sie nur in `checks/calc.ts` und `checks/mandatory.ts`, die beide schon auf diesen Eintrag verwiesen.*
+
+**Kontext:** Spec 20 nennt für die Rechenprobe „Abweichung > 0,01 € je Summe → `calc_mismatch`“, verlangt, die Steuer-Engine der Ausgangsseite wiederzuverwenden oder die Abweichung zu begründen, und lässt die Schwere der Pflichtangaben-Befunde offen. Ihr Out of Scope sagt: „Die App meldet fehlende Angaben und entscheidet nicht.“
+
+**Entscheidung:**
+
+1. **Exakter Vergleich nach Rundung beider Seiten auf 2 Nachkommastellen, keine Cent-Toleranz.** Die Regeln BR-CO-10 bis BR-CO-16 sind im Schematron Gleichungen ohne Toleranz. Eine Cent-Toleranz machte genau die Rundungsfehler unsichtbar, um die es geht: x,xx5 ergibt einen Cent Unterschied. **Ausnahme BR-CO-17** (Gruppensteuer): Das Schematron lässt dort ausdrücklich ±1,00 zu. Eine Abweichung innerhalb dieser Grenze ist normkonform (typisch: Steuer je Position gerundet und summiert) und wird als `warning` gemeldet, darüber als `error`.
+2. **Eigene Rechenkette statt der Steuer-Engine.** `calculateTotals` rechnet einen Beleg **von Grund auf** aus vollständigen Positionen: ohne Basismenge, ohne Positions- und Belegnachlässe, mit Pflicht-Kategorie je Position. Die Prüfstufe tut etwas anderes. Sie prüft **fremde Zwischenwerte**, von denen jeder fehlen darf, jede Stufe einzeln gegen die darunter, damit der falsche Wert lokalisiert wird. Gemeinsam ist beiden die **Rundung**: Half-up auf 2 Nachkommastellen aus `money.ts` (`roundAmount`), hier wie dort.
+3. **Fehlende Pflichtangaben sind `warning`, nicht `error`.** Ob ein Beleg trotz fehlender Angabe zum Vorsteuerabzug taugt, ist eine Entscheidung des Unternehmers (und gegebenenfalls seines Steuerberaters), keine der App. Eine `warning` sperrt die Freigabe trotzdem, bis ein Mensch sie **ausdrücklich quittiert**. Wer das wann tat, hält die Datenbank fest (`acknowledged_by`/`_at`, von ihr gesetzt). Ein `error` ließe nur das Ablehnen zu, und das wäre die Beratung, die die App nicht leisten soll. Formatfehler (KoSIT) und Rechenfehler bleiben `error`: Dort gibt es nichts zu entscheiden.
+
+**Warum:** Die Prüfstufe soll lokalisieren und melden, nicht über Steuerrecht befinden. Eine Toleranz würde Fehler verbergen, ein harter Pflichtangaben-Fehler würde entscheiden. Beides widerspräche der Aufgabe.
+
+**Kosten, bewusst akzeptiert:**
+- Je Position gerundete Rechnungen erzeugen BR-CO-17-Warnungen, die jemand quittieren muss.
+- Dieselbe Person kann Pflichtangaben-Warnungen quittieren und freigeben. Ein Vier-Augen-Prinzip ist Out of Scope (Spec 20), das Risiko ist im Review Spec 20 festgehalten.
+- Für den DATEV-Export (Spec 22) führt eine BR-CO-17-Abweichung zum Ausschluss mit „bitte manuell buchen“, weil die Buchung aus nachgerechneten Werten die ausgewiesene Summe nicht trifft.
+
+**Alternativen:**
+- Cent-Toleranz laut Spec-Text: verworfen, siehe 1.
+- Tax-Engine über einen Mapper: verworfen, die Engine kennt Basismengen und Nachlässe nicht und rechnet statt zu prüfen.
+- Pflichtangaben als `error`: verworfen, siehe 3.
+
 ## 030 — DATEV-Export: Formatdetails nur aus der offiziellen Quelle, alles andere davor fertig
 
 *Entscheidung vom 04.10.2026 während Spec 22. Ergänzt 024 (vollständig oder gar nicht) und 027.*

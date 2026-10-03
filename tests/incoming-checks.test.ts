@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { checkCalculation } from "@/lib/incoming/checks/calc";
-import { checkDuplicates } from "@/lib/incoming/checks/duplicates";
+import { checkDuplicates, shiftIsoDate } from "@/lib/incoming/checks/duplicates";
 import {
   isSmallAmountInvoice,
   normalizeCompanyName,
@@ -626,5 +626,14 @@ describe("Duplikate", () => {
       expect.objectContaining({ severity: "info", code: "duplicate_check_not_possible" }),
     ]);
     expect(result.duplicateOfId).toBeNull();
+  });
+});
+
+describe("Review Spec 20, G3: Zeitfenster der Kandidaten", () => {
+  test("± 30 Tage ueber Monats-, Jahres- und Schaltjahresgrenzen", () => {
+    expect(shiftIsoDate("2026-09-15", -30)).toBe("2026-08-16");
+    expect(shiftIsoDate("2026-09-15", 30)).toBe("2026-10-15");
+    expect(shiftIsoDate("2026-01-10", -30)).toBe("2025-12-11");
+    expect(shiftIsoDate("2028-02-15", 30)).toBe("2028-03-16"); // 2028 ist Schaltjahr
   });
 });

@@ -218,6 +218,13 @@ function approvalBlockers(invoice: IncomingDetail): string[] {
 
   if (invoice.checks_stale) blockers.push("Der Beleg wurde nach der letzten Prüfung geändert — Prüfung erneut ausführen.");
   if (invoice.duplicate_of_id) blockers.push("Der Beleg ist als Duplikat erkannt.");
+  // Review Spec 20 (G1): dieselbe Bedingung wie `guard_incoming_approval_validated`.
+  if (
+    invoice.source !== "pdf_llm" &&
+    (!invoice.validated_at || invoice.findings.some((finding) => finding.code === "validator_unavailable"))
+  ) {
+    blockers.push("Die Formatprüfung (KoSIT) ist noch nicht gelaufen — Prüfung erneut ausführen.");
+  }
   if (errors > 0) blockers.push(`${errors} offene${errors === 1 ? "r" : ""} Fehlerbefund${errors === 1 ? "" : "e"}.`);
   if (openWarnings > 0) {
     blockers.push(`${openWarnings} Warnung${openWarnings === 1 ? "" : "en"} noch nicht quittiert.`);

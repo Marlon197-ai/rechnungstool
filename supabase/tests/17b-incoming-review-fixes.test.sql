@@ -9,6 +9,13 @@
 
 begin;
 
+-- Seit Review Spec 20 (G1) verlangt die Freigabe eine gelungene
+-- Formatpruefung (`validated_at`). Belege dieses Tests gelten als validiert,
+-- sofern ein Abschnitt nichts anderes sagt; die Freigabesperre ohne
+-- Validierung prueft `20-incoming-checks.test.sql` (Abschnitt 11). Nur in
+-- dieser Transaktion (ROLLBACK).
+alter table public.incoming_invoices alter column validated_at set default now();
+
 -- Dieser Test prueft die Trigger- und RLS-Schicht als `authenticated`. Seit
 -- Review Spec 18 (D1) darf `authenticated` Inhalt von Belegen und Positionen
 -- nicht mehr direkt schreiben — das prueft `18-incoming-xml.test.sql` (5h–5j).

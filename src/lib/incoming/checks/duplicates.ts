@@ -35,6 +35,16 @@ export const BUSINESS_KEY_HOLDING_STATUSES: ReadonlySet<IncomingStatus> = new Se
 /** Spec 20: „Rechnungsdatum ± 30 Tage". */
 export const SUSPICION_WINDOW_DAYS = 30;
 
+/**
+ * ISO-Datum um `days` Tage verschieben (UTC, ohne Uhrzeit) — fuer die
+ * Eingrenzung der Kandidaten auf das Zeitfenster (Review Spec 20, G3).
+ */
+export function shiftIsoDate(iso: string, days: number): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Abstand zweier ISO-Daten in Tagen. UTC, damit keine Zeitumstellung mitzaehlt. */

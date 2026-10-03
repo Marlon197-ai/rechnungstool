@@ -23,6 +23,13 @@
 
 begin;
 
+-- Seit Review Spec 20 (G1) verlangt die Freigabe eine gelungene
+-- Formatpruefung (`validated_at`). Belege dieses Tests gelten als validiert,
+-- sofern ein Abschnitt nichts anderes sagt; die Freigabesperre ohne
+-- Validierung prueft `20-incoming-checks.test.sql` (Abschnitt 11). Nur in
+-- dieser Transaktion (ROLLBACK).
+alter table public.incoming_invoices alter column validated_at set default now();
+
 -- Dieser Test prueft die Trigger- und RLS-Schicht als `authenticated`. Seit
 -- Review Spec 18 (D1) darf `authenticated` Inhalt von Belegen und Positionen
 -- nicht mehr direkt schreiben — das prueft `18-incoming-xml.test.sql` (5h–5j).
@@ -38,6 +45,7 @@ on conflict (name) do update set secret = excluded.secret;
 
 do $$
 declare
+  g1_none uuid; g1_unavail uuid; g1_pdf uuid;
   tok constant text := 'test-secret-incoming-checks-0123456789abcdef';
 
   ua uuid := 'cb111111-1111-1111-1111-111111111111';
@@ -517,6 +525,47 @@ begin
   exception when foreign_key_violation then blockiert := true;
   end;
   if not blockiert then raise exception 'FAIL 10e: Duplikatverweis in einen fremden Mandanten ging durch'; end if;
+
+  reset role;
+
+  -- ==========================================================================
+  -- 11 — Freigabe nur nach gelungener Formatpruefung (Review 04.10.2026, G1)
+  -- ==========================================================================
+  insert into public.incoming_invoices (organization_id, source, status, external_number, validated_at)
+  values (org_a, 'xrechnung_ubl', 'extracted', 'G1-OHNE', null) returning id into g1_none;
+  insert into public.incoming_invoices (organization_id, source, status, external_number)
+  values (org_a, 'xrechnung_ubl', 'extracted', 'G1-UNAVAILABLE') returning id into g1_unavail;
+  insert into public.incoming_invoices (organization_id, source, status, external_number, validated_at)
+  values (org_a, 'pdf_llm', 'extracted', 'G1-PDF', null) returning id into g1_pdf;
+
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  -- (a) nie validiert
+  perform public.apply_incoming_checks(g1_none, '[]', null, tok);
+  blockiert := false;
+  begin
+    update public.incoming_invoices set status = 'approved' where id = g1_none;
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 11a: Freigabe ohne Validierungslauf'; end if;
+
+  -- (b) Pruefdienst nicht erreichbar, Warnung quittiert
+  insert into public.incoming_invoice_findings (incoming_invoice_id, organization_id, finding_type, severity, code)
+  values (g1_unavail, org_a, 'validation', 'warning', 'validator_unavailable');
+  perform public.apply_incoming_checks(g1_unavail, '[]', null, tok);
+  update public.incoming_invoice_findings set acknowledged_at = now()
+   where incoming_invoice_id = g1_unavail and code = 'validator_unavailable';
+  blockiert := false;
+  begin
+    update public.incoming_invoices set status = 'approved' where id = g1_unavail;
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 11b: Freigabe trotz nicht erreichbarem Pruefdienst'; end if;
+
+  -- (c) PDF ohne XML (Spec 19): nichts, was KoSIT pruefen koennte — ausgenommen
+  perform public.apply_incoming_checks(g1_pdf, '[]', null, tok);
+  update public.incoming_invoices set status = 'approved' where id = g1_pdf;
+  select count(*) into cnt from public.incoming_invoices where id = g1_pdf and status = 'approved';
+  if cnt <> 1 then raise exception 'FAIL 11c: pdf_llm-Beleg nicht freigebbar'; end if;
 
   reset role;
 
