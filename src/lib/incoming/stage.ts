@@ -3,6 +3,7 @@ import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
 import { logImportEvent } from "@/lib/import/log";
 import { isExpectedSourcePath } from "@/lib/import/source";
+import { applyIncomingChecks } from "@/lib/incoming/checks/apply";
 import { toPersistPayload } from "@/lib/incoming/persist";
 import { readIncomingFile, type IncomingFileType } from "@/lib/incoming/read";
 import { sha256Hex } from "@/lib/incoming/upload";
@@ -21,7 +22,8 @@ import type { Tables } from "@/lib/supabase/types";
  * Request, das Frontend stoesst an).
  *
  *   uploaded  →  parsing → extracted        Stufe 1: lesen, Adapter, speichern
- *   extracted (validated_at = null)          Stufe 2: KoSIT
+ *   extracted (validated_at = null)          Stufe 2: KoSIT + Pruefstufe (Spec 20)
+ *                                            → checked | needs_review
  *
  * Jede Stufe ist idempotent: Ein zweiter Aufruf von Stufe 1 liefert ueber
  * `persist_incoming_invoice` denselben Beleg, ein zweiter Aufruf von Stufe 2
@@ -160,8 +162,8 @@ async function readAndPersist(
 }
 
 /**
- * Stufe 2: KoSIT-Validierung des gespeicherten Belegs — auch zum erneuten
- * Anstossen, ohne neu zu speichern.
+ * Stufe 2: KoSIT-Validierung und Pruefstufe (Spec 20) des gespeicherten
+ * Belegs — auch zum erneuten Anstossen, ohne neu zu speichern.
  *
  * Die Datei wird dafuer erneut **gelesen** (nicht neu gespeichert): Die
  * Adapter-Hinweise (`zugferd_profile_without_lines`, …) sind ebenfalls
@@ -221,6 +223,14 @@ export async function validateIncomingInvoice(
   if (error) {
     logImportEvent({ event: "stage_failed", kind: "incoming_invoice", organizationId, jobId: job.id, errorCode: "validation_not_saved" });
     return { code: "validation_not_saved", error: "Das Prüfergebnis konnte nicht gespeichert werden." };
+  }
+
+  // Spec 20: Pflichtangaben, Rechenprobe, Duplikate — **nach** den
+  // KoSIT-Befunden, weil der Status aus allen Befunden abgeleitet wird.
+  const checks = await applyIncomingChecks(supabase, invoiceId, organizationId, read.invoice);
+  if (!checks.ok) {
+    logImportEvent({ event: "stage_failed", kind: "incoming_invoice", organizationId, jobId: job.id, errorCode: checks.code });
+    return { code: checks.code, error: checks.error };
   }
 
   logImportEvent({

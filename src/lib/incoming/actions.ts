@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveOrg } from "@/lib/tenant/active-org";
 import { validateIncomingInvoice } from "@/lib/incoming/stage";
 import { checkRateLimit, INCOMING_VALIDATE_LIMIT } from "@/lib/rate-limit";
+import { REJECTION_REASONS, type RejectionReason } from "@/lib/incoming/labels";
 
 export type IncomingActionState = { status: "idle" | "success" | "error"; message: string | null };
 
@@ -47,4 +48,145 @@ export async function revalidateIncomingInvoice(
 
   refresh();
   return { status: "success", message: "Die Prüfung wurde erneut ausgeführt." };
+}
+
+// ---------------------------------------------------------------------------
+// Freigabe, Ablehnung, Quittung (Spec 20)
+// ---------------------------------------------------------------------------
+//
+// Die Regeln stehen in der Datenbank (`guard_incoming_invoice`,
+// `guard_incoming_finding`) und gelten genauso fuer einen direkten
+// PostgREST-Aufruf. Diese Actions pruefen deshalb nichts vorab, was der Guard
+// ohnehin entscheidet — sie uebersetzen nur seine Abweisung in eine Meldung.
+// Eine zweite, eigene Pruefung hier koennte vom Guard abweichen und dem Nutzer
+// etwas anderes sagen, als die Datenbank tut.
+
+
+/** Die Meldungen des Guards (Spec 20), uebersetzt. Unbekannte → allgemeiner Text. */
+function guardMessage(message: string | undefined): string {
+  if (!message) return "Die Aktion wurde von der Datenbank abgewiesen.";
+  if (message.includes("offene Fehlerbefunde")) return "Freigabe nicht möglich: Es gibt offene Fehlerbefunde.";
+  if (message.includes("nicht quittierte Warnungen")) return "Freigabe nicht möglich: Alle Warnungen müssen zuerst quittiert werden.";
+  if (message.includes("Duplikat")) return "Freigabe nicht möglich: Der Beleg ist als Duplikat erkannt.";
+  if (message.includes("nach der letzten Pruefung geaendert")) {
+    return "Freigabe nicht möglich: Der Beleg wurde nach der letzten Prüfung geändert. Bitte die Prüfung erneut ausführen.";
+  }
+  if (message.includes("unzulaessiger Statusuebergang")) return "Der Beleg ist in diesem Zustand nicht mehr änderbar.";
+  return "Die Aktion wurde von der Datenbank abgewiesen.";
+}
+
+async function context(): Promise<
+  { supabase: Awaited<ReturnType<typeof createClient>>; organizationId: string } | IncomingActionState
+> {
+  const user = await getSessionUser();
+  const activeOrg = await getActiveOrg();
+  if (!user || !activeOrg) {
+    return { status: "error", message: "Nicht angemeldet. Bitte neu anmelden und erneut versuchen." };
+  }
+  return { supabase: await createClient(), organizationId: activeOrg.id };
+}
+
+function idFrom(formData: FormData, field: string): string | null {
+  const value = formData.get(field);
+  return typeof value === "string" && UUID.test(value) ? value : null;
+}
+
+export async function approveIncomingInvoice(
+  _prev: IncomingActionState,
+  formData: FormData,
+): Promise<IncomingActionState> {
+  const ctx = await context();
+  if ("status" in ctx) return ctx;
+
+  const invoiceId = idFrom(formData, "invoiceId");
+  if (!invoiceId) return { status: "error", message: "Kein Beleg ausgewählt." };
+
+  const { data, error } = await ctx.supabase
+    .from("incoming_invoices")
+    .update({ status: "approved" })
+    .eq("id", invoiceId)
+    .eq("organization_id", ctx.organizationId)
+    .in("status", ["checked", "needs_review"])
+    .select("id");
+
+  if (error) return { status: "error", message: guardMessage(error.message) };
+  if (!data || data.length === 0) {
+    return { status: "error", message: "Der Beleg ist in diesem Zustand nicht freigebbar. Bitte die Seite neu laden." };
+  }
+
+  refresh();
+  return { status: "success", message: "Der Beleg ist freigegeben." };
+}
+
+export async function rejectIncomingInvoice(
+  _prev: IncomingActionState,
+  formData: FormData,
+): Promise<IncomingActionState> {
+  const ctx = await context();
+  if ("status" in ctx) return ctx;
+
+  const invoiceId = idFrom(formData, "invoiceId");
+  if (!invoiceId) return { status: "error", message: "Kein Beleg ausgewählt." };
+
+  const reason = formData.get("reason");
+  if (typeof reason !== "string" || !REJECTION_REASONS.includes(reason as RejectionReason)) {
+    return { status: "error", message: "Bitte einen Ablehnungsgrund wählen." };
+  }
+
+  const rawNote = formData.get("note");
+  const note = typeof rawNote === "string" ? rawNote.trim() : "";
+  if (note.length > 1000) return { status: "error", message: "Die Erläuterung ist zu lang (max. 1000 Zeichen)." };
+  if (reason === "other" && note === "") {
+    return { status: "error", message: "Bei „Sonstiges“ ist eine Erläuterung Pflicht." };
+  }
+
+  const { data, error } = await ctx.supabase
+    .from("incoming_invoices")
+    .update({
+      status: "rejected",
+      rejection_reason: reason as RejectionReason,
+      rejection_note: note === "" ? null : note,
+    })
+    .eq("id", invoiceId)
+    .eq("organization_id", ctx.organizationId)
+    .not("status", "in", "(rejected,exported)")
+    .select("id");
+
+  if (error) return { status: "error", message: guardMessage(error.message) };
+  if (!data || data.length === 0) {
+    return { status: "error", message: "Der Beleg ist in diesem Zustand nicht mehr ablehnbar. Bitte die Seite neu laden." };
+  }
+
+  refresh();
+  return { status: "success", message: "Der Beleg ist abgelehnt." };
+}
+
+export async function acknowledgeIncomingFinding(
+  _prev: IncomingActionState,
+  formData: FormData,
+): Promise<IncomingActionState> {
+  const ctx = await context();
+  if ("status" in ctx) return ctx;
+
+  const findingId = idFrom(formData, "findingId");
+  if (!findingId) return { status: "error", message: "Kein Befund ausgewählt." };
+
+  // Wer und wann setzt der Guard selbst (`auth.uid()`, `now()`); der Wert hier
+  // ist nur das Signal „quittieren".
+  const { data, error } = await ctx.supabase
+    .from("incoming_invoice_findings")
+    .update({ acknowledged_at: new Date().toISOString() })
+    .eq("id", findingId)
+    .eq("organization_id", ctx.organizationId)
+    .eq("severity", "warning")
+    .is("acknowledged_at", null)
+    .select("id");
+
+  if (error) return { status: "error", message: guardMessage(error.message) };
+  if (!data || data.length === 0) {
+    return { status: "error", message: "Dieser Befund lässt sich nicht (mehr) quittieren." };
+  }
+
+  refresh();
+  return { status: "success", message: "Quittiert." };
 }

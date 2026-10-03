@@ -59,6 +59,48 @@ const FINDING_TEXT: Record<string, string> = {
   kosit_no_scenario: "Der Prüfdienst kennt dieses Dokumentformat nicht.",
   kosit_rejected: "Der Prüfdienst hat das Dokument abgelehnt.",
   kosit_schema_error: "Das Dokument verletzt das XML-Schema.",
+
+  // Spec 20 — Pflichtangaben (§ 14 Abs. 4 UStG, § 33 UStDV)
+  missing_seller_name: "Name des Lieferanten fehlt.",
+  missing_seller_address_line1: "Anschrift des Lieferanten (Straße) fehlt.",
+  missing_seller_postal_code: "Postleitzahl des Lieferanten fehlt.",
+  missing_seller_city: "Ort des Lieferanten fehlt.",
+  missing_buyer_name: "Name des Rechnungsempfängers fehlt.",
+  missing_buyer_address_line1: "Anschrift des Rechnungsempfängers (Straße) fehlt.",
+  missing_buyer_postal_code: "Postleitzahl des Rechnungsempfängers fehlt.",
+  missing_buyer_city: "Ort des Rechnungsempfängers fehlt.",
+  missing_seller_tax_id: "Steuernummer oder USt-IdNr. des Lieferanten fehlt.",
+  missing_issue_date: "Rechnungsdatum fehlt.",
+  missing_invoice_number: "Rechnungsnummer fehlt.",
+  missing_line_description: "Eine Position hat keine Bezeichnung.",
+  missing_tax_breakdown: "Die Steueraufschlüsselung fehlt.",
+  missing_exemption_note: "Der Hinweis auf die Steuerbefreiung fehlt.",
+  missing_service_date: "Leistungsdatum oder Leistungszeitraum fehlt.",
+  missing_line_quantity: "Eine Position hat keine Menge.",
+  missing_line_tax_rate: "Eine Position hat keinen Steuersatz.",
+  missing_lines: "Der Beleg hat keine Positionen.",
+  missing_reverse_charge_note: "Der Hinweis „Steuerschuldnerschaft des Leistungsempfängers“ fehlt.",
+  buyer_not_own_company: "Der Rechnungsempfänger ist nicht die eigene Firma laut Stammdaten.",
+
+  // Spec 20 — Rechenprobe (EN 16931 BR-CO)
+  calc_line_net: "Der Nettobetrag einer Position stimmt nicht mit Menge × Preis überein.",
+  calc_line_total: "Die Summe der Positionen stimmt nicht.",
+  calc_allowance_total: "Die Summe der Nachlässe stimmt nicht.",
+  calc_charge_total: "Die Summe der Zuschläge stimmt nicht.",
+  calc_tax_basis_total: "Die Nettosumme stimmt nicht.",
+  calc_tax_group_basis: "Der Basisbetrag einer Steuergruppe stimmt nicht.",
+  calc_tax_group_missing: "Für einen Steuersatz der Positionen fehlt die Steuergruppe.",
+  calc_tax_amount: "Der Steuerbetrag einer Steuergruppe stimmt nicht.",
+  calc_tax_amount_rounding: "Der Steuerbetrag einer Gruppe weicht im Cent-Bereich ab (Rundung).",
+  calc_tax_total: "Die Steuersumme stimmt nicht.",
+  calc_grand_total: "Der Bruttobetrag stimmt nicht.",
+  calc_due_payable: "Der Zahlbetrag stimmt nicht.",
+
+  // Spec 20 — Duplikate
+  duplicate_external_number: "Derselbe Lieferant hat eine Rechnung mit dieser Nummer bereits geschickt.",
+  duplicate_suspected: "Verdacht: gleicher Lieferant und Betrag in kurzem Abstand, aber andere Nummer.",
+  duplicate_check_not_possible: "Die Duplikatprüfung ist ohne Lieferantenschlüssel oder Rechnungsnummer nicht durchführbar.",
+  duplicate_original_rejected: "Der Erstbeleg wurde abgelehnt. Dieser Beleg rückt nicht automatisch nach — bitte prüfen.",
 };
 
 export function findingText(code: string): string {
@@ -68,3 +110,28 @@ export function findingText(code: string): string {
   const rule = /^kosit_(.+)$/.exec(code)?.[1];
   return rule ? `Regel ${rule.toUpperCase().replace(/_/g, "-")} der E-Rechnungs-Norm verletzt.` : code;
 }
+
+/**
+ * Ablehnungsgruende — die feste Liste aus Spec 20, deckungsgleich mit dem
+ * Enum `incoming_rejection_reason`. „Sonstiges" verlangt eine Erlaeuterung
+ * (DB-CHECK `incoming_invoices_rejection_other_explained`).
+ */
+export const REJECTION_REASONS = [
+  "duplicate",
+  "not_addressed_to_us",
+  "incorrect_content",
+  "missing_mandatory_data",
+  "not_ordered",
+  "other",
+] as const;
+
+export type RejectionReason = (typeof REJECTION_REASONS)[number];
+
+export const REJECTION_REASON_LABEL: Record<RejectionReason, string> = {
+  duplicate: "Duplikat — der Beleg ist bereits erfasst",
+  not_addressed_to_us: "Nicht an uns gerichtet",
+  incorrect_content: "Inhalt fehlerhaft (Beträge, Positionen, Angaben)",
+  missing_mandatory_data: "Pflichtangaben fehlen — Korrektur angefordert",
+  not_ordered: "Nicht bestellt oder nicht erhalten",
+  other: "Sonstiges (Erläuterung erforderlich)",
+};

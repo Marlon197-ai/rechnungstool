@@ -30,7 +30,7 @@ Schnitt und Reihenfolge beruhen auf den Findings aus `references/discovery.md` u
 | 17 | Eingangsrechnungen: Fundament (Modell, Tabellen, Status, RLS) | `specs/17-eingangsrechnungen-fundament.md` | 01, 10, 14, 15 | ✅ |
 | 18 | Eingang: XRechnung (CII/UBL) & ZUGFeRD deterministisch einlesen | `specs/18-eingang-xml-einlesen.md` | 17, 07 | 🚧 (02.10.2026: Code vollständig — Adapter CII/UBL/ZUGFeRD, Upload, Stufen, KoSIT, UI `/eingang`, SQL-Test 18 in CI; verifiziert per Unit/SQL/Pipeline-Durchlauf/Build. Offen nur Visual Loop + Browser-E2E, braucht Supabase-Stack) |
 | 19 | Eingang: PDF-Extraktion über den Worker + Review | `specs/19-eingang-pdf-extraktion.md` | 17, 10 (Worker-E2E), 11 | 🚧 (02.10.2026, Teil 1: Extraktionskern — `extractWithProfile` schema-generisch, Eingangs-Schema, Prompt, Regel-Confidence, Tests. Offen ab Task 5; blockiert durch 18 Teil 2 (`persist.ts`, Upload-Route) und den Worker-E2E aus 10) |
-| 20 | Eingang: Pflichtangaben-, Rechen- & Duplikatprüfung | `specs/20-eingang-pruefungen.md` | 18, 13 (19 optional) | ⏳ |
+| 20 | Eingang: Pflichtangaben-, Rechen- & Duplikatprüfung | `specs/20-eingang-pruefungen.md` | 18, 13 (19 optional) | 🚧 (03.10.2026: Code vollständig — Prüfstufe gespeichert nach KoSIT, Freigabe/Ablehnung/Quittieren, Listenfilter; verifiziert per Unit/SQL/Szenarien-Durchlauf/Build. Offen nur Visual Loop + Browser-E2E) |
 | 21 | Eingang: Bestellungen (`PurchaseOrderSource`, CSV) & Abgleich | `specs/21-eingang-bestellabgleich.md` | 20 | ⏳ |
 | 22 | Eingang: DATEV-Export (Buchungsstapel + Belege) | `specs/22-eingang-datev-export.md` | 20, 09 (21 optional) | ⏳ |
 

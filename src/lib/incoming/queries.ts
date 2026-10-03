@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/types";
+import type { IncomingListFilter } from "@/lib/incoming/filter";
 
 /**
  * Lesende Abfragen der Eingangsseite (Spec 18). Jede filtert zusaetzlich zur
@@ -19,17 +20,30 @@ export type IncomingListRow = {
   errorCount: number;
 };
 
-export async function listIncomingInvoices(organizationId: string): Promise<IncomingListRow[]> {
+export async function listIncomingInvoices(
+  organizationId: string,
+  filter: IncomingListFilter = { status: null, withErrors: false },
+): Promise<IncomingListRow[]> {
   const supabase = await createClient();
 
-  const { data, error } = await supabase
-    .from("incoming_invoices")
-    .select(
-      "id, status, external_number, issue_date, document_grand_total, received_at, suppliers(name), incoming_invoice_findings!incoming_invoice_findings_incoming_invoice_id_organization_fkey(severity)",
-    )
-    .eq("organization_id", organizationId)
-    .order("received_at", { ascending: false })
-    .limit(100);
+  // „Hat Fehlerbefunde" ueber ein zweites Embed derselben Beziehung unter
+  // eigenem Namen (`errors`, `!inner`): Es filtert die Zeilen, ohne die
+  // eingebettete Befundliste fuer die Zaehlung zu beschneiden. Ein `!inner`
+  // auf dem ersten Embed zaehlte nur noch die Fehler.
+  const findings = "incoming_invoice_findings!incoming_invoice_findings_incoming_invoice_id_organization_fkey";
+  const columns = `id, status, external_number, issue_date, document_grand_total, received_at, suppliers(name), findings:${findings}(severity)`;
+
+  let query = filter.withErrors
+    ? supabase
+        .from("incoming_invoices")
+        .select(`${columns}, errors:${findings}!inner(severity)`)
+        .eq("errors.severity", "error")
+    : supabase.from("incoming_invoices").select(columns);
+
+  query = query.eq("organization_id", organizationId);
+  if (filter.status) query = query.eq("status", filter.status);
+
+  const { data, error } = await query.order("received_at", { ascending: false }).limit(100);
 
   if (error) throw new Error("Eingangsbelege konnten nicht geladen werden.");
 
@@ -40,8 +54,8 @@ export async function listIncomingInvoices(organizationId: string): Promise<Inco
     externalNumber: row.external_number,
     issueDate: row.issue_date,
     grandTotal: row.document_grand_total,
-    findingCount: row.incoming_invoice_findings.length,
-    errorCount: row.incoming_invoice_findings.filter((finding) => finding.severity === "error").length,
+    findingCount: row.findings.length,
+    errorCount: row.findings.filter((finding) => finding.severity === "error").length,
   }));
 }
 

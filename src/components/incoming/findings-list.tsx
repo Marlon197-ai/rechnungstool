@@ -1,4 +1,8 @@
+import Link from "next/link";
 import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+
+import { AcknowledgeForm } from "@/components/incoming/acknowledge-form";
+import { formatDateTime } from "@/lib/invoice/format";
 
 import { cn } from "@/lib/utils";
 import { FINDING_TYPE_LABEL, SEVERITY_LABEL, findingText } from "@/lib/incoming/labels";
@@ -25,7 +29,14 @@ const TONE = {
  * ergaenzt Quittieren und Freigabe). Ein Befund traegt nie Dokumentinhalt —
  * angezeigt werden Art, Code bzw. Klartext und die Rechtsgrundlage.
  */
-export function FindingsList({ findings }: { findings: readonly Finding[] }) {
+export function FindingsList({
+  findings,
+  acknowledgeable = false,
+}: {
+  findings: readonly Finding[];
+  /** Ob Warnungen hier quittiert werden duerfen (nur vor der Entscheidung). */
+  acknowledgeable?: boolean;
+}) {
   if (findings.length === 0) {
     return <p className="text-muted-foreground text-sm">Keine Befunde.</p>;
   }
@@ -48,8 +59,22 @@ export function FindingsList({ findings }: { findings: readonly Finding[] }) {
                 {finding.legal_basis ? ` · ${finding.legal_basis}` : ""}
                 {" · "}
                 <code className="font-mono">{finding.code}</code>
+                {finding.acknowledged_at ? ` · quittiert ${formatDateTime(finding.acknowledged_at)}` : ""}
               </p>
+              {finding.related_incoming_invoice_id ? (
+                <Link
+                  href={`/eingang/${finding.related_incoming_invoice_id}`}
+                  className="text-xs underline underline-offset-2 transition-colors duration-100 hover:no-underline focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  Zum anderen Beleg
+                </Link>
+              ) : null}
             </div>
+            {acknowledgeable && finding.severity === "warning" && !finding.acknowledged_at ? (
+              <div className="ml-auto shrink-0">
+                <AcknowledgeForm findingId={finding.id} />
+              </div>
+            ) : null}
           </li>
         );
       })}

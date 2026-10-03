@@ -6,24 +6,35 @@ import { EmptyState } from "@/components/empty-state";
 import { Dropzone } from "@/components/import/dropzone";
 import { IncomingStatus } from "@/components/incoming/incoming-status";
 import { formatDate, formatDateTime, formatEuro } from "@/lib/invoice/format";
+import { parseIncomingFilter } from "@/lib/incoming/filter";
 import { listIncomingInvoices, listOpenIncomingUploads } from "@/lib/incoming/queries";
+import { INCOMING_STATUS_LABEL } from "@/lib/incoming/labels";
+import { INCOMING_STATUSES } from "@/lib/incoming/schema";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
 
 /**
- * Rechnungseingang (Spec 18): Upload, offene Uploads und die Liste der
- * eingelesenen Belege — nur lesend. Freigabe und Ablehnung kommen mit Spec 20.
+ * Rechnungseingang (Spec 18/20): Upload, offene Uploads und die Liste der
+ * Belege mit Filter nach Status und „hat Fehlerbefunde". Freigabe und
+ * Ablehnung stehen auf der Detailseite.
  *
  * Der Betrag ist der **gelieferte** (BT-112), nicht ein nachgerechneter: Kein
  * Code dieser Seite rechnet. Die Rechenprobe ist Sache der Pruefstufe (20).
  */
 export const dynamic = "force-dynamic";
 
-export default async function EingangPage() {
+export default async function EingangPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const activeOrg = await requireActiveOrg();
   if (!activeOrg) return null;
 
+  const filter = parseIncomingFilter(await searchParams);
+  const filtered = filter.status !== null || filter.withErrors;
+
   const [invoices, uploads] = await Promise.all([
-    listIncomingInvoices(activeOrg.id),
+    listIncomingInvoices(activeOrg.id, filter),
     listOpenIncomingUploads(activeOrg.id),
   ]);
 
@@ -64,7 +75,53 @@ export default async function EingangPage() {
         </section>
       )}
 
-      {invoices.length === 0 ? (
+      {/* GET-Formular statt Client-Zustand: Der Filter steht in der URL und ist
+          teilbar, und die Seite bleibt eine Server Component. */}
+      <form method="get" className="flex flex-wrap items-end gap-3 text-sm" aria-label="Filter">
+        <label className="flex flex-col gap-1">
+          <span className="text-muted-foreground text-xs">Status</span>
+          <select
+            name="status"
+            defaultValue={filter.status ?? ""}
+            className="border-border bg-surface-1 hover:border-border-hover h-8 rounded-lg border px-2 transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <option value="">Alle</option>
+            {INCOMING_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {INCOMING_STATUS_LABEL[status]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex h-8 items-center gap-2">
+          <input type="checkbox" name="fehler" value="1" defaultChecked={filter.withErrors} className="accent-primary" />
+          nur mit Fehlerbefunden
+        </label>
+        <button
+          type="submit"
+          className="border-border bg-surface-1 hover:border-border-hover h-8 rounded-lg border px-3 transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          Anwenden
+        </button>
+        {filtered && (
+          <Link href="/eingang" className="text-muted-foreground hover:text-foreground h-8 leading-8 underline-offset-2 hover:underline">
+            Zurücksetzen
+          </Link>
+        )}
+      </form>
+
+      {invoices.length === 0 && filtered ? (
+        <EmptyState
+          icon={Inbox}
+          title="Keine Belege zu diesem Filter"
+          description="Mit dem gewählten Status bzw. Fehlerfilter gibt es keinen Eingangsbeleg."
+          action={
+            <Link href="/eingang" className="text-sm underline underline-offset-2 hover:no-underline">
+              Filter zurücksetzen
+            </Link>
+          }
+        />
+      ) : invoices.length === 0 ? (
         <EmptyState
           icon={Inbox}
           title="Noch keine Eingangsrechnung"

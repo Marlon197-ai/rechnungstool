@@ -6,9 +6,10 @@ import { PageHeader } from "@/components/page-header";
 import { FindingsList } from "@/components/incoming/findings-list";
 import { IncomingStatus } from "@/components/incoming/incoming-status";
 import { RevalidateForm } from "@/components/incoming/revalidate-form";
+import { DecisionPanel } from "@/components/incoming/decision-panel";
 import { formatDate, formatDateTime, formatEuro } from "@/lib/invoice/format";
-import { DOCUMENT_TYPE_LABEL, SOURCE_LABEL } from "@/lib/incoming/labels";
-import { getIncomingInvoice } from "@/lib/incoming/queries";
+import { DOCUMENT_TYPE_LABEL, REJECTION_REASON_LABEL, SOURCE_LABEL } from "@/lib/incoming/labels";
+import { getIncomingInvoice, type IncomingDetail } from "@/lib/incoming/queries";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
 
 /**
@@ -42,6 +43,8 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
 
   const supplier = invoice.supplier;
   const canRevalidate = ["extracted", "checked", "needs_review"].includes(invoice.status);
+  const decidable = invoice.status === "checked" || invoice.status === "needs_review";
+  const blockers = approvalBlockers(invoice);
   const servicePeriod =
     invoice.service_period_start && invoice.service_period_end
       ? `${formatDate(invoice.service_period_start)} – ${formatDate(invoice.service_period_end)}`
@@ -165,10 +168,53 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
           </h2>
           {canRevalidate && <RevalidateForm invoiceId={invoice.id} />}
         </div>
-        <FindingsList findings={invoice.findings} />
+        <FindingsList findings={invoice.findings} acknowledgeable={decidable} />
       </section>
+
+      {decidable && (
+        <section className="border-border bg-surface-1 ring-elevated rounded-xl border p-5" aria-label="Entscheidung">
+          <DecisionPanel invoiceId={invoice.id} blockers={blockers} />
+        </section>
+      )}
+
+      {invoice.status === "extracted" && (
+        <p className="text-muted-foreground text-sm">
+          Die Prüfung steht noch aus. Erst nach der Prüfung lässt sich der Beleg freigeben oder ablehnen.
+        </p>
+      )}
+
+      {invoice.status === "rejected" && invoice.rejection_reason && (
+        <section className="border-border bg-surface-1 ring-elevated flex flex-col gap-1 rounded-xl border p-5 text-sm">
+          <h2 className="font-medium">Abgelehnt</h2>
+          <p>{REJECTION_REASON_LABEL[invoice.rejection_reason]}</p>
+          {invoice.rejection_note ? <p className="text-muted-foreground whitespace-pre-line">{invoice.rejection_note}</p> : null}
+          {invoice.rejected_at ? (
+            <p className="text-muted-foreground text-xs">am {formatDateTime(invoice.rejected_at)}</p>
+          ) : null}
+        </section>
+      )}
     </div>
   );
+}
+
+/**
+ * Was eine Freigabe heute verhindert — dieselben Bedingungen wie der DB-Guard
+ * (`guard_incoming_invoice`, Spec 20). Nur Anzeige: Entscheiden tut der Guard.
+ */
+function approvalBlockers(invoice: IncomingDetail): string[] {
+  const blockers: string[] = [];
+  const errors = invoice.findings.filter((finding) => finding.severity === "error").length;
+  const openWarnings = invoice.findings.filter(
+    (finding) => finding.severity === "warning" && !finding.acknowledged_at,
+  ).length;
+
+  if (invoice.checks_stale) blockers.push("Der Beleg wurde nach der letzten Prüfung geändert — Prüfung erneut ausführen.");
+  if (invoice.duplicate_of_id) blockers.push("Der Beleg ist als Duplikat erkannt.");
+  if (errors > 0) blockers.push(`${errors} offene${errors === 1 ? "r" : ""} Fehlerbefund${errors === 1 ? "" : "e"}.`);
+  if (openWarnings > 0) {
+    blockers.push(`${openWarnings} Warnung${openWarnings === 1 ? "" : "en"} noch nicht quittiert.`);
+  }
+  return blockers;
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {

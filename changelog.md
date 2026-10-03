@@ -13,6 +13,12 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-03 — Eingang: Prüfstufe gespeichert, Freigabe & Ablehnung (Spec 20) 🚧
+- **Gebaut:** `checks/apply.ts` (Kontext laden, `apply_incoming_checks`), Einhängen nach der KoSIT-Stufe aus Spec 18, Server Actions Freigeben/Ablehnen/Quittieren, Entscheidungs-Panel und quittierbare Befunde auf `/eingang/[id]`, Listenfilter nach Status und Fehlerbefunden.
+- **Entscheidung:** Geprüft wird der aus der Quelldatei gelesene Beleg, nicht die DB-Zeile — der Lieferanten-Stammsatz wird nicht überschrieben und spiegelt nicht zwingend das Dokument.
+- **Verifiziert:** `npm test` 333 grün (+11); 16 SQL-Tests grün; Prüfszenarien der Spec (korrekt → `checked`, Summe manipuliert → `calc_*`, Steuermerkmale fehlen → Pflichtangabe, ZUGFeRD derselben Rechnung → Duplikat Ebene 2, gleiche Summe/andere Nummer → Verdacht, Freigabe mit Fehler → vom Guard abgewiesen, Ablehnung mit Grund) mit Ausgabe im Debrief; typecheck, lint, build grün.
+- **Offen:** Visual Loop und Browser-E2E (Supabase-Stack nötig).
+
 ## 2026-10-02 — Eingang: Adapter, Upload, Stufen, KoSIT, UI (Spec 18, Teil 2) 🚧
 - **Gebaut:** Adapter CII/UBL/ZUGFeRD (`src/lib/incoming/adapters/`) und `read.ts`, `persist_incoming_invoice` (atomar, idempotent), `apply_incoming_validation` (Gate `incoming_checks`), Upload `POST /api/incoming`, Stufen `POST /api/incoming/[id]/advance`, Quelldatei-Route, Seiten `/eingang` und `/eingang/[id]`, Dropzone für beide Richtungen. Neue Pflicht-Variable `INCOMING_CHECKS_GATE_SECRET`.
 - **Review-Befund B1 behoben:** Die Storage-Policy für Quelldateien fehlte seit dem 04.08.2026 — jeder Upload über die Nutzersitzung (auch Spec 10) scheiterte an der RLS. Neue Policy `invoice_import_sources_insert`, eng wie die für Artefakte.
