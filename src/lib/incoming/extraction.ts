@@ -117,6 +117,23 @@ export const incomingExtractionTaxSchema = z.object({
 });
 
 export const incomingExtractionSchema = z.object({
+  /**
+   * Review 04.10.2026 (E2): Die Belegart. Woertlich die Ueberschrift — die
+   * Zuordnung auf 380/381/384 trifft `mapDocumentKind`, nicht das Modell.
+   */
+  documentKind: nullableText.describe(
+    "Ueberschrift bzw. Art des Belegs woertlich, z. B. Rechnung, Gutschrift, Korrekturrechnung",
+  ),
+  /** Review E1: Die Waehrung, woertlich. Nur EUR wird verarbeitet. */
+  currency: nullableText.describe("Waehrung der Betraege, wie im Dokument angegeben, z. B. EUR oder €"),
+  /**
+   * Review E3: Vermerke zur Umsatzsteuer, woertlich. Sie entscheiden bei 0 %
+   * zwischen steuerfrei, Reverse Charge, innergemeinschaftlich, Ausfuhr und
+   * Nullsatz (`mapTaxCategory`).
+   */
+  taxNotes: nullableText.describe(
+    "Alle Vermerke zur Umsatzsteuer woertlich, z. B. Steuerschuldnerschaft des Leistungsempfaengers. Sonst null",
+  ),
   externalNumber: nullableText.describe(
     "Rechnungsnummer des Rechnungsstellers, wie sie im Dokument steht",
   ),
@@ -155,6 +172,9 @@ export type IncomingExtraction = z.infer<typeof incomingExtractionSchema>;
 /** Ein leeres Ergebnis — der Ausgangspunkt jeder Eingangs-Extraktion. */
 export function emptyIncomingExtraction(): IncomingExtraction {
   return {
+    documentKind: null,
+    currency: null,
+    taxNotes: null,
     externalNumber: null,
     issueDate: null,
     serviceDate: null,

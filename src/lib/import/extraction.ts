@@ -160,6 +160,13 @@ export const CONFIDENCE_REASONS = [
   "not_a_date",
   "missing",
   "totals_mismatch",
+  // Eingangsseite (Spec 19, Review 04.10.2026)
+  "foreign_currency",
+  "ambiguous_number",
+  "unknown_document_kind",
+  "unknown_tax_category",
+  "invalid_iban",
+  "invalid_vat_id",
 ] as const;
 
 export type ConfidenceReason = (typeof CONFIDENCE_REASONS)[number];

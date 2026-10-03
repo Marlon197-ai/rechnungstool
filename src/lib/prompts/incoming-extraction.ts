@@ -32,6 +32,7 @@ Regeln:
 - Rechne nichts aus. Bilde keine Summen, keine Steuer, keine Zwischenergebnisse. Uebernimm ausgewiesene Betraege woertlich.
 - Uebernimm Zahlen und Datumsangaben woertlich in der Schreibweise des Dokuments.
 - Die Rechnungsnummer ist die des Lieferanten. Gib sie unveraendert zurueck.
+- Gib Belegart (Ueberschrift), Waehrung und Vermerke zur Umsatzsteuer woertlich zurueck. Leite nichts davon ab.
 - Was du nicht sicher lesen kannst, gibst du als null zurueck. Rate nicht.
 - Antworte ausschliesslich in der vorgegebenen JSON-Struktur.`;
 

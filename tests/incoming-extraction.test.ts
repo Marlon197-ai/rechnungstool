@@ -31,6 +31,9 @@ import { MAX_INCOMING_LINES } from "@/lib/incoming/schema";
 
 function fullExtraction(): IncomingExtraction {
   return {
+    documentKind: "Rechnung",
+    currency: "EUR",
+    taxNotes: null,
     externalNumber: "RE-2026-0815",
     issueDate: "30.07.2026",
     serviceDate: "28.07.2026",

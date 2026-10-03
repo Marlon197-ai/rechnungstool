@@ -1,6 +1,15 @@
 import { Decimal } from "decimal.js";
 
-import { readDate, readNumber } from "@/lib/import/confidence";
+import { readDate } from "@/lib/import/confidence";
+import {
+  detectNumberFormat,
+  isValidIban,
+  isValidVatId,
+  mapCurrency,
+  mapDocumentKind,
+  mapTaxCategory,
+  readAmount,
+} from "@/lib/incoming/extraction-rules";
 import type {
   ConfidenceReason,
   FieldConfidenceMap,
@@ -44,30 +53,50 @@ function mark(map: FieldConfidenceMap, path: string, reason: ConfidenceReason): 
 export function incomingRuleConfidence(result: IncomingExtraction): FieldConfidenceMap {
   const map: FieldConfidenceMap = {};
 
+  // --- Belegart und Waehrung (Review 04.10.2026, E1/E2) ---------------------
+  //
+  // Beides entscheidet ueber Vorzeichen und Gueltigkeit **jedes** Betrags: Eine
+  // Gutschrift, die als Rechnung gilt, bucht in die falsche Richtung (Spec 22);
+  // ein Pfund-Betrag, der als Euro gilt, ist schlicht ein anderer Betrag.
+  if (result.documentKind === null) {
+    mark(map, "documentKind", "missing");
+  } else if (mapDocumentKind(result.documentKind) === null) {
+    mark(map, "documentKind", "unknown_document_kind");
+  }
+
+  const currency = mapCurrency(result.currency);
+  if (result.currency === null) mark(map, "currency", "missing");
+  else if (currency === "foreign") mark(map, "currency", "foreign_currency");
+  else if (currency === "unknown") mark(map, "currency", "foreign_currency");
+
   // --- Der Lieferant -------------------------------------------------------
   if (result.supplier.name === null) mark(map, "supplier.name", "missing");
 
   /**
    * USt-IdNr. **oder** Steuernummer — § 14 Abs. 4 Nr. 2 UStG verlangt eines
    * von beiden, nicht beides. Markiert werden deshalb erst dann beide Felder,
-   * wenn **keines** da ist: Ein Lieferant, der nur seine Steuernummer angibt,
-   * ist vollstaendig, und ihn zu markieren wuerde das Review mit Rauschen
-   * fuellen, das niemand aufloesen kann.
-   *
-   * Zugleich ist das der Fall, den der Nutzer sehen **muss**: Ohne eines der
-   * beiden Merkmale ist der Vorsteuerabzug gefaehrdet, und der Beleg faellt
-   * in Spec 20 ohnehin als `missing_field` auf.
+   * wenn **keines** da ist.
    */
   if (result.supplier.vatId === null && result.supplier.taxNumber === null) {
     mark(map, "supplier.vatId", "missing");
     mark(map, "supplier.taxNumber", "missing");
   }
 
+  // Review E5: Form und Pruefziffer. Gerade die IBAN ist das Feld, das ein
+  // praepariertes Dokument (unsichtbarer Text) verfaelschen will — sie darf
+  // nicht nur am Zwei-Pass-Vergleich haengen.
+  if (result.supplier.iban !== null && !isValidIban(result.supplier.iban)) {
+    mark(map, "supplier.iban", "invalid_iban");
+  }
+  if (result.supplier.vatId !== null && !isValidVatId(result.supplier.vatId)) {
+    mark(map, "supplier.vatId", "invalid_vat_id");
+  }
+  if (result.buyer.vatId !== null && !isValidVatId(result.buyer.vatId)) {
+    mark(map, "buyer.vatId", "invalid_vat_id");
+  }
+
   // --- Die Nummer des Lieferanten -----------------------------------------
-  //
-  // Anders als auf der Ausgangsseite ist sie hier **Pflicht**: Sie bildet mit
-  // dem Lieferanten den Duplikatschluessel (Spec 20). Fehlt sie, laesst sich
-  // derselbe Beleg zweimal erfassen, ohne dass es auffaellt.
+  // Pflicht: Sie bildet mit dem Lieferanten den Duplikatschluessel (Spec 20).
   if (result.externalNumber === null) mark(map, "externalNumber", "missing");
 
   // --- Datumsfelder --------------------------------------------------------
@@ -82,76 +111,89 @@ export function incomingRuleConfidence(result: IncomingExtraction): FieldConfide
     if (value !== null && readDate(value) === null) mark(map, field, "not_a_date");
   }
 
+  // --- Zahlen im Format des Belegs (Review E4) ----------------------------
+  //
+  // Das Format wird **einmal je Beleg** aus seinen eindeutigen Zahlen bestimmt.
+  // Ohne das liest `1,500` sich als 1,5 — und weil Positionen und Summen
+  // desselben Belegs gleich falsch waeren, schluege keine Gegenprobe an.
+  const format = detectNumberFormat([
+    ...result.lines.flatMap((line) => [line.quantity, line.unitPrice, line.taxRate, line.lineNet]),
+    ...result.taxBreakdown.flatMap((group) => [group.rate, group.basisAmount, group.taxAmount]),
+    ...Object.values(result.documentTotals ?? {}),
+  ]);
+
+  /** Liest einen Wert und markiert, was ihn unlesbar macht. */
+  const read = (raw: string | null, path: string, required: boolean): Decimal | null => {
+    if (raw === null) {
+      if (required) mark(map, path, "missing");
+      return null;
+    }
+    const reading = readAmount(raw, format);
+    if (reading.kind === "number") return reading.value;
+    mark(
+      map,
+      path,
+      reading.kind === "ambiguous"
+        ? "ambiguous_number"
+        : reading.kind === "foreign_currency"
+          ? "foreign_currency"
+          : "not_a_number",
+    );
+    return null;
+  };
+
   // --- Positionen ----------------------------------------------------------
   let lineSum = new Decimal(0);
   let sumIsComplete = result.lines.length > 0;
 
   result.lines.forEach((line, index) => {
-    const quantity = readNumber(line.quantity);
-    const unitPrice = readNumber(line.unitPrice);
-    const taxRate = readNumber(line.taxRate);
+    const quantity = read(line.quantity, `lines.${index}.quantity`, true);
+    const unitPrice = read(line.unitPrice, `lines.${index}.unitPrice`, true);
+    read(line.taxRate, `lines.${index}.taxRate`, true);
+    // Der ausgewiesene Zeilenbetrag wird nur auf Lesbarkeit geprueft; ob er zu
+    // `quantity x unitPrice` passt, entscheidet Spec 20 mit einem Befund.
+    const lineNet = read(line.lineNet, `lines.${index}.lineNet`, false);
 
-    if (line.quantity === null) {
-      mark(map, `lines.${index}.quantity`, "missing");
-    } else if (quantity === null) {
-      mark(map, `lines.${index}.quantity`, "not_a_number");
-    }
-
-    if (line.unitPrice === null) {
-      mark(map, `lines.${index}.unitPrice`, "missing");
-    } else if (unitPrice === null) {
-      mark(map, `lines.${index}.unitPrice`, "not_a_number");
-    }
-
-    if (line.taxRate === null) {
-      mark(map, `lines.${index}.taxRate`, "missing");
-    } else if (taxRate === null) {
-      mark(map, `lines.${index}.taxRate`, "not_a_number");
-    }
-
-    // Der ausgewiesene Zeilenbetrag wird nur auf Lesbarkeit geprueft. Ob er zu
-    // `quantity x unitPrice` passt, entscheidet Spec 20 mit einem Befund am
-    // Beleg — hier waere es eine Markierung an einem Feld, das der Nutzer gar
-    // nicht korrigieren soll: Was auf dem Papier steht, steht dort.
-    if (line.lineNet !== null && readNumber(line.lineNet) === null) {
-      mark(map, `lines.${index}.lineNet`, "not_a_number");
-    }
-
-    if (quantity !== null && unitPrice !== null) {
+    // Review E6: Fuer die Summe zaehlt der **ausgewiesene** Zeilenbetrag. Er
+    // enthaelt Positionsrabatte und Basismengen, die das Schema nicht kennt;
+    // `Menge x Preis` ist nur der Ersatz, wenn er fehlt.
+    if (lineNet !== null) {
+      lineSum = lineSum.plus(lineNet);
+    } else if (quantity !== null && unitPrice !== null) {
       lineSum = lineSum.plus(quantity.times(unitPrice));
     } else {
-      // Eine unlesbare Zeile macht die Summe unvollstaendig — die Gegenprobe
-      // unten waere dann eine Aussage ueber eine Zahl, die es nicht gibt.
       sumIsComplete = false;
     }
   });
 
   // --- Steueraufschluesselung ---------------------------------------------
   result.taxBreakdown.forEach((group, index) => {
-    if (group.rate !== null && readNumber(group.rate) === null) {
-      mark(map, `taxBreakdown.${index}.rate`, "not_a_number");
-    }
-    if (group.basisAmount !== null && readNumber(group.basisAmount) === null) {
-      mark(map, `taxBreakdown.${index}.basisAmount`, "not_a_number");
-    }
-    if (group.taxAmount !== null && readNumber(group.taxAmount) === null) {
-      mark(map, `taxBreakdown.${index}.taxAmount`, "not_a_number");
+    const rate = read(group.rate, `taxBreakdown.${index}.rate`, false);
+    read(group.basisAmount, `taxBreakdown.${index}.basisAmount`, false);
+    read(group.taxAmount, `taxBreakdown.${index}.taxAmount`, false);
+
+    // Review E3: Die Kategorie bildet eine feste Tabelle aus Satz und
+    // Vermerk. Laesst sie sich nicht eindeutig bilden, wird der Satz markiert
+    // — geraten wird sie nicht (davon haengt der Steuerschluessel ab, Spec 22).
+    if (rate !== null && mapTaxCategory(rate, [group.exemptionReason, result.taxNotes]) === null) {
+      mark(map, `taxBreakdown.${index}.rate`, "unknown_tax_category");
     }
   });
 
+  // --- Ausgewiesene Summen -------------------------------------------------
+  for (const [key, value] of Object.entries(result.documentTotals ?? {})) {
+    read(value, `documentTotals.${key}`, false);
+  }
+
   // --- Gegenprobe gegen die gelieferte Nettosumme (016) --------------------
   //
-  // Verglichen wird gegen `lineTotal` (BT-106), weil die Positionen netto
-  // sind. Der Bruttobetrag taugt dafuer nicht: Er enthaelt Steuer, und dieses
-  // Modul rechnet keine Steuer — es vergleicht zwei bereits vorhandene Zahlen.
-  //
-  // Markiert werden die **Positionen**, nicht die gelieferte Summe. Die Summe
-  // ist Belegbestandteil und wird aufbewahrt, wie sie ist (Spec 17); was der
-  // Nutzer im Review korrigieren kann und soll, sind die gelesenen Positionen.
-  const documentNet = readNumber(result.documentTotals?.lineTotal ?? null);
+  // Markiert werden die **Positionen**, nicht die gelieferte Summe: Die Summe
+  // ist Belegbestandteil und wird aufbewahrt, wie sie ist (Spec 17).
+  const documentNetRaw = result.documentTotals?.lineTotal ?? null;
+  const documentNet = documentNetRaw === null ? null : readAmount(documentNetRaw, format);
 
-  if (sumIsComplete && documentNet !== null) {
-    const deviation = lineSum.minus(documentNet).abs();
+  if (sumIsComplete && documentNet?.kind === "number") {
+    const deviation = lineSum.minus(documentNet.value).abs();
 
     if (deviation.greaterThan(TOLERANCE)) {
       result.lines.forEach((_, index) => {
@@ -177,6 +219,9 @@ export function incomingScalarFields(
   result: IncomingExtraction,
 ): Array<{ path: string; value: string | null }> {
   const fields: Array<{ path: string; value: string | null }> = [
+    { path: "documentKind", value: result.documentKind },
+    { path: "currency", value: result.currency },
+    { path: "taxNotes", value: result.taxNotes },
     { path: "externalNumber", value: result.externalNumber },
     { path: "issueDate", value: result.issueDate },
     { path: "serviceDate", value: result.serviceDate },
