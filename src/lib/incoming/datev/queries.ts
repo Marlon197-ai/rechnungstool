@@ -33,8 +33,16 @@ export async function getDatevSettings(supabase: Supabase, organizationId: strin
   };
 }
 
-/** Obergrenze je Vorschau/Lauf — dieselbe wie in der RPC. */
+/** Obergrenze je Lauf — dieselbe wie in der RPC. */
 export const MAX_EXPORT_INVOICES = 200;
+
+/**
+ * Wie viele freigegebene Belege die Vorschau durchsieht (Review Spec 22, L4).
+ * Bisher war das dieselbe Zahl wie die Laufgrenze: Hingen 200 dauerhaft
+ * ausgeschlossene Belege (z. B. „bitte manuell buchen“), erschien kein neuer
+ * mehr, und ein Lauf mit einem neueren Beleg scheiterte an `not_found`.
+ */
+export const MAX_CANDIDATE_SCAN = 2000;
 
 const EXPORT_COLUMNS = [
   "id",
@@ -45,10 +53,11 @@ const EXPORT_COLUMNS = [
   "grand_total:document_grand_total::text",
   "tax_breakdown",
   "document_allowance_charges",
+  "file_sha256",
   "suppliers(name, supplier_accounts(creditor_account, expense_account))",
   "incoming_invoice_accounts(creditor_account, expense_account)",
   "incoming_invoice_lines(position, tax_rate::text, line_net::text, quantity::text, unit_price::text, price_base_quantity::text, allowance_total::text, charge_total::text)",
-  "import_jobs!import_jobs_incoming_invoice_id_fkey(id, organization_id, kind, file_type, source_path)",
+  "import_jobs!import_jobs_incoming_invoice_id_fkey(id, organization_id, kind, file_type, source_path, file_sha256)",
 ].join(", ");
 
 type ExportRow = {
@@ -60,6 +69,7 @@ type ExportRow = {
   grand_total: string | null;
   tax_breakdown: unknown;
   document_allowance_charges: unknown;
+  file_sha256: string | null;
   suppliers: {
     name: string;
     supplier_accounts: { creditor_account: string; expense_account: string } | Array<{ creditor_account: string; expense_account: string }> | null;
@@ -81,6 +91,7 @@ type ExportRow = {
     kind: string;
     file_type: "pdf" | "markdown" | "xml" | null;
     source_path: string | null;
+    file_sha256: string | null;
   }>;
 };
 
@@ -92,12 +103,24 @@ function one<T>(value: T | T[] | null | undefined): T | null {
   return value ?? null;
 }
 
-/** Die Quelldatei eines Belegs: der erste Eingangs-Job mit nachgerechnetem Pfad. */
-export function sourceOf(row: Pick<ExportRow, "import_jobs">) {
+/**
+ * Die Quelldatei eines Belegs: der Eingangs-Job mit nachgerechnetem Pfad **und
+ * demselben Fingerabdruck wie der Beleg** (Review Spec 22, L1). Ein Job, dessen
+ * Datei nicht die geprueft-gespeicherte ist, ist keine Quelle — auch wenn er
+ * am Beleg haengt. Der Lauf hasht die geladenen Bytes zusaetzlich nach.
+ */
+export function sourceOf(row: Pick<ExportRow, "import_jobs" | "file_sha256">) {
+  if (!row.file_sha256) return null;
   const job = row.import_jobs.find(
-    (j) => j.kind === "incoming_invoice" && (j.file_type === "xml" || j.file_type === "pdf") && isExpectedSourcePath(j),
+    (j) =>
+      j.kind === "incoming_invoice" &&
+      (j.file_type === "xml" || j.file_type === "pdf") &&
+      j.file_sha256 === row.file_sha256 &&
+      isExpectedSourcePath(j),
   );
-  return job ? { path: job.source_path as string, extension: job.file_type as "xml" | "pdf" } : null;
+  return job
+    ? { path: job.source_path as string, extension: job.file_type as "xml" | "pdf", sha256: row.file_sha256 }
+    : null;
 }
 
 function toInput(row: ExportRow): BookingInput {
@@ -140,7 +163,10 @@ function toInput(row: ExportRow): BookingInput {
   };
 }
 
-export type ExportCandidate = { input: BookingInput; source: { path: string; extension: "xml" | "pdf" } | null };
+export type ExportCandidate = {
+  input: BookingInput;
+  source: { path: string; extension: "xml" | "pdf"; sha256: string } | null;
+};
 
 /**
  * Alle freigegebenen Belege des Mandanten (oder die Auswahl `ids`), als
@@ -158,7 +184,8 @@ export async function loadExportCandidates(
     .eq("organization_id", organizationId)
     .eq("status", "approved")
     .order("issue_date", { ascending: true })
-    .limit(MAX_EXPORT_INVOICES);
+    .order("id", { ascending: true })
+    .limit(MAX_CANDIDATE_SCAN);
   if (error) return null;
 
   const wanted = ids ? new Set(ids) : null;
@@ -214,7 +241,25 @@ export async function getInvoiceAccounts(invoiceId: string, organizationId: stri
   };
   const supplierAccounts = one(row.suppliers?.supplier_accounts);
   const override = one(row.incoming_invoice_accounts);
+
+  // Review Spec 22 (L3): Fuer einen exportierten Beleg gilt die Aufzeichnung
+  // des Laufs, nicht der heutige Lieferanten-Standard (der ist absichtlich
+  // nicht eingefroren — er gilt fuer kuenftige Belege).
+  let exported: { creditorAccount: string; expenseAccount: string; exportId: string } | null = null;
+  if (row.status === "exported") {
+    const { data: item } = await supabase
+      .from("datev_export_items")
+      .select("creditor_account, expense_account, export_id")
+      .eq("incoming_invoice_id", invoiceId)
+      .eq("organization_id", organizationId)
+      .maybeSingle();
+    if (item) {
+      exported = { creditorAccount: item.creditor_account, expenseAccount: item.expense_account, exportId: item.export_id };
+    }
+  }
+
   return {
+    exported,
     status: row.status,
     supplierId: row.supplier_id,
     supplierName: row.suppliers?.name ?? null,

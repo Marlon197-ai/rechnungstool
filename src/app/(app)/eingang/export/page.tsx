@@ -9,7 +9,7 @@ import { formatDate, formatDateTime, formatEuro, formatRate } from "@/lib/invoic
 import { DATEV_EXCLUSION_TEXT } from "@/lib/incoming/labels";
 import { EXTF_WRITER } from "@/lib/incoming/datev/extf";
 import { previewExport } from "@/lib/incoming/datev/preview";
-import { getDatevSettings, listDatevExports, loadExportCandidates } from "@/lib/incoming/datev/queries";
+import { getDatevSettings, listDatevExports, loadExportCandidates, MAX_EXPORT_INVOICES } from "@/lib/incoming/datev/queries";
 import { FORMAT_UNAVAILABLE_MESSAGE } from "@/lib/incoming/datev/run";
 import { TAX_KEY_TABLE } from "@/lib/incoming/datev/tax-keys";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
@@ -35,10 +35,16 @@ export default async function DatevExportPage() {
     listDatevExports(activeOrg.id),
   ]);
 
-  const preview = previewExport(
-    (candidates ?? []).map((c) => c.input),
-    { chart: settings?.chartOfAccounts ?? "SKR03", taxKeys: TAX_KEY_TABLE },
-  );
+  const context = { chart: settings?.chartOfAccounts ?? "SKR03", taxKeys: TAX_KEY_TABLE } as const;
+  const all = previewExport((candidates ?? []).map((c) => c.input), context);
+  // Ein Lauf umfasst hoechstens MAX_EXPORT_INVOICES Belege. Summen und Auswahl
+  // zeigen genau diesen naechsten Lauf; der Rest wird ausdruecklich genannt
+  // statt still abgeschnitten (Review Spec 22, L4).
+  const preview = {
+    ...previewExport(all.exportable.slice(0, MAX_EXPORT_INVOICES).map((e) => e.input), context),
+    excluded: all.excluded,
+  };
+  const deferred = Math.max(0, all.exportable.length - MAX_EXPORT_INVOICES);
 
   const formatMissing = EXTF_WRITER === null || TAX_KEY_TABLE.version === null;
   const blocked = !settings
@@ -136,6 +142,11 @@ export default async function DatevExportPage() {
         ) : null}
 
         {rows.length > 0 ? <DatevExportForm rows={rows} blocked={blocked} /> : null}
+        {deferred > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            {deferred} weitere exportierbare Belege folgen im nächsten Lauf (höchstens {MAX_EXPORT_INVOICES} je Lauf).
+          </p>
+        ) : null}
 
         {preview.excluded.length > 0 ? (
           <div className="flex flex-col gap-2">

@@ -201,4 +201,6 @@ export const DATEV_EXCLUSION_TEXT: Record<string, string> = {
   zero_amount: "Beleg ohne Betrag",
   tax_key_unknown: "Kein abgestimmter Steuerschlüssel für Steuerkategorie und -satz",
   not_found: "Beleg ist nicht (mehr) freigegeben",
+  source_mismatch: "Die Belegdatei weicht vom geprüften Original ab",
+  package_too_large: "Das Paket wäre zu groß — bitte weniger Belege auswählen",
 };

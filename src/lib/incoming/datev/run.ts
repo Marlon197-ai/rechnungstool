@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { createClient } from "@/lib/supabase/server";
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
@@ -59,6 +59,20 @@ const DEFAULTS: RunDependencies = {
   newId: randomUUID,
 };
 
+/**
+ * Obergrenze der Belegdateien je Lauf (Review Spec 22, K1). Das Paket wird im
+ * Prozess gebaut und als **eine** Datei abgelegt; der Bucket nimmt hoechstens
+ * 25 MiB je Datei (Spec 07). 20 MiB Rohdaten lassen Luft fuer Stapel und
+ * ZIP-Verwaltung und begrenzen den Speicher je Lauf — bisher bis zu 200 × 10 MiB.
+ */
+export const MAX_EXPORT_BYTES = 20 * 1024 * 1024;
+
+/** Bucket-Grenze aus Spec 07 — das fertige Paket muss darunter bleiben. */
+const BUCKET_FILE_LIMIT = 25 * 1024 * 1024;
+
+const TOO_LARGE_MESSAGE =
+  "Das DATEV-Paket wäre zu groß (höchstens 20 MB Belegdateien je Lauf). Bitte weniger Belege auswählen; der Rest folgt im nächsten Lauf. Es wurde nichts exportiert.";
+
 export const FORMAT_UNAVAILABLE_MESSAGE =
   "Der DATEV-Export ist noch gesperrt: Das Dateiformat wird erst nach der offiziellen DATEV-Formatbeschreibung gebaut, und die Steuerschlüssel sind mit dem Steuerberater abzustimmen.";
 
@@ -111,17 +125,33 @@ export async function runDatevExport(
     });
   }
 
-  // Belegdateien, unveraendert aus dem Storage.
+  // Belegdateien, unveraendert aus dem Storage. Die Summe wird beim Laden
+  // gezaehlt; ueber der Grenze bricht der Lauf ab, bevor mehr in den Speicher
+  // kommt (Review Spec 22, K1).
   const documents: PackageDocument[] = [];
+  let totalBytes = 0;
   for (const candidate of candidates) {
     if (!candidate.source) return fail(409, "source_missing", "Zu einem Beleg fehlt die Quelldatei.");
     const { data, error } = await supabase.storage.from(ARTIFACT_BUCKET).download(candidate.source.path);
     if (error || !data) return fail(502, "storage_unreadable", "Eine Belegdatei ist derzeit nicht abrufbar. Es wurde nichts exportiert.");
+    if (totalBytes + data.size > MAX_EXPORT_BYTES) {
+      return fail(413, "package_too_large", TOO_LARGE_MESSAGE);
+    }
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    totalBytes += bytes.byteLength;
+    // Review Spec 22 (L1): Ins Paket kommt nur die Datei, die geprueft und
+    // gespeichert wurde — gemessen am Fingerabdruck des Belegs, nicht an der
+    // Verknuepfung, ueber die sie gefunden wurde.
+    if (createHash("sha256").update(bytes).digest("hex") !== candidate.source.sha256) {
+      return fail(409, "source_mismatch", "Eine Belegdatei weicht vom geprüften Original ab. Es wurde nichts exportiert.", {
+        excluded: [{ invoiceId: candidate.input.invoiceId, reason: "source_mismatch" }],
+      });
+    }
     documents.push({
       invoiceId: candidate.input.invoiceId,
       documentId: candidate.input.documentId,
       extension: candidate.source.extension,
-      bytes: new Uint8Array(await data.arrayBuffer()),
+      bytes,
     });
   }
 
@@ -136,6 +166,10 @@ export async function runDatevExport(
     return fail(422, "package_failed", "Das DATEV-Paket ließ sich nicht vollständig erzeugen. Es wurde nichts exportiert.", {
       excluded: pkg.failures.map((f) => ({ invoiceId: f.invoiceId, reason: f.code })),
     });
+  }
+
+  if (pkg.bytes.byteLength > BUCKET_FILE_LIMIT) {
+    return fail(413, "package_too_large", TOO_LARGE_MESSAGE);
   }
 
   const exportId = deps.newId();

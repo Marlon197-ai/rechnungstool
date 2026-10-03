@@ -88,15 +88,21 @@ begin
   -- ==========================================================================
   -- S5 — Import-Job auf fremden Beleg
   -- ==========================================================================
+  -- Seit Review Spec 22 (L1) setzt die Verknuepfung nur das Einlesen (Marke
+  -- `incoming.linking_job`). Hier wird sie simuliert, damit die Pruefung den
+  -- Fremdschluessel trifft und nicht schon den Riegel aus L1.
+  job := gen_random_uuid();
+  perform set_config('incoming.linking_job', job::text, true);
   blockiert := false;
   begin
-    insert into public.import_jobs (organization_id, kind, file_type, incoming_invoice_id)
-    values (org_a, 'incoming_invoice', 'xml', inv_b);
+    insert into public.import_jobs (id, organization_id, kind, file_type, incoming_invoice_id)
+    values (job, org_a, 'incoming_invoice', 'xml', inv_b);
   exception when foreign_key_violation then blockiert := true; end;
   if not blockiert then raise exception 'FAIL S5a: Import-Job verweist auf fremden Beleg'; end if;
 
-  insert into public.import_jobs (organization_id, kind, file_type, incoming_invoice_id)
-  values (org_a, 'incoming_invoice', 'xml', inv_new) returning id into job;
+  insert into public.import_jobs (id, organization_id, kind, file_type, incoming_invoice_id)
+  values (job, org_a, 'incoming_invoice', 'xml', inv_new);
+  perform set_config('incoming.linking_job', '', true);
 
   -- ==========================================================================
   -- S3 — Loeschen nur vor der ersten Pruefung

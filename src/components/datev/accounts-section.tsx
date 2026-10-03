@@ -10,10 +10,17 @@ export async function AccountsSection({ invoiceId, organizationId }: { invoiceId
   if (!accounts || accounts.status === "rejected") return null;
 
   const exported = accounts.status === "exported";
-  const effective = {
-    creditorAccount: accounts.override?.creditorAccount ?? accounts.supplierDefault?.creditorAccount ?? null,
-    expenseAccount: accounts.override?.expenseAccount ?? accounts.supplierDefault?.expenseAccount ?? null,
-  };
+  // Exportiert: die Konten aus dem Lauf (Review Spec 22, L3) — nicht der
+  // heutige Lieferanten-Standard, der sich seither geaendert haben kann.
+  const effective = exported
+    ? {
+        creditorAccount: accounts.exported?.creditorAccount ?? null,
+        expenseAccount: accounts.exported?.expenseAccount ?? null,
+      }
+    : {
+        creditorAccount: accounts.override?.creditorAccount ?? accounts.supplierDefault?.creditorAccount ?? null,
+        expenseAccount: accounts.override?.expenseAccount ?? accounts.supplierDefault?.expenseAccount ?? null,
+      };
 
   return (
     <section className="border-border bg-surface-1 ring-elevated flex flex-col gap-4 rounded-xl border p-5" aria-labelledby="accounts-heading">
@@ -23,7 +30,7 @@ export async function AccountsSection({ invoiceId, organizationId }: { invoiceId
         </h2>
         <p className="text-muted-foreground text-sm tabular-nums">
           Gilt: Kreditor {effective.creditorAccount ?? "—"} · Aufwand {effective.expenseAccount ?? "—"}
-          {exported ? " · mit dem Export festgeschrieben" : ""}
+          {exported ? " · so exportiert (aus dem DATEV-Lauf)" : ""}
         </p>
       </div>
 
