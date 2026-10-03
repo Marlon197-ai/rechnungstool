@@ -177,25 +177,9 @@ export async function validateIncomingInvoice(
 ): Promise<{ code: string | null; error: string | null }> {
   const startedAt = Date.now();
 
-  const { data: job } = await supabase
-    .from("import_jobs")
-    .select("id, organization_id, file_type, source_path")
-    .eq("incoming_invoice_id", invoiceId)
-    .eq("organization_id", organizationId)
-    .eq("kind", "incoming_invoice")
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (!job?.source_path || !isExpectedSourcePath(job) || (job.file_type !== "pdf" && job.file_type !== "xml")) {
-    return { code: "source_missing", error: "Zu diesem Beleg fehlt die Quelldatei." };
-  }
-
-  const bytes = await download(supabase, job.source_path);
-  if (!bytes) return { code: "storage_unreadable", error: "Die Quelldatei ist nicht lesbar." };
-
-  const read = await readIncomingFile(bytes, job.file_type);
-  if (!read.ok) return { code: read.code, error: read.reason };
+  const source = await readSourceOf(supabase, invoiceId, organizationId);
+  if (!source.ok) return { code: source.code, error: source.error };
+  const { job, read } = source;
 
   let findings: ValidationFinding[];
   try {
@@ -242,6 +226,48 @@ export async function validateIncomingInvoice(
   });
 
   return { code: null, error: null };
+}
+
+/** Die Quelldatei eines Belegs laden und lesen (Stufe 2 und Neupruefung). */
+async function readSourceOf(supabase: Supabase, invoiceId: string, organizationId: string) {
+  const { data: job } = await supabase
+    .from("import_jobs")
+    .select("id, organization_id, file_type, source_path")
+    .eq("incoming_invoice_id", invoiceId)
+    .eq("organization_id", organizationId)
+    .eq("kind", "incoming_invoice")
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (!job?.source_path || !isExpectedSourcePath(job) || (job.file_type !== "pdf" && job.file_type !== "xml")) {
+    return { ok: false as const, code: "source_missing", error: "Zu diesem Beleg fehlt die Quelldatei." };
+  }
+
+  const bytes = await download(supabase, job.source_path);
+  if (!bytes) return { ok: false as const, code: "storage_unreadable", error: "Die Quelldatei ist nicht lesbar." };
+
+  const read = await readIncomingFile(bytes, job.file_type);
+  if (!read.ok) return { ok: false as const, code: read.code, error: read.reason };
+
+  return { ok: true as const, job, read };
+}
+
+/**
+ * Nur die Pruefstufe (Spec 20/21) erneut — ohne KoSIT. Nach einer manuellen
+ * Bestellzuordnung aendert sich am Dokument nichts, also auch nichts an der
+ * Formatpruefung; die Pruefungen dagegen muessen neu laufen (Spec 21).
+ */
+export async function recheckIncomingInvoice(
+  supabase: Supabase,
+  invoiceId: string,
+  organizationId: string,
+): Promise<{ code: string | null; error: string | null }> {
+  const source = await readSourceOf(supabase, invoiceId, organizationId);
+  if (!source.ok) return { code: source.code, error: source.error };
+
+  const checks = await applyIncomingChecks(supabase, invoiceId, organizationId, source.read.invoice);
+  return checks.ok ? { code: null, error: null } : { code: checks.code, error: checks.error };
 }
 
 async function download(supabase: Supabase, path: string): Promise<Uint8Array | null> {

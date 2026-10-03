@@ -162,6 +162,8 @@ function lineOf(item: XmlNode, index: number) {
 
   return {
     position: index + 1,
+    articleNumber: text(child(item, "SpecifiedTradeProduct"), "SellerAssignedID"),
+    orderLineReference: text(child(agreement, "BuyerOrderReferencedDocument"), "LineID"),
     description: text(child(item, "SpecifiedTradeProduct"), "Name") ?? "",
     quantity: decimalField(ownText(billed), `${label}: Menge (BT-129)`, SCALE.quantity),
     unitCode: attr(billed, "unitCode"),

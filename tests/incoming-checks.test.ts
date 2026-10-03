@@ -25,6 +25,8 @@ const OWN = "Muster Handel GmbH";
 
 function line(overrides: Partial<IncomingLine> & Pick<IncomingLine, "position">): IncomingLine {
   return {
+    articleNumber: null,
+    orderLineReference: null,
     description: "Leistung",
     quantity: "1",
     unitCode: "C62",

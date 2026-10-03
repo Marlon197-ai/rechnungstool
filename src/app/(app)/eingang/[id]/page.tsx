@@ -7,6 +7,8 @@ import { FindingsList } from "@/components/incoming/findings-list";
 import { IncomingStatus } from "@/components/incoming/incoming-status";
 import { RevalidateForm } from "@/components/incoming/revalidate-form";
 import { DecisionPanel } from "@/components/incoming/decision-panel";
+import { PoMatchSection } from "@/components/incoming/po-match-section";
+import { getMatchView } from "@/lib/incoming/po-queries";
 import { formatDate, formatDateTime, formatEuro } from "@/lib/invoice/format";
 import { DOCUMENT_TYPE_LABEL, REJECTION_REASON_LABEL, SOURCE_LABEL } from "@/lib/incoming/labels";
 import { getIncomingInvoice, type IncomingDetail } from "@/lib/incoming/queries";
@@ -45,6 +47,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const canRevalidate = ["extracted", "checked", "needs_review"].includes(invoice.status);
   const decidable = invoice.status === "checked" || invoice.status === "needs_review";
   const blockers = approvalBlockers(invoice);
+  const matchView = await getMatchView(invoice.id, activeOrg.id, invoice.supplier_key, invoice.purchase_order_id);
   const servicePeriod =
     invoice.service_period_start && invoice.service_period_end
       ? `${formatDate(invoice.service_period_start)} – ${formatDate(invoice.service_period_end)}`
@@ -160,6 +163,8 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         <span className="text-right tabular-nums">{euro(invoice.document_due_payable)}</span>
         <span className="text-muted-foreground col-span-2 pt-1 text-xs">Wie im Beleg ausgewiesen, nicht nachgerechnet.</span>
       </section>
+
+      <PoMatchSection invoice={invoice} view={matchView} editable={canRevalidate} />
 
       <section className="border-border bg-surface-1 ring-elevated flex flex-col gap-4 rounded-xl border p-5" aria-labelledby="findings-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">

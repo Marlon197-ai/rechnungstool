@@ -101,6 +101,18 @@ const FINDING_TEXT: Record<string, string> = {
   duplicate_suspected: "Verdacht: gleicher Lieferant und Betrag in kurzem Abstand, aber andere Nummer.",
   duplicate_check_not_possible: "Die Duplikatprüfung ist ohne Lieferantenschlüssel oder Rechnungsnummer nicht durchführbar.",
   duplicate_original_rejected: "Der Erstbeleg wurde abgelehnt. Dieser Beleg rückt nicht automatisch nach — bitte prüfen.",
+
+  // Spec 21 — Bestellabgleich
+  po_missing: "Zu dieser Rechnung gibt es keine Bestellung.",
+  po_reference_unknown: "Die Bestellnummer auf der Rechnung ist unbekannt.",
+  po_assigned_by_amount: "Bestellung über Lieferant und Summe vorgeschlagen — bitte bestätigen oder ändern.",
+  po_ambiguous: "Mehrere Bestellungen kommen in Frage; keine wurde zugeordnet.",
+  po_assigned_not_found: "Die manuell zugeordnete Bestellung existiert nicht mehr.",
+  po_supplier_mismatch: "Die Bestellung gehört zu einem anderen Lieferanten.",
+  po_line_unmatched: "Diese Position ließ sich keiner Bestellposition zuordnen.",
+  po_price_deviation: "Der Einzelpreis weicht über die Toleranz hinaus von der Bestellung ab.",
+  po_over_invoiced: "Mehr berechnet als bestellt (inkl. bereits freigegebener Teilrechnungen).",
+  po_line_quantity_missing: "Die Position hat keine Menge; der Mengenabgleich ist nicht möglich.",
 };
 
 export function findingText(code: string): string {
@@ -134,4 +146,41 @@ export const REJECTION_REASON_LABEL: Record<RejectionReason, string> = {
   missing_mandatory_data: "Pflichtangaben fehlen — Korrektur angefordert",
   not_ordered: "Nicht bestellt oder nicht erhalten",
   other: "Sonstiges (Erläuterung erforderlich)",
+};
+
+// ---------------------------------------------------------------------------
+// Bestellabgleich (Spec 21)
+// ---------------------------------------------------------------------------
+
+export const PURCHASE_ORDER_STATUS_LABEL: Record<"open" | "partially_invoiced" | "closed", string> = {
+  open: "Offen",
+  partially_invoiced: "Teilweise berechnet",
+  closed: "Vollständig berechnet",
+};
+
+export const PO_MATCH_STATUS_LABEL: Record<"matched" | "partial" | "mismatch" | "no_po", string> = {
+  matched: "Passt zur Bestellung",
+  partial: "Teilweise zugeordnet",
+  mismatch: "Abweichung zur Bestellung",
+  no_po: "Keine Bestellung",
+};
+
+export const MATCHED_BY_LABEL: Record<string, string> = {
+  order_line_reference: "Bestellposition",
+  article_number: "Artikelnummer",
+  description: "Beschreibung",
+};
+
+/** Fehlercodes des Bestellimports (Zeile/Feld/Code, nie Zellinhalt). */
+export const SYNC_PROBLEM_TEXT: Record<string, string> = {
+  invalid_number: "keine gültige Zahl",
+  invalid_date: "kein gültiges Datum",
+  inconsistent_header: "Kopfangabe weicht innerhalb der Bestellung ab",
+  wrong_column_count: "falsche Spaltenanzahl",
+  missing: "fehlt",
+  too_long: "zu lang",
+  invalid_format: "ungültiges Format",
+  invalid: "ungültig",
+  order_line_in_use: "Position ist bereits einer Rechnung zugeordnet und kann nicht entfallen",
+  order_not_saved: "Bestellung konnte nicht gespeichert werden",
 };

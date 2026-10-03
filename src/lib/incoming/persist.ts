@@ -81,6 +81,8 @@ export function toPersistPayload(invoice: IncomingInvoice, profileId: string | n
     } satisfies Columns<TablesInsert<"incoming_invoices">>,
     lines: invoice.lines.map((line) => ({
       position: line.position,
+      article_number: line.articleNumber,
+      order_line_reference: line.orderLineReference,
       description: line.description,
       quantity: line.quantity,
       unit_code: line.unitCode,

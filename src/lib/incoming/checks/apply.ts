@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
+import { applyPurchaseOrderMatch } from "@/lib/incoming/checks/po";
 import { runIncomingChecks } from "@/lib/incoming/checks/run";
 import type { DuplicateCandidate } from "@/lib/incoming/checks/types";
 import { supplierKey, type IncomingInvoice, type IncomingStatus } from "@/lib/incoming/schema";
@@ -41,6 +42,11 @@ export async function applyIncomingChecks(
     if (error instanceof GateSecretMissingError) return { ok: false, code: "gate_secret_missing", error: error.message };
     throw error;
   }
+
+  // Spec 21: Bestellabgleich zuerst — seine `po_mismatch`-Befunde muessen
+  // stehen, wenn `apply_incoming_checks` den Status aus allen Befunden ableitet.
+  const po = await applyPurchaseOrderMatch(supabase, invoiceId, organizationId, invoice, token);
+  if (!po.ok) return po;
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")

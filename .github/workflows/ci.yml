@@ -351,6 +351,16 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/20-incoming-checks.test.sql
 
+      # Spec 21. Bestellungen und Abgleich: Sync atomar und idempotent, die
+      # Mandantengrenze auch bei manueller Zuordnung per PostgREST, das Gate auf
+      # dem Abgleichsergebnis, der abgeleitete Bestellstatus (auch zurueck nach
+      # Ablehnung), eingefrorene Matches nach der Freigabe, protokollierte
+      # Toleranzen. Setzt sein Gate-Secret selbst, ROLLBACK am Ende.
+      - name: SQL-Test 21 — Eingang, Bestellabgleich
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/21-purchase-orders.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

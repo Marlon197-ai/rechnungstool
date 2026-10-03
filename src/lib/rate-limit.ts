@@ -179,3 +179,6 @@ export const EXPORT_LIMIT: RateLimitOptions = { limit: 20, windowSeconds: 300 };
  */
 export const INCOMING_ADVANCE_LIMIT: RateLimitOptions = { limit: 60, windowSeconds: 300 };
 export const INCOMING_VALIDATE_LIMIT: RateLimitOptions = { limit: 30, windowSeconds: 300 };
+
+/** Bestellimport (Spec 21): wenige Laeufe genuegen; jeder schreibt bis zu 5000 Zeilen. */
+export const PO_IMPORT_LIMIT: RateLimitOptions = { limit: 10, windowSeconds: 300 };

@@ -5,7 +5,9 @@ import { refresh } from "next/cache";
 import { getSessionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveOrg } from "@/lib/tenant/active-org";
-import { validateIncomingInvoice } from "@/lib/incoming/stage";
+import { recheckIncomingInvoice, validateIncomingInvoice } from "@/lib/incoming/stage";
+import { toDecimal } from "@/lib/invoice/money";
+import { numeric } from "@/lib/supabase/numeric";
 import { checkRateLimit, INCOMING_VALIDATE_LIMIT } from "@/lib/rate-limit";
 import { REJECTION_REASONS, type RejectionReason } from "@/lib/incoming/labels";
 
@@ -189,4 +191,103 @@ export async function acknowledgeIncomingFinding(
 
   refresh();
   return { status: "success", message: "Quittiert." };
+}
+
+// ---------------------------------------------------------------------------
+// Bestellabgleich (Spec 21)
+// ---------------------------------------------------------------------------
+
+/**
+ * Zuordnung zu einer Bestellung manuell setzen (`purchaseOrderId`) oder
+ * ausdruecklich loesen (leer). Danach laufen die Pruefungen neu — ohne KoSIT,
+ * am Dokument hat sich nichts geaendert.
+ *
+ * Eine fremde Bestellung laesst sich auch hier nicht setzen: Der
+ * zusammengesetzte Fremdschluessel `(purchase_order_id, organization_id)`
+ * weist sie ab, egal was im Formular steht.
+ */
+export async function assignPurchaseOrder(
+  _prev: IncomingActionState,
+  formData: FormData,
+): Promise<IncomingActionState> {
+  const ctx = await context();
+  if ("status" in ctx) return ctx;
+
+  const invoiceId = idFrom(formData, "invoiceId");
+  if (!invoiceId) return { status: "error", message: "Kein Beleg ausgewählt." };
+
+  const raw = formData.get("purchaseOrderId");
+  const purchaseOrderId = raw === "" || raw === null ? null : idFrom(formData, "purchaseOrderId");
+  if (raw !== "" && raw !== null && !purchaseOrderId) {
+    return { status: "error", message: "Ungültige Bestellung." };
+  }
+
+  const { data, error } = await ctx.supabase
+    .from("incoming_invoices")
+    .update({ purchase_order_id: purchaseOrderId, po_assignment: "manual" })
+    .eq("id", invoiceId)
+    .eq("organization_id", ctx.organizationId)
+    .in("status", ["extracted", "checked", "needs_review"])
+    .select("id");
+
+  if (error) return { status: "error", message: "Die Zuordnung ließ sich nicht speichern." };
+  if (!data || data.length === 0) {
+    return { status: "error", message: "Der Beleg ist in diesem Zustand nicht mehr änderbar." };
+  }
+
+  const rechecked = await recheckIncomingInvoice(ctx.supabase, invoiceId, ctx.organizationId);
+  refresh();
+
+  if (rechecked.error) return { status: "error", message: `Zuordnung gespeichert, Prüfung fehlgeschlagen: ${rechecked.error}` };
+  return {
+    status: "success",
+    message: purchaseOrderId ? "Bestellung zugeordnet, Prüfung erneut ausgeführt." : "Zuordnung gelöst, Prüfung erneut ausgeführt.",
+  };
+}
+
+/** Prozent bzw. Euro aus dem Formular — Komma oder Punkt, nie `parseFloat`. */
+function toleranceValue(formData: FormData, field: string, max: string): string | null {
+  const raw = formData.get(field);
+  if (typeof raw !== "string") return null;
+  const value = raw.trim().replace(",", ".");
+  if (!/^\d{1,10}(\.\d{1,4})?$/.test(value)) return null;
+  return toDecimal(value).lessThanOrEqualTo(toDecimal(max)) ? value : null;
+}
+
+/** Toleranzen des Mandanten (Spec 21). Jede Aenderung protokolliert die Datenbank. */
+export async function updatePurchaseOrderTolerances(
+  _prev: IncomingActionState,
+  formData: FormData,
+): Promise<IncomingActionState> {
+  const ctx = await context();
+  if ("status" in ctx) return ctx;
+
+  const priceRelative = toleranceValue(formData, "priceRelative", "100");
+  const priceAbsolute = toleranceValue(formData, "priceAbsolute", "1000000");
+  const quantityRelative = toleranceValue(formData, "quantityRelative", "100");
+
+  if (priceRelative === null || priceAbsolute === null || quantityRelative === null) {
+    return {
+      status: "error",
+      message: "Bitte gültige Werte eingeben: Prozent zwischen 0 und 100, Betrag zwischen 0 und 1.000.000 €.",
+    };
+  }
+  if ((priceAbsolute.split(".")[1] ?? "").length > 2) {
+    return { status: "error", message: "Der Betrag hat höchstens zwei Nachkommastellen." };
+  }
+
+  const { error } = await ctx.supabase.from("purchase_order_tolerances").upsert(
+    {
+      organization_id: ctx.organizationId,
+      price_relative: numeric(priceRelative),
+      price_absolute: numeric(priceAbsolute),
+      quantity_relative: numeric(quantityRelative),
+    },
+    { onConflict: "organization_id" },
+  );
+
+  if (error) return { status: "error", message: "Die Toleranzen ließen sich nicht speichern." };
+
+  refresh();
+  return { status: "success", message: "Toleranzen gespeichert. Sie gelten ab der nächsten Prüfung." };
 }

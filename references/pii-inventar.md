@@ -215,7 +215,10 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `id` | aufbewahren | § 147 Abs. 1 Nr. 4 AO i. V. m. § 14b Abs. 1 UStG: empfangene Rechnungen 10 Jahre. |
 | `issue_date` | aufbewahren | Rechnungsdatum, § 14 Abs. 4 Nr. 3 UStG. |
 | `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `po_assignment` | aufbewahren | Ob die Zuordnung automatisch oder von Hand entstand, GoBD-Nachvollziehbarkeit. |
+| `po_match_status` | aufbewahren | Ergebnis des Bestellabgleichs, GoBD-Nachvollziehbarkeit der Rechnungspruefung. |
 | `profile_id` | aufbewahren | Profilkennung des Belegs (ZUGFeRD-/XRechnung-URN), Bestandteil der aufbewahrten Aufzeichnung. |
+| `purchase_order_id` | aufbewahren | Zuordnung zur Bestellung, GoBD-Nachvollziehbarkeit der Rechnungspruefung. |
 | `purchase_order_reference` | aufbewahren | Bestellnummer (BT-13), Grundlage des Abgleichs und Bestandteil des Belegs. |
 | `received_at` | aufbewahren | Eingangszeitpunkt des Belegs, GoBD. |
 | `rejected_at` | aufbewahren | Zeitpunkt der Ablehnung, GoBD. |
@@ -237,12 +240,14 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
 | `allowance_total` | aufbewahren | Positionsnachlass (BG-27), Bestandteil des Belegs. |
+| `article_number` | aufbewahren | Artikelnummer des Ausstellers (BT-155), Bestandteil des Belegs. |
 | `charge_total` | aufbewahren | Positionszuschlag (BG-28), Bestandteil des Belegs. |
 | `created_at` | aufbewahren | Entstehungszeitpunkt der Position. |
 | `description` | aufbewahren | Leistungsbeschreibung, § 14 Abs. 4 Nr. 5 UStG. |
 | `id` | aufbewahren | Positionen sind Bestandteil des aufbewahrungspflichtigen Belegs. |
 | `incoming_invoice_id` | aufbewahren | Zuordnung zum Beleg. |
 | `line_net` | aufbewahren | Positionsbetrag, Bestandteil des Belegs. |
+| `order_line_reference` | aufbewahren | Bezug auf die Bestellposition (BT-132), Bestandteil des Belegs. |
 | `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
 | `position` | aufbewahren | Bestandteil des Belegs. |
 | `price_base_quantity` | aufbewahren | Basismenge des Preises (BT-149), Bestandteil des Belegs. |
@@ -267,7 +272,93 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `legal_basis` | keine pii | Norm aus fester Struktur (UStG/UStDV/EN 16931); der CHECK haelt Dokumentinhalt heraus. |
 | `organization_id` | aufbewahren | Zuordnung des Pruefvermerks zum Mandanten. |
 | `related_incoming_invoice_id` | aufbewahren | Verkettung zweier Belege (Duplikat), GoBD-Nachvollziehbarkeit. |
+| `related_purchase_order_id` | aufbewahren | Verweis eines Pruefvermerks auf eine Bestellung, GoBD-Nachvollziehbarkeit. |
 | `severity` | aufbewahren | Schwere des Pruefvermerks, GoBD-Nachvollziehbarkeit. |
+
+Spec 21 (Bestellungen & Abgleich). Bestellungen sind Wiedergaben abgesandter Geschäftsbriefe (§ 147 Abs. 1 Nr. 3 AO); das Toleranz-Protokoll hält fest, wer die Prüfregeln geändert hat.
+
+## `public.purchase_orders`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | keine pii | Entstehungszeitpunkt des Datensatzes. |
+| `external_id` | aufbewahren | Kennung der Bestellung in der Quelle; Wiedergabe eines abgesandten Geschaeftsbriefs, § 147 Abs. 1 Nr. 3 AO. |
+| `id` | keine pii | Technischer Schluessel. |
+| `order_date` | aufbewahren | Bestelldatum, § 147 Abs. 1 Nr. 3 AO. |
+| `order_number` | aufbewahren | Bestellnummer; Wiedergabe eines abgesandten Geschaeftsbriefs, § 147 Abs. 1 Nr. 3 AO. |
+| `order_number_normalized` | aufbewahren | Normalisierte Fassung derselben Nummer; teilt deren Schicksal. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `source` | keine pii | Herkunft der Bestellung (Quelle), Steuerwert ohne Personenbezug. |
+| `status` | keine pii | Abgeleiteter Fakturierungsstand der Bestellung. |
+| `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Lieferanten; teilt deren Schicksal (guidelines 028). |
+| `supplier_name` | aufbewahren | Name des Lieferanten auf der Bestellung, § 147 Abs. 1 Nr. 3 AO. |
+| `supplier_vat_id` | aufbewahren | USt-IdNr. des Lieferanten auf der Bestellung, § 147 Abs. 1 Nr. 3 AO. |
+| `synced_at` | keine pii | Zeitpunkt des letzten inhaltlichen Syncs. |
+
+## `public.purchase_order_lines`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `article_number` | aufbewahren | Artikelnummer auf der Bestellung, § 147 Abs. 1 Nr. 3 AO. |
+| `description` | aufbewahren | Positionstext der Bestellung; kann Namen enthalten. § 147 Abs. 1 Nr. 3 AO. |
+| `id` | keine pii | Technischer Schluessel. |
+| `line_number` | keine pii | Positionsnummer der Bestellung. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `purchase_order_id` | keine pii | Technischer Schluessel. |
+| `quantity` | aufbewahren | Bestellte Menge, § 147 Abs. 1 Nr. 3 AO. |
+| `tax_rate` | keine pii | Steuersatz der Position. |
+| `unit_code` | keine pii | Mengeneinheit (UN/ECE Rec 20). |
+| `unit_price` | aufbewahren | Bestellter Nettopreis, § 147 Abs. 1 Nr. 3 AO. |
+
+## `public.incoming_invoice_po_matches`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | keine pii | Zeitpunkt des Abgleichs. |
+| `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung des Abgleichs zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
+| `incoming_invoice_line_id` | aufbewahren | Zuordnung zur Belegposition, GoBD-Nachvollziehbarkeit. |
+| `matched_by` | keine pii | Woran die Position erkannt wurde; Steuerwert ohne Personenbezug. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `purchase_order_line_id` | aufbewahren | Zuordnung zur Bestellposition, GoBD-Nachvollziehbarkeit. |
+
+## `public.purchase_order_tolerances`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `price_absolute` | keine pii | Konfigurationswert. |
+| `price_relative` | keine pii | Konfigurationswert. |
+| `quantity_relative` | keine pii | Konfigurationswert. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Pruefregeln. |
+
+## `public.purchase_order_tolerance_log`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `changed_at` | keine pii | Zeitpunkt der Aenderung. |
+| `changed_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Pruefregeln (GoBD). |
+| `id` | keine pii | Technischer Schluessel. |
+| `new_values` | keine pii | Neue Konfigurationswerte. |
+| `old_values` | keine pii | Vorherige Konfigurationswerte. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+
+## `public.purchase_order_sync_runs`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_by` | hart loeschen | Nutzerkennung der importierenden Person; Betriebsprotokoll ohne Aufbewahrungspflicht. |
+| `id` | keine pii | Technischer Schluessel. |
+| `orders_created` | keine pii | Zaehler. |
+| `orders_rejected` | keine pii | Zaehler. |
+| `orders_unchanged` | keine pii | Zaehler. |
+| `orders_updated` | keine pii | Zaehler. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `problems` | keine pii | Zeilennummer, Feld und Fehlercode; nie Zellinhalt. |
+| `rows_total` | keine pii | Zaehler. |
+| `source` | keine pii | Herkunft des Laufs. |
+| `started_at` | keine pii | Zeitpunkt des Laufs. |
 
 ## `public.deletion_requests`
 

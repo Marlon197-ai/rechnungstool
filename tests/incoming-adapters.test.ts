@@ -176,6 +176,12 @@ describe("UBL", () => {
     });
     expect(invoice.lines[1]).toMatchObject({ unitPrice: "20.00", priceBaseQuantity: "100", lineNet: "40.00" });
 
+    // Spec 21: die Anker des Positionsabgleichs (BT-155, BT-132)
+    expect(invoice.lines.map((line) => [line.articleNumber, line.orderLineReference])).toEqual([
+      ["ART-100", null],
+      ["ART-200", "2"],
+    ]);
+
     expect(invoice.documentAllowanceCharges).toEqual([
       { kind: "charge", amount: "10.00", category: "S", rate: "19" },
     ]);
@@ -280,7 +286,8 @@ describe("Persistenz-Abbildung", () => {
     expect(payload.invoice.document_grand_total).toBe("380.80");
     expect(payload.invoice.service_period_start).toBe("2026-08-01");
     expect(payload.invoice.purchase_order_reference).toBe("PO-4711");
-    expect(payload.lines[0]).toMatchObject({ position: 1, unit_price: "100.00", allowance_total: "30" });
+    expect(payload.lines[0]).toMatchObject({ position: 1, unit_price: "100.00", allowance_total: "30", article_number: "ART-100" });
+    expect(payload.lines[1]).toMatchObject({ order_line_reference: "2" });
     expect(payload.lines.every((line) => typeof line.line_net === "string")).toBe(true);
   });
 });

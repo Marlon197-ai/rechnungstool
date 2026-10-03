@@ -257,6 +257,18 @@ export const incomingBuyerSchema = z.object({
 export const incomingLineSchema = z.object({
   /** BT-126 LineID. Fortlaufend ab 1, vom Adapter vergeben. */
   position: z.int().min(1).max(MAX_INCOMING_LINES),
+  /**
+   * BT-155 Item Seller's identifier — die Artikelnummer des Lieferanten.
+   * Anker des Positionsabgleichs gegen die Bestellung (Spec 21). `default(null)`:
+   * Quellen, die sie nicht kennen (19, LLM), muessen sie nicht liefern.
+   */
+  articleNumber: boundedText(LIMITS.reference, "Artikelnummer").default(null),
+  /**
+   * BT-132 Referenced purchase order line reference — auf welche
+   * Bestellposition sich die Position bezieht. Der schaerfste Anker des
+   * Positionsabgleichs (Spec 21), wenn der Lieferant ihn setzt.
+   */
+  orderLineReference: boundedText(LIMITS.reference, "Bestellposition").default(null),
   /** BT-153 Item name. */
   description: z
     .string()

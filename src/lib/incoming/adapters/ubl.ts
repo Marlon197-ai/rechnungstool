@@ -152,6 +152,8 @@ function lineOf(line: XmlNode, index: number, isCreditNote: boolean) {
 
   return {
     position: index + 1,
+    articleNumber: text(child(item, "SellersItemIdentification"), "ID"),
+    orderLineReference: text(child(line, "OrderLineReference"), "LineID"),
     description: text(item, "Name") ?? "",
     quantity: decimalField(valueOf(line, isCreditNote ? "CreditedQuantity" : "InvoicedQuantity"), `${label}: Menge (BT-129)`, SCALE.quantity),
     unitCode: attr(quantity, "unitCode"),

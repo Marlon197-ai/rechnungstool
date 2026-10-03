@@ -13,6 +13,12 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-03 — Eingang: Bestellungen & Abgleich (Spec 21) 🚧
+- **Gebaut:** Migration `20261003120000_spec21_purchase_orders.sql` (Bestellungen, Positionen, Zuordnungen, Toleranzen mit Protokoll, Sync-Läufe, `upsert_purchase_order`, `apply_po_match`, abgeleiteter Bestellstatus), `PurchaseOrderSource` mit CSV-Quelle (`csv-parse` 7.0.3, MIT) und Sync, `match.ts` (Decimal, inklusive Toleranzkanten, Überfakturierung über Teilrechnungen), Einhängen vor `apply_incoming_checks`, Seite `/eingang/bestellungen`, Abgleich-Abschnitt und manuelle Zuordnung auf `/eingang/[id]`. BT-155/BT-132 in den Adaptern. Doku `references/erp-adapter.md`.
+- **Entscheidung:** Eine fehlerhafte CSV-Zeile verwirft die ganze Bestellung (kein Kopf mit unvollständigen Positionen). `upsert_purchase_order` ist SECURITY DEFINER mit expliziter Mitgliedschaftsprüfung.
+- **Verifiziert:** `npm test` 386 grün (+52); 17 SQL-Tests grün (neu: 21, in der CI); alle Validation-Szenarien der Spec gegen PostgREST durchgespielt (Doppelimport unverändert, `matched`, Preisabweichung, Überfakturierung `error`, Bestellung `partially_invoiced` → `closed`, `no_po`); typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Offen:** Visual Loop und Browser-E2E (Supabase-Stack nötig).
+
 ## 2026-10-03 — Eingang: Prüfstufe gespeichert, Freigabe & Ablehnung (Spec 20) 🚧
 - **Gebaut:** `checks/apply.ts` (Kontext laden, `apply_incoming_checks`), Einhängen nach der KoSIT-Stufe aus Spec 18, Server Actions Freigeben/Ablehnen/Quittieren, Entscheidungs-Panel und quittierbare Befunde auf `/eingang/[id]`, Listenfilter nach Status und Fehlerbefunden.
 - **Entscheidung:** Geprüft wird der aus der Quelldatei gelesene Beleg, nicht die DB-Zeile — der Lieferanten-Stammsatz wird nicht überschrieben und spiegelt nicht zwingend das Dokument.

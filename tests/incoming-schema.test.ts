@@ -63,6 +63,8 @@ function validInvoice(): IncomingInvoice {
     lines: [
       {
         position: 1,
+        articleNumber: null,
+        orderLineReference: null,
         description: "Wartung Serverschrank",
         quantity: "2",
         unitCode: "HUR",
@@ -76,6 +78,8 @@ function validInvoice(): IncomingInvoice {
       },
       {
         position: 2,
+        articleNumber: null,
+        orderLineReference: null,
         description: "Anfahrtspauschale",
         quantity: "1",
         unitCode: "C62",

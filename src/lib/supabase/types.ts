@@ -211,6 +211,7 @@ export type Database = {
           legal_basis: string | null
           organization_id: string
           related_incoming_invoice_id: string | null
+          related_purchase_order_id: string | null
           severity: Database["public"]["Enums"]["incoming_finding_severity"]
         }
         Insert: {
@@ -225,6 +226,7 @@ export type Database = {
           legal_basis?: string | null
           organization_id: string
           related_incoming_invoice_id?: string | null
+          related_purchase_order_id?: string | null
           severity: Database["public"]["Enums"]["incoming_finding_severity"]
         }
         Update: {
@@ -239,9 +241,17 @@ export type Database = {
           legal_basis?: string | null
           organization_id?: string
           related_incoming_invoice_id?: string | null
+          related_purchase_order_id?: string | null
           severity?: Database["public"]["Enums"]["incoming_finding_severity"]
         }
         Relationships: [
+          {
+            foreignKeyName: "incoming_findings_related_po_fk"
+            columns: ["related_purchase_order_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id", "organization_id"]
+          },
           {
             foreignKeyName: "incoming_invoice_findings_incoming_invoice_id_organization_fkey"
             columns: ["incoming_invoice_id", "organization_id"]
@@ -261,12 +271,14 @@ export type Database = {
       incoming_invoice_lines: {
         Row: {
           allowance_total: number | null
+          article_number: string | null
           charge_total: number | null
           created_at: string
           description: string
           id: string
           incoming_invoice_id: string
           line_net: number | null
+          order_line_reference: string | null
           organization_id: string
           position: number
           price_base_quantity: number | null
@@ -278,12 +290,14 @@ export type Database = {
         }
         Insert: {
           allowance_total?: number | null
+          article_number?: string | null
           charge_total?: number | null
           created_at?: string
           description: string
           id?: string
           incoming_invoice_id: string
           line_net?: number | null
+          order_line_reference?: string | null
           organization_id: string
           position: number
           price_base_quantity?: number | null
@@ -295,12 +309,14 @@ export type Database = {
         }
         Update: {
           allowance_total?: number | null
+          article_number?: string | null
           charge_total?: number | null
           created_at?: string
           description?: string
           id?: string
           incoming_invoice_id?: string
           line_net?: number | null
+          order_line_reference?: string | null
           organization_id?: string
           position?: number
           price_base_quantity?: number | null
@@ -316,6 +332,58 @@ export type Database = {
             columns: ["incoming_invoice_id", "organization_id"]
             isOneToOne: false
             referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      incoming_invoice_po_matches: {
+        Row: {
+          created_at: string
+          id: string
+          incoming_invoice_id: string
+          incoming_invoice_line_id: string
+          matched_by: string
+          organization_id: string
+          purchase_order_line_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          incoming_invoice_id: string
+          incoming_invoice_line_id: string
+          matched_by: string
+          organization_id: string
+          purchase_order_line_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          incoming_invoice_id?: string
+          incoming_invoice_line_id?: string
+          matched_by?: string
+          organization_id?: string
+          purchase_order_line_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incoming_invoice_po_matches_incoming_invoice_id_organizati_fkey"
+            columns: ["incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incoming_invoice_po_matches_incoming_invoice_line_id_organ_fkey"
+            columns: ["incoming_invoice_line_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoice_lines"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incoming_invoice_po_matches_purchase_order_line_id_organiz_fkey"
+            columns: ["purchase_order_line_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_order_lines"
             referencedColumns: ["id", "organization_id"]
           },
         ]
@@ -353,7 +421,10 @@ export type Database = {
           id: string
           issue_date: string | null
           organization_id: string
+          po_assignment: string | null
+          po_match_status: Database["public"]["Enums"]["po_match_status"] | null
           profile_id: string | null
+          purchase_order_id: string | null
           purchase_order_reference: string | null
           received_at: string
           rejected_at: string | null
@@ -404,7 +475,12 @@ export type Database = {
           id?: string
           issue_date?: string | null
           organization_id: string
+          po_assignment?: string | null
+          po_match_status?:
+            | Database["public"]["Enums"]["po_match_status"]
+            | null
           profile_id?: string | null
+          purchase_order_id?: string | null
           purchase_order_reference?: string | null
           received_at?: string
           rejected_at?: string | null
@@ -455,7 +531,12 @@ export type Database = {
           id?: string
           issue_date?: string | null
           organization_id?: string
+          po_assignment?: string | null
+          po_match_status?:
+            | Database["public"]["Enums"]["po_match_status"]
+            | null
           profile_id?: string | null
+          purchase_order_id?: string | null
           purchase_order_reference?: string | null
           received_at?: string
           rejected_at?: string | null
@@ -488,6 +569,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incoming_invoices_purchase_order_fk"
+            columns: ["purchase_order_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id", "organization_id"]
           },
           {
             foreignKeyName: "incoming_invoices_supplier_id_fkey"
@@ -876,6 +964,229 @@ export type Database = {
           },
         ]
       }
+      purchase_order_lines: {
+        Row: {
+          article_number: string | null
+          description: string
+          id: string
+          line_number: number
+          organization_id: string
+          purchase_order_id: string
+          quantity: number
+          tax_rate: number | null
+          unit_code: string | null
+          unit_price: number
+        }
+        Insert: {
+          article_number?: string | null
+          description: string
+          id?: string
+          line_number: number
+          organization_id: string
+          purchase_order_id: string
+          quantity: number
+          tax_rate?: number | null
+          unit_code?: string | null
+          unit_price: number
+        }
+        Update: {
+          article_number?: string | null
+          description?: string
+          id?: string
+          line_number?: number
+          organization_id?: string
+          purchase_order_id?: string
+          quantity?: number
+          tax_rate?: number | null
+          unit_code?: string | null
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_lines_purchase_order_id_organization_id_fkey"
+            columns: ["purchase_order_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_orders"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      purchase_order_sync_runs: {
+        Row: {
+          created_by: string | null
+          id: string
+          orders_created: number
+          orders_rejected: number
+          orders_unchanged: number
+          orders_updated: number
+          organization_id: string
+          problems: NonNullable<Json>
+          rows_total: number
+          source: string
+          started_at: string
+        }
+        Insert: {
+          created_by?: string | null
+          id?: string
+          orders_created?: number
+          orders_rejected?: number
+          orders_unchanged?: number
+          orders_updated?: number
+          organization_id: string
+          problems?: NonNullable<Json>
+          rows_total?: number
+          source: string
+          started_at?: string
+        }
+        Update: {
+          created_by?: string | null
+          id?: string
+          orders_created?: number
+          orders_rejected?: number
+          orders_unchanged?: number
+          orders_updated?: number
+          organization_id?: string
+          problems?: NonNullable<Json>
+          rows_total?: number
+          source?: string
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_sync_runs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_order_tolerance_log: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          id: string
+          new_values: NonNullable<Json>
+          old_values: Json | null
+          organization_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_values: NonNullable<Json>
+          old_values?: Json | null
+          organization_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          id?: string
+          new_values?: NonNullable<Json>
+          old_values?: Json | null
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_tolerance_log_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_order_tolerances: {
+        Row: {
+          organization_id: string
+          price_absolute: number
+          price_relative: number
+          quantity_relative: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          organization_id: string
+          price_absolute?: number
+          price_relative?: number
+          quantity_relative?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          organization_id?: string
+          price_absolute?: number
+          price_relative?: number
+          quantity_relative?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_order_tolerances_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_orders: {
+        Row: {
+          created_at: string
+          external_id: string
+          id: string
+          order_date: string | null
+          order_number: string
+          order_number_normalized: string
+          organization_id: string
+          source: string
+          status: Database["public"]["Enums"]["purchase_order_status"]
+          supplier_key: string
+          supplier_name: string | null
+          supplier_vat_id: string | null
+          synced_at: string
+        }
+        Insert: {
+          created_at?: string
+          external_id: string
+          id?: string
+          order_date?: string | null
+          order_number: string
+          order_number_normalized: string
+          organization_id: string
+          source: string
+          status?: Database["public"]["Enums"]["purchase_order_status"]
+          supplier_key: string
+          supplier_name?: string | null
+          supplier_vat_id?: string | null
+          synced_at?: string
+        }
+        Update: {
+          created_at?: string
+          external_id?: string
+          id?: string
+          order_date?: string | null
+          order_number?: string
+          order_number_normalized?: string
+          organization_id?: string
+          source?: string
+          status?: Database["public"]["Enums"]["purchase_order_status"]
+          supplier_key?: string
+          supplier_name?: string | null
+          supplier_vat_id?: string | null
+          synced_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_orders_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       suppliers: {
         Row: {
           address_line1: string | null
@@ -948,6 +1259,18 @@ export type Database = {
       }
       apply_incoming_validation: {
         Args: { p_findings: Json; p_gate_token: string; p_invoice_id: string }
+        Returns: undefined
+      }
+      apply_po_match: {
+        Args: {
+          p_assignment: string
+          p_findings: Json
+          p_gate_token: string
+          p_invoice_id: string
+          p_match_status: string
+          p_matches: Json
+          p_purchase_order_id: string
+        }
         Returns: undefined
       }
       bootstrap_organization: { Args: { p_name?: string }; Returns: string }
@@ -1044,6 +1367,16 @@ export type Database = {
           tax: number
         }[]
       }
+      upsert_purchase_order: {
+        Args: {
+          p_external_id: string
+          p_header: Json
+          p_lines: Json
+          p_organization_id: string
+          p_source: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       deletion_request_status: "pending" | "cancelled" | "executed"
@@ -1085,6 +1418,8 @@ export type Database = {
         | "other"
       invoice_status: "draft" | "finalized" | "cancelled"
       membership_role: "owner" | "member"
+      po_match_status: "matched" | "partial" | "mismatch" | "no_po"
+      purchase_order_status: "open" | "partially_invoiced" | "closed"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -1256,6 +1591,8 @@ export const Constants = {
       ],
       invoice_status: ["draft", "finalized", "cancelled"],
       membership_role: ["owner", "member"],
+      po_match_status: ["matched", "partial", "mismatch", "no_po"],
+      purchase_order_status: ["open", "partially_invoiced", "closed"],
     },
   },
 } as const
