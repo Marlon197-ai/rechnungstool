@@ -369,6 +369,14 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/21-purchase-orders.test.sql
 
+      # Review 04.10.2026 zu Spec 21 (H1–H3): Ueberfakturierung auch bei vorab
+      # geprueften Teilrechnungen (Entwerten + Mengenpruefung in der Freigabe),
+      # Bestellungen nur ueber den Sync, Toleranzaenderung entwertet Pruefungen.
+      - name: SQL-Test 21b — Bestellabgleich, Review-Befunde
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/21b-purchase-orders-review-fixes.test.sql
+
       # Spec 22. DATEV-Export: ohne Einstellungen gesperrt, `exported` nur ueber
       # den Exportlauf (Gate + Paket im Storage), alles oder nichts, kein
       # zweiter Export, Unveraenderbarkeit von Beleg, Kontierung und Lauf,
