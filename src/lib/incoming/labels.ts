@@ -184,3 +184,20 @@ export const SYNC_PROBLEM_TEXT: Record<string, string> = {
   order_line_in_use: "Position ist bereits einer Rechnung zugeordnet und kann nicht entfallen",
   order_not_saved: "Bestellung konnte nicht gespeichert werden",
 };
+
+// ---------------------------------------------------------------------------
+// DATEV-Export (Spec 22)
+// ---------------------------------------------------------------------------
+
+/** Warum ein freigegebener Beleg nicht in den Export kommt. */
+export const DATEV_EXCLUSION_TEXT: Record<string, string> = {
+  issue_date_missing: "Rechnungsdatum fehlt",
+  accounts_missing: "Kontierung fehlt (Kreditoren- oder Aufwandskonto)",
+  source_missing: "Quelldatei fehlt",
+  tax_breakdown_incomplete: "Steueraufschlüsselung unvollständig",
+  grand_total_missing: "Bruttobetrag fehlt",
+  amount_mismatch: "Nachgerechnete Buchung passt nicht zum Bruttobetrag — bitte manuell buchen",
+  zero_amount: "Beleg ohne Betrag",
+  tax_key_unknown: "Kein abgestimmter Steuerschlüssel für Steuerkategorie und -satz",
+  not_found: "Beleg ist nicht (mehr) freigegeben",
+};

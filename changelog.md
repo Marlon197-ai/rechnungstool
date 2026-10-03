@@ -13,6 +13,20 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-04 — Eingang: DATEV-Export, formatunabhängiger Teil (Spec 22) 🚧
+- **Gebaut:**
+  - Migration `20261004090000_spec22_datev_export.sql`: Einstellungen, Kontierung je Lieferant/Rechnung, Beleg-ID, Exportläufe append-only, Storage-Pfad, RPC `export_incoming_invoices` (Gate, Paket muss liegen, vergleicht Betrag/Konten/Prüfwert, alles oder nichts).
+  - `exported` ist nur noch über den Lauf erreichbar (neuer Trigger; vorher per UPDATE möglich).
+  - `src/lib/incoming/datev/`: Buchungszeilen mit Decimal, Vorschau, Paket, Lauf.
+  - Seiten `/stammdaten/datev` und `/eingang/export`, Kontierung auf `/eingang/[id]`, Routen mit Rate-Limit.
+- **Nicht gebaut, Export deshalb gesperrt:** Schreiber für den Buchungsstapel und die Steuerschlüssel-Tabelle. Die offizielle DATEV-Quelle war von der Egress-Policy gesperrt, und Formatdetails aus dem Gedächtnis verbietet die Spec (guidelines 030).
+- **Verifiziert:**
+  - `npm test` 423 grün (+37).
+  - 18 SQL-Tests grün (neu: 22, in der CI; 17/20 an den neuen Riegel angepasst), mit Gegenproben.
+  - End-to-End mit App-Code gegen PostgREST und Storage-Attrappe: Sperren, Vorschau, Atomarität, Lauf mit byte-gleichen Originalen und stimmendem SHA-256, kein Doppel-Export, Unveränderbarkeit, Storage-Ausfall ohne Festschreibung.
+  - typecheck, lint und build grün; PII-Inventar deckungsgleich.
+- **Offen:** Formatquelle, Steuerschlüssel mit dem Steuerberater, Import-Probe, Visual Loop.
+
 ## 2026-10-03 — Eingang: Bestellungen & Abgleich (Spec 21) 🚧
 - **Gebaut:** Migration `20261003120000_spec21_purchase_orders.sql` (Bestellungen, Positionen, Zuordnungen, Toleranzen mit Protokoll, Sync-Läufe, `upsert_purchase_order`, `apply_po_match`, abgeleiteter Bestellstatus), `PurchaseOrderSource` mit CSV-Quelle (`csv-parse` 7.0.3, MIT) und Sync, `match.ts` (Decimal, inklusive Toleranzkanten, Überfakturierung über Teilrechnungen), Einhängen vor `apply_incoming_checks`, Seite `/eingang/bestellungen`, Abgleich-Abschnitt und manuelle Zuordnung auf `/eingang/[id]`. BT-155/BT-132 in den Adaptern. Doku `references/erp-adapter.md`.
 - **Entscheidung:** Eine fehlerhafte CSV-Zeile verwirft die ganze Bestellung (kein Kopf mit unvollständigen Positionen). `upsert_purchase_order` ist SECURITY DEFINER mit expliziter Mitgliedschaftsprüfung.

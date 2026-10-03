@@ -361,6 +361,15 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/21-purchase-orders.test.sql
 
+      # Spec 22. DATEV-Export: ohne Einstellungen gesperrt, `exported` nur ueber
+      # den Exportlauf (Gate + Paket im Storage), alles oder nichts, kein
+      # zweiter Export, Unveraenderbarkeit von Beleg, Kontierung und Lauf,
+      # Mandantengrenze.
+      - name: SQL-Test 22 — Eingang, DATEV-Export
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22-datev-export.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

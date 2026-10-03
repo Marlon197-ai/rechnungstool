@@ -211,6 +211,11 @@ begin
   end;
   if not blockiert then raise exception 'FAIL 3a: received -> approved war erlaubt'; end if;
 
+  -- Seit Spec 22 setzt `exported` nur der Exportlauf (Marke `incoming.exporting`,
+  -- SQL-Test 22). Hier wird er simuliert, damit die folgenden Pruefungen den
+  -- Guard aus Spec 17 treffen und nicht schon den Export-Riegel.
+  perform set_config('incoming.exporting', inv::text, true);
+
   -- Und der Sprung an der Freigabe vorbei erst recht nicht.
   blockiert := false;
   begin

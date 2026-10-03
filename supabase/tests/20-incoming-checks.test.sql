@@ -294,6 +294,9 @@ begin
   if not blockiert then raise exception 'FAIL 7d: ein freigegebener Beleg wurde neu geprueft'; end if;
 
   -- Exportieren bleibt moeglich (Spec 22).
+  -- Seit Spec 22 setzt `exported` nur der Exportlauf (Marke `incoming.exporting`);
+  -- der Test simuliert ihn, um den Zustand danach zu pruefen.
+  perform set_config('incoming.exporting', inv::text, true);
   update public.incoming_invoices set status = 'exported', exported_at = now() where id = inv;
 
   -- ==========================================================================

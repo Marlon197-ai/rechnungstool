@@ -1,0 +1,178 @@
+import { randomUUID } from "node:crypto";
+
+import { createClient } from "@/lib/supabase/server";
+import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
+import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
+import { numeric } from "@/lib/supabase/numeric";
+import { EXTF_WRITER } from "@/lib/incoming/datev/extf";
+import { logDatevEvent } from "@/lib/incoming/datev/log";
+import { buildDatevPackage, type PackageDocument } from "@/lib/incoming/datev/package";
+import { previewExport } from "@/lib/incoming/datev/preview";
+import { getDatevSettings, loadExportCandidates } from "@/lib/incoming/datev/queries";
+import { TAX_KEY_TABLE } from "@/lib/incoming/datev/tax-keys";
+import type { BookingBatchWriter, ExclusionCode, TaxKeyTable } from "@/lib/incoming/datev/types";
+
+/**
+ * Ein DATEV-Exportlauf (Spec 22).
+ *
+ * ## Reihenfolge — so, dass ein Fehler nichts festschreibt
+ *
+ *   1. Einstellungen, Schreiber, Steuerschluessel-Tabelle vorhanden?
+ *   2. Vorschau ueber genau die Auswahl: Jeder gewaehlte Beleg muss
+ *      exportierbar sein, sonst bricht der Lauf ab (kein stilles Weglassen).
+ *   3. Belegdateien laden, Paket bauen (Schreiber + Originale).
+ *   4. Paket im Storage ablegen ({org}/datev-exports/{lauf}.zip).
+ *   5. `export_incoming_invoices`: prueft alles noch einmal in **einer**
+ *      Transaktion, legt den Lauf an und setzt die Belege auf `exported`.
+ *
+ * Scheitert 1–4, ist in der Datenbank nichts passiert. Scheitert 5, bleibt
+ * hoechstens ein Paket ohne Lauf im Storage liegen — ohne Lauf ist es kein
+ * Export, die Belege bleiben `approved`. Loeschen kann die Nutzersession es
+ * nicht (keine DELETE-Policy, GoBD); es faellt beim Aufraeumen des Admin-Pfads
+ * mit an.
+ */
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+export type DatevExportOutcome =
+  | { ok: true; exportId: string; itemCount: number }
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      error: string;
+      /** Ausschlussgrund (`ExclusionCode`), `not_found` oder ein Code des Schreibers. */
+      excluded?: Array<{ invoiceId: string; reason: ExclusionCode | string }>;
+    };
+
+export type RunDependencies = {
+  writer: BookingBatchWriter | null;
+  taxKeys: TaxKeyTable;
+  now: () => Date;
+  newId: () => string;
+};
+
+const DEFAULTS: RunDependencies = {
+  writer: EXTF_WRITER,
+  taxKeys: TAX_KEY_TABLE,
+  now: () => new Date(),
+  newId: randomUUID,
+};
+
+export const FORMAT_UNAVAILABLE_MESSAGE =
+  "Der DATEV-Export ist noch gesperrt: Das Dateiformat wird erst nach der offiziellen DATEV-Formatbeschreibung gebaut, und die Steuerschlüssel sind mit dem Steuerberater abzustimmen.";
+
+export async function runDatevExport(
+  supabase: Supabase,
+  organizationId: string,
+  ids: readonly string[],
+  deps: RunDependencies = DEFAULTS,
+): Promise<DatevExportOutcome> {
+  const started = Date.now();
+  const fail = (status: number, code: string, error: string, extra?: Partial<DatevExportOutcome>): DatevExportOutcome => {
+    logDatevEvent({ event: "export_failed", organizationId, invoiceCount: ids.length, durationMs: Date.now() - started, errorCode: code });
+    return { ok: false, status, code, error, ...extra } as DatevExportOutcome;
+  };
+
+  logDatevEvent({ event: "export_started", organizationId, invoiceCount: ids.length });
+
+  const settings = await getDatevSettings(supabase, organizationId);
+  if (!settings) {
+    return fail(409, "settings_missing", "Bitte zuerst die DATEV-Einstellungen vollständig hinterlegen.");
+  }
+  if (!deps.writer || deps.taxKeys.version === null) {
+    return fail(503, "format_unavailable", FORMAT_UNAVAILABLE_MESSAGE);
+  }
+
+  let token: string;
+  try {
+    token = incomingChecksGateToken();
+  } catch (error: unknown) {
+    if (error instanceof GateSecretMissingError) return fail(503, "gate_secret_missing", error.message);
+    throw error;
+  }
+
+  const candidates = await loadExportCandidates(supabase, organizationId, ids);
+  if (!candidates) return fail(500, "candidates_unavailable", "Die freigegebenen Belege ließen sich nicht laden.");
+
+  const found = new Set(candidates.map((c) => c.input.invoiceId));
+  const missing = ids.filter((id) => !found.has(id));
+  const preview = previewExport(
+    candidates.map((c) => c.input),
+    { chart: settings.chartOfAccounts, taxKeys: deps.taxKeys },
+  );
+
+  if (missing.length > 0 || preview.excluded.length > 0) {
+    return fail(409, "selection_not_exportable", "Nicht jeder gewählte Beleg ist exportierbar. Bitte die Vorschau neu laden.", {
+      excluded: [
+        ...missing.map((invoiceId) => ({ invoiceId, reason: "not_found" as const })),
+        ...preview.excluded.map((e) => ({ invoiceId: e.input.invoiceId, reason: e.reason })),
+      ],
+    });
+  }
+
+  // Belegdateien, unveraendert aus dem Storage.
+  const documents: PackageDocument[] = [];
+  for (const candidate of candidates) {
+    if (!candidate.source) return fail(409, "source_missing", "Zu einem Beleg fehlt die Quelldatei.");
+    const { data, error } = await supabase.storage.from(ARTIFACT_BUCKET).download(candidate.source.path);
+    if (error || !data) return fail(502, "storage_unreadable", "Eine Belegdatei ist derzeit nicht abrufbar. Es wurde nichts exportiert.");
+    documents.push({
+      invoiceId: candidate.input.invoiceId,
+      documentId: candidate.input.documentId,
+      extension: candidate.source.extension,
+      bytes: new Uint8Array(await data.arrayBuffer()),
+    });
+  }
+
+  const createdAt = deps.now().toISOString();
+  const pkg = await buildDatevPackage(deps.writer, {
+    settings,
+    bookings: preview.exportable.flatMap((e) => e.bookings),
+    documents,
+    createdAt,
+  });
+  if (!pkg.ok) {
+    return fail(422, "package_failed", "Das DATEV-Paket ließ sich nicht vollständig erzeugen. Es wurde nichts exportiert.", {
+      excluded: pkg.failures.map((f) => ({ invoiceId: f.invoiceId, reason: f.code })),
+    });
+  }
+
+  const exportId = deps.newId();
+  const path = `${organizationId}/datev-exports/${exportId}.zip`;
+  const upload = await supabase.storage
+    .from(ARTIFACT_BUCKET)
+    .upload(path, pkg.bytes, { contentType: "application/zip", upsert: false });
+  if (upload.error) {
+    return fail(502, "storage_unavailable", "Das Paket ließ sich nicht im Archiv ablegen. Es wurde nichts exportiert.");
+  }
+
+  const { error } = await supabase.rpc("export_incoming_invoices", {
+    p_export_id: exportId,
+    p_organization_id: organizationId,
+    p_items: preview.exportable.map((e) => ({
+      invoiceId: e.input.invoiceId,
+      grossTotal: e.grossTotal,
+      creditorAccount: e.input.creditorAccount,
+      expenseAccount: e.input.expenseAccount,
+    })),
+    p_format_version: deps.writer.formatVersion,
+    p_tax_key_version: deps.taxKeys.version,
+    p_gross_total: numeric(preview.grossTotal),
+    p_zip_sha256: pkg.sha256,
+    p_gate_token: token,
+  });
+
+  if (error) {
+    return fail(409, "export_rejected", "Die Datenbank hat den Exportlauf abgewiesen. Es wurde nichts exportiert — bitte die Vorschau neu laden.");
+  }
+
+  logDatevEvent({
+    event: "export_succeeded",
+    organizationId,
+    exportId,
+    invoiceCount: preview.exportable.length,
+    durationMs: Date.now() - started,
+  });
+  return { ok: true, exportId, itemCount: preview.exportable.length };
+}

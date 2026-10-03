@@ -8,6 +8,7 @@ import { IncomingStatus } from "@/components/incoming/incoming-status";
 import { RevalidateForm } from "@/components/incoming/revalidate-form";
 import { DecisionPanel } from "@/components/incoming/decision-panel";
 import { PoMatchSection } from "@/components/incoming/po-match-section";
+import { AccountsSection } from "@/components/datev/accounts-section";
 import { getMatchView } from "@/lib/incoming/po-queries";
 import { formatDate, formatDateTime, formatEuro } from "@/lib/invoice/format";
 import { DOCUMENT_TYPE_LABEL, REJECTION_REASON_LABEL, SOURCE_LABEL } from "@/lib/incoming/labels";
@@ -165,6 +166,8 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
       </section>
 
       <PoMatchSection invoice={invoice} view={matchView} editable={canRevalidate} />
+
+      <AccountsSection invoiceId={invoice.id} organizationId={activeOrg.id} />
 
       <section className="border-border bg-surface-1 ring-elevated flex flex-col gap-4 rounded-xl border p-5" aria-labelledby="findings-heading">
         <div className="flex flex-wrap items-start justify-between gap-3">

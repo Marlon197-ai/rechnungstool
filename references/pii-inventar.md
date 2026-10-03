@@ -196,6 +196,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `checks_stale` | keine pii | Steuerwert: ob das Pruefergebnis noch gilt. |
 | `created_at` | aufbewahren | Entstehungszeitpunkt des Datensatzes. |
 | `currency` | aufbewahren | Bestandteil des Belegs. |
+| `datev_document_id` | aufbewahren | Beleg-ID der Verknuepfung Buchung/Beleg im DATEV-Export, GoBD-Nachvollziehbarkeit. |
 | `document_allowance_charges` | aufbewahren | Nachlaesse und Zuschlaege auf Belegebene (BG-20/21), § 14 Abs. 4 Nr. 7 UStG. |
 | `document_allowance_total` | aufbewahren | Ausgewiesener Betrag (BT-107), Bestandteil des Belegs. |
 | `document_charge_total` | aufbewahren | Ausgewiesener Betrag (BT-108), Bestandteil des Belegs. |
@@ -359,6 +360,70 @@ Spec 21 (Bestellungen & Abgleich). Bestellungen sind Wiedergaben abgesandter Ges
 | `rows_total` | keine pii | Zaehler. |
 | `source` | keine pii | Herkunft des Laufs. |
 | `started_at` | keine pii | Zeitpunkt des Laufs. |
+
+## `public.datev_settings`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `chart_of_accounts` | keine pii | Kontenrahmen; Konfigurationswert. |
+| `client_number` | keine pii | Mandantennummer bei der Kanzlei; Konfigurationswert. |
+| `consultant_number` | keine pii | Beraternummer der Kanzlei; Konfigurationswert ohne Personenbezug. |
+| `fiscal_year_start` | keine pii | Beginn des Wirtschaftsjahres; Konfigurationswert. |
+| `gl_account_length` | keine pii | Sachkontenlaenge; Konfigurationswert. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Exporteinstellungen. |
+
+## `public.supplier_accounts`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `creditor_account` | aufbewahren | Kreditorenkonto des Lieferanten; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `expense_account` | aufbewahren | Standard-Aufwandskonto; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `supplier_id` | keine pii | Technischer Schluessel. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Kontierung. |
+
+## `public.incoming_invoice_accounts`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `creditor_account` | aufbewahren | Abweichendes Kreditorenkonto des Belegs; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `expense_account` | aufbewahren | Abweichendes Aufwandskonto des Belegs; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `incoming_invoice_id` | keine pii | Technischer Schluessel. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Kontierung. |
+
+## `public.datev_exports`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | keine pii | Zeitpunkt des Laufs. |
+| `created_by` | aufbewahren | Nutzerkennung der exportierenden Person; pseudonym. GoBD-Nachvollziehbarkeit der Uebergabe. |
+| `format_version` | keine pii | Formatversion des Buchungsstapels. |
+| `gross_total` | aufbewahren | Summen-Pruefwert des Laufs, GoBD-Nachvollziehbarkeit. |
+| `id` | keine pii | Technischer Schluessel. |
+| `item_count` | keine pii | Zaehler. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `settings` | keine pii | Exporteinstellungen zum Zeitpunkt des Laufs; Konfigurationswerte. |
+| `storage_path` | keine pii | Ablageort des Pakets; enthaelt nur Kennungen. |
+| `tax_key_version` | keine pii | Version der Steuerschluessel-Tabelle. |
+| `zip_sha256` | keine pii | Fingerabdruck des abgelegten Pakets. |
+
+## `public.datev_export_items`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `creditor_account` | aufbewahren | Kreditorenkonto zum Zeitpunkt des Exports, § 147 Abs. 1 Nr. 1 AO. |
+| `datev_document_id` | aufbewahren | Beleg-ID im Paket, GoBD-Nachvollziehbarkeit. |
+| `expense_account` | aufbewahren | Aufwandskonto zum Zeitpunkt des Exports, § 147 Abs. 1 Nr. 1 AO. |
+| `export_id` | keine pii | Technischer Schluessel. |
+| `gross_total` | aufbewahren | Bruttobetrag des Belegs im Lauf, § 147 Abs. 1 Nr. 1 AO. |
+| `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung des Laufs zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
+| `organization_id` | keine pii | Technischer Schluessel. |
 
 ## `public.deletion_requests`
 

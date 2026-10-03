@@ -44,12 +44,20 @@ export default async function EingangPage({
         title="Eingang"
         description="Eingehende E-Rechnungen (XRechnung, ZUGFeRD) einlesen und prüfen. Die Datei wird ohne KI gelesen und gegen den KoSIT-Prüfdienst validiert."
         action={
-          <Link
-            href="/eingang/bestellungen"
-            className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            Bestellungen
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/eingang/bestellungen"
+              className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              Bestellungen
+            </Link>
+            <Link
+              href="/eingang/export"
+              className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              DATEV-Export
+            </Link>
+          </div>
         }
       />
 

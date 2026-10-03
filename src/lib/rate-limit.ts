@@ -182,3 +182,10 @@ export const INCOMING_VALIDATE_LIMIT: RateLimitOptions = { limit: 30, windowSeco
 
 /** Bestellimport (Spec 21): wenige Laeufe genuegen; jeder schreibt bis zu 5000 Zeilen. */
 export const PO_IMPORT_LIMIT: RateLimitOptions = { limit: 10, windowSeconds: 300 };
+
+/**
+ * DATEV-Export (Spec 22): laedt bis zu 200 Belegdateien, packt sie und legt das
+ * Paket ab — schwerer als ein Sammel-Download (`EXPORT_LIMIT`), und fachlich
+ * selten. Fuenf Laeufe in fuenf Minuten sind reichlich.
+ */
+export const DATEV_EXPORT_LIMIT: RateLimitOptions = { limit: 5, windowSeconds: 300 };

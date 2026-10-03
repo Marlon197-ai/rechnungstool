@@ -456,3 +456,26 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 **Kosten, bewusst akzeptiert:** Jede Änderung an einer Ableitungsregel kostet einen Blick ins Inventar und gegebenenfalls einen Satz in Spec 16. Das ist billiger als eine Datenschutzerklärung, die die tatsächliche Verarbeitung nicht abbildet.
 
 **Alternativen:** Die IBAN nur als Hash speichern — verworfen, weil der Schlüssel beim Debuggen lesbar bleiben soll und der Hash die Verarbeitung nicht beseitigt, sondern nur verbirgt. Die IBAN-Stufe streichen — verworfen, der Namensfallback spaltet denselben Lieferanten an jedem Tippfehler auf.
+
+## 030 — DATEV-Export: Formatdetails nur aus der offiziellen Quelle, alles andere davor fertig
+
+*Entscheidung vom 04.10.2026 während Spec 22. Ergänzt 024 (vollständig oder gar nicht) und 027.*
+
+**Kontext:** Spec 22 verlangt, dass Aufbau, Felder, Kodierung und Belegverknüpfung des DATEV-Buchungsstapels sowie die Steuerschlüssel aus der **offiziellen DATEV-Entwicklerdokumentation** stammen — nichts aus dem Gedächtnis. Bei der Umsetzung waren `developer.datev.de`, `datev.de` und `apps.datev.de` von der Egress-Policy der Arbeitsumgebung gesperrt; erreichbar waren nur Sekundärquellen (Blogs, Foren). Auf Nutzerentscheidung (04.10.2026) wird der formatunabhängige Teil sofort gebaut.
+
+**Entscheidung:**
+
+1. **Das Dateiformat steckt hinter einer Schnittstelle** (`BookingBatchWriter`, `src/lib/incoming/datev/types.ts`). Alles davor und danach — Kontierung, Buchungszeilen mit Decimal, Vorschau, Paket, Ablage, Exportlauf, RPC — kennt nur fachliche Begriffe (Buchung, Seite, Steuerschlüssel als Wert) und ist ohne Formatquelle baubar und testbar.
+2. **Solange kein Schreiber nach der Quelle gebaut ist, ist der Export gesperrt** (`EXTF_WRITER = null`). Ebenso bei leerer Steuerschlüssel-Tabelle (`TAX_KEY_TABLE.version = null`): Jeder Beleg fällt mit `tax_key_unknown` heraus. Gesperrt heißt: Die Seite sagt es, die Route antwortet 503, und kein Beleg ändert seinen Status.
+3. **Sekundärquellen genügen nicht**, auch nicht als „vorläufig". Ein Buchungsstapel, der beim Steuerberater an einer Feldposition scheitert oder — schlimmer — still falsch übernommen wird, kostet mehr als ein späterer Export.
+4. **`exported` setzt nur der Exportlauf.** Die RPC `export_incoming_invoices` verlangt das Gate-Secret (`incoming_checks`) und ein bereits abgelegtes Paket; ein Trigger weist jeden anderen Weg nach `exported` ab. Die RPC **vergleicht** Betrag, Konten und Prüfwert mit der Datenbank, statt den Werten des Codes zu glauben.
+
+**Warum:** Die Formatfrage ist ein klar abgegrenzter Rest. Wer sie mit dem Rest vermischt, baut entweder auf geratenen Feldpositionen oder wartet mit allem. Die Schnittstelle trennt beides, und die Sperre verhindert, dass der Rest vor dem Format produktiv wird.
+
+**Offen (Vorbedingung für den ersten produktiven Export):**
+- `extf.ts` nach der offiziellen Formatbeschreibung bauen, mit Quelle und Formatversion im Kommentar; Formatprüfung Feld für Feld und Byte-Prüfung der Kodierung.
+- Steuerschlüssel-Tabelle je Kontenrahmen aus der DATEV-Dokumentation befüllen und **mit dem Steuerberater abstimmen**.
+- Genaue Wertebereiche von Berater-/Mandantennummer und Sachkontenlänge aus der Quelle nachziehen (heute Plausibilitätsgrenzen).
+- Import-Probe in einer DATEV-Testumgebung oder beim Steuerberater.
+
+**Alternativen:** Format nach Sekundärquellen bauen und später korrigieren — verworfen (Punkt 3). Spec 22 komplett zurückstellen — verworfen, der formatfreie Teil (Kontierung, Atomarität, Unveränderbarkeit) trägt das meiste Risiko und ist ohne Quelle prüfbar.

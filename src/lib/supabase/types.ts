@@ -44,6 +44,152 @@ export type Database = {
           },
         ]
       }
+      datev_export_items: {
+        Row: {
+          creditor_account: string
+          datev_document_id: string
+          expense_account: string
+          export_id: string
+          gross_total: number
+          id: string
+          incoming_invoice_id: string
+          organization_id: string
+        }
+        Insert: {
+          creditor_account: string
+          datev_document_id: string
+          expense_account: string
+          export_id: string
+          gross_total: number
+          id?: string
+          incoming_invoice_id: string
+          organization_id: string
+        }
+        Update: {
+          creditor_account?: string
+          datev_document_id?: string
+          expense_account?: string
+          export_id?: string
+          gross_total?: number
+          id?: string
+          incoming_invoice_id?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datev_export_items_export_id_organization_id_fkey"
+            columns: ["export_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "datev_exports"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "datev_export_items_incoming_invoice_id_organization_id_fkey"
+            columns: ["incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "datev_export_items_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datev_exports: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          format_version: string
+          gross_total: number
+          id: string
+          item_count: number
+          organization_id: string
+          settings: NonNullable<Json>
+          storage_path: string
+          tax_key_version: string
+          zip_sha256: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          format_version: string
+          gross_total: number
+          id: string
+          item_count: number
+          organization_id: string
+          settings: NonNullable<Json>
+          storage_path: string
+          tax_key_version: string
+          zip_sha256: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          format_version?: string
+          gross_total?: number
+          id?: string
+          item_count?: number
+          organization_id?: string
+          settings?: NonNullable<Json>
+          storage_path?: string
+          tax_key_version?: string
+          zip_sha256?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datev_exports_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datev_settings: {
+        Row: {
+          chart_of_accounts: string
+          client_number: number
+          consultant_number: number
+          fiscal_year_start: string
+          gl_account_length: number
+          organization_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          chart_of_accounts: string
+          client_number: number
+          consultant_number: number
+          fiscal_year_start: string
+          gl_account_length: number
+          organization_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          chart_of_accounts?: string
+          client_number?: number
+          consultant_number?: number
+          fiscal_year_start?: string
+          gl_account_length?: number
+          organization_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datev_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       deletion_requests: {
         Row: {
           cancelled_at: string | null
@@ -191,6 +337,48 @@ export type Database = {
           },
           {
             foreignKeyName: "import_jobs_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incoming_invoice_accounts: {
+        Row: {
+          creditor_account: string | null
+          expense_account: string | null
+          incoming_invoice_id: string
+          organization_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          creditor_account?: string | null
+          expense_account?: string | null
+          incoming_invoice_id: string
+          organization_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          creditor_account?: string | null
+          expense_account?: string | null
+          incoming_invoice_id?: string
+          organization_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incoming_invoice_accounts_incoming_invoice_id_organization_fkey"
+            columns: ["incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incoming_invoice_accounts_organization_id_fkey"
             columns: ["organization_id"]
             isOneToOne: false
             referencedRelation: "organizations"
@@ -402,6 +590,7 @@ export type Database = {
           checks_stale: boolean
           created_at: string
           currency: string
+          datev_document_id: string
           document_allowance_charges: Json | null
           document_allowance_total: number | null
           document_charge_total: number | null
@@ -456,6 +645,7 @@ export type Database = {
           checks_stale?: boolean
           created_at?: string
           currency?: string
+          datev_document_id?: string
           document_allowance_charges?: Json | null
           document_allowance_total?: number | null
           document_charge_total?: number | null
@@ -512,6 +702,7 @@ export type Database = {
           checks_stale?: boolean
           created_at?: string
           currency?: string
+          datev_document_id?: string
           document_allowance_charges?: Json | null
           document_allowance_total?: number | null
           document_charge_total?: number | null
@@ -1187,6 +1378,48 @@ export type Database = {
           },
         ]
       }
+      supplier_accounts: {
+        Row: {
+          creditor_account: string
+          expense_account: string
+          organization_id: string
+          supplier_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          creditor_account: string
+          expense_account: string
+          organization_id: string
+          supplier_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          creditor_account?: string
+          expense_account?: string
+          organization_id?: string
+          supplier_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "supplier_accounts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "supplier_accounts_supplier_id_organization_id_fkey"
+            columns: ["supplier_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
       suppliers: {
         Row: {
           address_line1: string | null
@@ -1310,6 +1543,19 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      export_incoming_invoices: {
+        Args: {
+          p_export_id: string
+          p_format_version: string
+          p_gate_token: string
+          p_gross_total: number
+          p_items: Json
+          p_organization_id: string
+          p_tax_key_version: string
+          p_zip_sha256: string
+        }
+        Returns: Json
       }
       finalize_invoice: {
         Args: {
