@@ -120,6 +120,18 @@ async function readAndPersist(
 
   const payload = toPersistPayload(read.invoice, read.profileId);
 
+  // Seit Review Spec 18 (D2) nur mit Gate: Der Inhalt eines Belegs kommt
+  // ausschliesslich aus einer Datei, die dieser Serverpfad gelesen hat.
+  let token: string;
+  try {
+    token = incomingChecksGateToken();
+  } catch (error: unknown) {
+    if (error instanceof GateSecretMissingError) {
+      return fail(supabase, job, organizationId, "gate_secret_missing", "Der Beleg kann derzeit nicht eingelesen werden.");
+    }
+    throw error;
+  }
+
   const { data, error } = await supabase.rpc("persist_incoming_invoice", {
     p_job_id: job.id,
     // Der Hash wird an den gespeicherten Bytes gebildet, nicht aus der Zeile
@@ -129,6 +141,7 @@ async function readAndPersist(
     p_supplier: payload.supplier,
     p_invoice: payload.invoice,
     p_lines: payload.lines,
+    p_gate_token: token,
   });
 
   const result = data as { status?: string; invoiceId?: string } | null;
@@ -198,9 +211,15 @@ export async function validateIncomingInvoice(
     throw error;
   }
 
+  // Review Spec 18 (D1): Die Datenbank haelt die gespeicherten Zeilen gegen
+  // genau diese Datei. Weichen sie ab, entsteht ein Fehlerbefund — die Pruefung
+  // unten prueft die Datei, freigegeben und exportiert werden die Zeilen.
+  const payload = toPersistPayload(read.invoice, read.profileId);
   const { error } = await supabase.rpc("apply_incoming_validation", {
     p_invoice_id: invoiceId,
     p_findings: findings,
+    p_invoice: payload.invoice,
+    p_lines: payload.lines,
     p_gate_token: token,
   });
 

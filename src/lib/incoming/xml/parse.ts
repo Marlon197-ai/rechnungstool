@@ -32,7 +32,7 @@ export type XmlNode = { readonly [key: string]: unknown };
 
 export type XmlParseResult =
   | { ok: true; root: XmlNode }
-  | { ok: false; code: "xml_malformed"; reason: string };
+  | { ok: false; code: "xml_malformed" | "xml_too_deep"; reason: string };
 
 /** Praefix fuer Attribute im Baum — `@unitCode` statt einer Sonderstruktur. */
 const ATTRIBUTE_PREFIX = "@";
@@ -114,7 +114,24 @@ export function parseInvoiceXml(text: string): XmlParseResult {
     };
   }
 
-  const parsed: unknown = new XMLParser(PARSER_OPTIONS).parse(text);
+  // Der Parser wirft u. a. bei zu tiefer Verschachtelung (Grenze
+  // `maxNestedTags`, Voreinstellung 100 — eine XRechnung kommt mit gut einem
+  // Dutzend Ebenen aus). Der Validator davor laesst solche Dokumente durch.
+  // Eine Ausnahme hier darf die Stufe nicht abbrechen (Review Spec 18, D3):
+  // sie wird ein Code, nie ein 500 mit haengendem Job.
+  let parsed: unknown;
+  try {
+    parsed = new XMLParser(PARSER_OPTIONS).parse(text);
+  } catch (error: unknown) {
+    const tooDeep = error instanceof Error && /nested/i.test(error.message);
+    return {
+      ok: false,
+      code: tooDeep ? "xml_too_deep" : "xml_malformed",
+      reason: tooDeep
+        ? "Die Datei ist zu tief verschachtelt für eine Rechnung."
+        : "Die Datei enthaelt keine auswertbare XML-Struktur.",
+    };
+  }
 
   if (!isNode(parsed)) {
     return {

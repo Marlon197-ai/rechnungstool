@@ -48,6 +48,7 @@ export const SEVERITY_LABEL: Record<IncomingFindingSeverity, string> = {
  * Code selbst — er ist die Regel-ID aus der Norm und damit nachschlagbar.
  */
 const FINDING_TEXT: Record<string, string> = {
+  stored_differs_from_source: "Die gespeicherten Daten weichen von der Quelldatei ab — der Beleg ist nicht freigebbar.",
   validator_unavailable:
     "Der Prüfdienst (KoSIT) war nicht erreichbar. Die Formatprüfung lässt sich erneut anstoßen.",
   zugferd_profile_without_lines:

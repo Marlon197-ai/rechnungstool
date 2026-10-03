@@ -24,6 +24,8 @@ export type ReadFailureCode =
   | EmbeddedXmlFailureCode
   | XmlRejectionCode
   | "xml_malformed"
+  | "xml_too_deep"
+  | "read_failed"
   | "embedded_xml_not_cii";
 
 export type ReadResult =
@@ -70,6 +72,21 @@ export async function incomingXmlOf(
 }
 
 export async function readIncomingFile(
+  bytes: Uint8Array,
+  fileType: IncomingFileType,
+): Promise<ReadResult> {
+  // Vertrag: Lesen wirft nie (Spec 18). Jede unerwartete Ausnahme einer
+  // Bibliothek (PDF, XML) wird ein Code — sonst haengt der Job in `parsing`
+  // und die Route antwortet 500 (Review Spec 18, D3). Die Meldung der
+  // Ausnahme wird nicht weitergereicht; sie kann Dokumentinhalt tragen.
+  try {
+    return await readUnchecked(bytes, fileType);
+  } catch {
+    return { ok: false, code: "read_failed", reason: "Die Datei ließ sich nicht auswerten." };
+  }
+}
+
+async function readUnchecked(
   bytes: Uint8Array,
   fileType: IncomingFileType,
 ): Promise<ReadResult> {

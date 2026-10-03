@@ -23,6 +23,14 @@
 
 begin;
 
+-- Dieser Test prueft die Trigger- und RLS-Schicht als `authenticated`. Seit
+-- Review Spec 18 (D1) darf `authenticated` Inhalt von Belegen und Positionen
+-- nicht mehr direkt schreiben — das prueft `18-incoming-xml.test.sql` (5h–5j).
+-- Damit die Pruefungen hier weiter die Trigger treffen und nicht schon das
+-- fehlende Recht, gilt das alte Recht nur in dieser Transaktion (ROLLBACK).
+grant insert, update on public.incoming_invoices to authenticated;
+grant insert, update, delete on public.incoming_invoice_lines to authenticated;
+
 -- Das Gate-Secret existiert nur in dieser Transaktion.
 insert into private.gate_secrets (name, secret)
 values ('incoming_checks', 'test-secret-incoming-checks-0123456789abcdef')

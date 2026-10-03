@@ -146,13 +146,13 @@ begin
   -- ==========================================================================
   blockiert := false;
   begin
-    perform public.persist_incoming_invoice(j1, hash1, sup, head, lines);
+    perform public.persist_incoming_invoice(j1, hash1, sup, head, lines, v_secret);
   exception when others then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 4a: Persistenz aus Status uploaded angenommen'; end if;
 
   update public.import_jobs set status = 'parsing' where id = j1;
 
-  v_result := public.persist_incoming_invoice(j1, hash1, sup, head, lines);
+  v_result := public.persist_incoming_invoice(j1, hash1, sup, head, lines, v_secret);
   if v_result ->> 'status' <> 'created' then raise exception 'FAIL 4b: %', v_result; end if;
   inv1 := (v_result ->> 'invoiceId')::uuid;
 
@@ -174,7 +174,7 @@ begin
   if cnt <> 1 then raise exception 'FAIL 4f: Job nicht verknuepft'; end if;
 
   -- Idempotenz: zweiter Aufruf, gleicher Beleg, keine weiteren Zeilen
-  v_result := public.persist_incoming_invoice(j1, hash1, sup, head, lines);
+  v_result := public.persist_incoming_invoice(j1, hash1, sup, head, lines, v_secret);
   if (v_result ->> 'invoiceId')::uuid <> inv1 then raise exception 'FAIL 4g: zweiter Aufruf lieferte anderen Beleg'; end if;
   select count(*) into cnt from public.incoming_invoices where organization_id = org_a;
   if cnt <> 1 then raise exception 'FAIL 4h: zweiter Aufruf hat einen weiteren Beleg angelegt'; end if;
@@ -186,31 +186,55 @@ begin
   values (j2, org_a, 'incoming_invoice', 'xml', hash2, 'uploaded');
   update public.import_jobs set status = 'parsing' where id = j2;
   v_result := public.persist_incoming_invoice(j2, hash2, sup,
-                head || '{"external_number":"UBL-2","external_number_normalized":"UBL2"}', '[]');
+                head || '{"external_number":"UBL-2","external_number_normalized":"UBL2"}', '[]', v_secret);
   inv2 := (v_result ->> 'invoiceId')::uuid;
   select count(*) into cnt from public.suppliers where organization_id = org_a;
   if cnt <> 1 then raise exception 'FAIL 4j: Lieferant doppelt angelegt (% Stammsaetze)', cnt; end if;
 
-  -- Dieselbe Datei ueber einen dritten Job: Verweis statt zweitem Beleg
+  -- Review Spec 18, D2: Der Hash muss dem des Uploads entsprechen. Ein Job
+  -- ohne (oder mit anderem) Fingerabdruck nimmt keinen fremden Hash an — so
+  -- liess sich frueher die Duplikatpruefung umgehen. Zwei laufende Jobs mit
+  -- demselben Hash verhindert schon der Unique-Index am Job.
   insert into public.import_jobs (id, organization_id, kind, file_type, status)
   values (j3, org_a, 'incoming_invoice', 'xml', 'uploaded');
   update public.import_jobs set status = 'parsing' where id = j3;
-  v_result := public.persist_incoming_invoice(j3, hash1, sup, head, lines);
-  if v_result ->> 'status' <> 'duplicate' or (v_result ->> 'invoiceId')::uuid <> inv1 then
-    raise exception 'FAIL 4k: gleiche Datei nicht als Duplikat erkannt: %', v_result;
-  end if;
+  blockiert := false;
+  begin
+    perform public.persist_incoming_invoice(j3, hash1, sup, head, lines, v_secret);
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 4k: Hash weicht vom Upload ab und wurde angenommen'; end if;
+
+  -- Review Spec 18, D2: ohne Gate kein Speichern (direkter PostgREST-Aufruf).
+  -- Eigener Job mit passendem Hash, damit nur das Gate fehlt.
+  update public.import_jobs set status = 'failed', error_code = 'probe' where id = j3;
+  insert into public.import_jobs (organization_id, kind, file_type, file_sha256, status)
+  values (org_a, 'incoming_invoice', 'xml', repeat('c', 64), 'uploaded')
+  returning id into j3;
+  update public.import_jobs set status = 'parsing' where id = j3;
+  blockiert := false;
+  begin
+    perform public.persist_incoming_invoice(j3, repeat('c', 64), sup, head, lines, 'geraten');
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 4n: Persistenz ohne Gate angenommen'; end if;
+
+  -- Der Fingerabdruck des Uploads ist unveraenderbar.
+  blockiert := false;
+  begin
+    update public.import_jobs set file_sha256 = repeat('d', 64) where id = j1;
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 4o: file_sha256 des Jobs geaendert'; end if;
 
   -- Ausgehender und fremder Job
   update public.import_jobs set status = 'parsing' where id = j_out;
   blockiert := false;
   begin
-    perform public.persist_incoming_invoice(j_out, hash2, sup, head, lines);
+    perform public.persist_incoming_invoice(j_out, hash2, sup, head, lines, v_secret);
   exception when others then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 4l: Ausgangs-Job wurde zum Eingangsbeleg'; end if;
 
   blockiert := false;
   begin
-    perform public.persist_incoming_invoice(j_b, hash2, sup, head, lines);
+    perform public.persist_incoming_invoice(j_b, hash2, sup, head, lines, v_secret);
   exception when others then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 4m: Job eines fremden Mandanten persistiert'; end if;
 
@@ -219,14 +243,14 @@ begin
   -- ==========================================================================
   blockiert := false;
   begin
-    perform public.apply_incoming_validation(inv1, '[]', 'falsch');
+    perform public.apply_incoming_validation(inv1, '[]', head, lines, 'falsch');
   exception when others then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 5a: Validierungsbefunde ohne Gate ersetzt'; end if;
 
   perform public.apply_incoming_validation(inv1,
     '[{"type":"validation","severity":"error","code":"kosit_br_de_15","fieldPath":null,"legalBasis":null},
       {"type":"validation","severity":"error","code":"kosit_br_co_15","fieldPath":null,"legalBasis":"EN 16931 BR-CO-15"}]',
-    v_secret);
+    head, lines, v_secret);
 
   select count(*) into cnt from public.incoming_invoice_findings where incoming_invoice_id = inv1 and finding_type = 'validation';
   if cnt <> 2 then raise exception 'FAIL 5b: % Validierungsbefunde statt 2', cnt; end if;
@@ -240,7 +264,7 @@ begin
 
   perform public.apply_incoming_validation(inv1,
     '[{"type":"validation","severity":"error","code":"kosit_br_de_15","fieldPath":null,"legalBasis":null}]',
-    v_secret);
+    head, lines, v_secret);
 
   select count(*) into cnt from public.incoming_invoice_findings where incoming_invoice_id = inv1 and finding_type = 'validation';
   if cnt <> 1 then raise exception 'FAIL 5d: Ersetzen hat % Validierungsbefunde hinterlassen', cnt; end if;
@@ -250,7 +274,7 @@ begin
   blockiert := false;
   begin
     perform public.apply_incoming_validation(inv1,
-      '[{"type":"missing_field","severity":"error","code":"x","fieldPath":null,"legalBasis":null}]', v_secret);
+      '[{"type":"missing_field","severity":"error","code":"x","fieldPath":null,"legalBasis":null}]', head, lines, v_secret);
   exception when others then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 5f: fremde Befundart ueber die Validierung geschrieben'; end if;
 
@@ -261,6 +285,60 @@ begin
     if cnt = 0 then blockiert := true; end if;
   exception when others then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 5g: Validierungsbefund direkt geloescht'; end if;
+
+  -- Review Spec 18, D1: Inhalt schreibt nur der Serverpfad ...
+  blockiert := false;
+  begin
+    update public.incoming_invoices set document_grand_total = 99999.00 where id = inv1;
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 5h: Betrag direkt geaendert'; end if;
+
+  blockiert := false;
+  begin
+    insert into public.incoming_invoice_lines (incoming_invoice_id, organization_id, position, description)
+    values (inv1, org_a, 3, 'nachgeschoben');
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 5i: Position direkt angelegt'; end if;
+
+  blockiert := false;
+  begin
+    insert into public.incoming_invoices (organization_id, source, status, external_number)
+    values (org_a, 'xrechnung_cii', 'extracted', 'OHNE-DATEI');
+  exception when insufficient_privilege then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 5j: Beleg ohne Serverpfad angelegt'; end if;
+
+  -- ... und weicht die Zeile trotzdem ab (service_role, Altbestand), meldet
+  -- die Validierung das als Fehler, der die Freigabe sperrt.
+  reset role;
+  update public.incoming_invoices set document_grand_total = 99999.00 where id = inv1;
+  update public.incoming_invoice_lines set line_net = 1.00 where incoming_invoice_id = inv1 and position = 1;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  perform public.apply_incoming_validation(inv1, '[]', head, lines, v_secret);
+  select count(*) into cnt from public.incoming_invoice_findings
+   where incoming_invoice_id = inv1 and code = 'stored_differs_from_source' and severity = 'error';
+  if cnt <> 1 then raise exception 'FAIL 5k: Abweichung DB ↔ Datei nicht gemeldet'; end if;
+
+  -- Nur die Position abweichend: ebenfalls gemeldet.
+  reset role;
+  update public.incoming_invoices set document_grand_total = 380.80 where id = inv1;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.apply_incoming_validation(inv1, '[]', head, lines, v_secret);
+  select count(*) into cnt from public.incoming_invoice_findings
+   where incoming_invoice_id = inv1 and code = 'stored_differs_from_source';
+  if cnt <> 1 then raise exception 'FAIL 5l: abweichende Position nicht gemeldet'; end if;
+
+  -- Wieder deckungsgleich: der Befund verschwindet mit dem naechsten Lauf.
+  reset role;
+  update public.incoming_invoice_lines set line_net = 270.00 where incoming_invoice_id = inv1 and position = 1;
+  perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.apply_incoming_validation(inv1, '[]', head, lines, v_secret);
+  select count(*) into cnt from public.incoming_invoice_findings
+   where incoming_invoice_id = inv1 and code = 'stored_differs_from_source';
+  if cnt <> 0 then raise exception 'FAIL 5m: Befund bleibt trotz Deckungsgleichheit'; end if;
 
   -- ==========================================================================
   -- 6 — RLS: Nutzer B sieht nichts von A
@@ -278,7 +356,7 @@ begin
 
   blockiert := false;
   begin
-    perform public.apply_incoming_validation(inv1, '[]', v_secret);
+    perform public.apply_incoming_validation(inv1, '[]', head, lines, v_secret);
   exception when others then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 6e: fremder Beleg ueber die Validierung veraendert'; end if;
 

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 
+import { readIncomingFile } from "@/lib/incoming/read";
+
 import {
   attr,
   child,
@@ -182,5 +184,29 @@ describe("Zugriff auf den Baum", () => {
     const invoice = child(leer.root, "Invoice");
     expect(text(invoice, "ID")).toBeNull();
     expect(text(invoice, "Note")).toBeNull();
+  });
+});
+
+describe("Review Spec 18, D3: tiefe Verschachtelung", () => {
+  const CII_ROOT =
+    '<?xml version="1.0" encoding="UTF-8"?><rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100">';
+  const deep = (depth: number) =>
+    `${CII_ROOT}${"<a>".repeat(depth)}${"</a>".repeat(depth)}</rsm:CrossIndustryInvoice>`;
+
+  test("1000 Ebenen ergeben einen Code statt einer Ausnahme", () => {
+    const parsed = parseInvoiceXml(deep(1000));
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.code).toBe("xml_too_deep");
+  });
+
+  test("readIncomingFile wirft nie — die Stufe bekommt einen Code", async () => {
+    const result = await readIncomingFile(new TextEncoder().encode(deep(20000)), "xml");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.code).toBe("xml_too_deep");
+  });
+
+  test("auch ein kaputtes PDF wirft nicht", async () => {
+    const result = await readIncomingFile(new TextEncoder().encode("%PDF-1.7\n kaputt"), "pdf");
+    expect(result.ok).toBe(false);
   });
 });

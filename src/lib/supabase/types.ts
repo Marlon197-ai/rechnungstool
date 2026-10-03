@@ -1491,7 +1491,13 @@ export type Database = {
         Returns: Database["public"]["Enums"]["incoming_invoice_status"]
       }
       apply_incoming_validation: {
-        Args: { p_findings: Json; p_gate_token: string; p_invoice_id: string }
+        Args: {
+          p_findings: Json
+          p_gate_token: string
+          p_invoice: Json
+          p_invoice_id: string
+          p_lines: Json
+        }
         Returns: undefined
       }
       apply_po_match: {
@@ -1577,6 +1583,7 @@ export type Database = {
       persist_incoming_invoice: {
         Args: {
           p_file_sha256: string
+          p_gate_token: string
           p_invoice: Json
           p_job_id: string
           p_lines: Json
