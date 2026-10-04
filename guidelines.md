@@ -503,3 +503,18 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 - Import-Probe in einer DATEV-Testumgebung oder beim Steuerberater.
 
 **Alternativen:** Format nach Sekundärquellen bauen und später korrigieren — verworfen (Punkt 3). Spec 22 komplett zurückstellen — verworfen, der formatfreie Teil (Kontierung, Atomarität, Unveränderbarkeit) trägt das meiste Risiko und ist ohne Quelle prüfbar.
+
+## 031 — „Außerhalb des Exports gebucht" ist ein Vermerk, kein Status
+
+*Entscheidung vom 04.10.2026, Review Spec 22 (L4). Ergänzt 030.*
+
+**Kontext:** Ein freigegebener Eingangsbeleg, den der DATEV-Export dauerhaft ausschließt (z. B. `amount_mismatch`), braucht einen Ausweg: Er wird von Hand oder in einem anderen System gebucht. Ohne Aufzeichnung bliebe er `approved` und würde exportiert, sobald er exportierbar wird — eine Doppelbuchung.
+
+**Entscheidung:** Eine eigene, append-only Tabelle `incoming_invoice_manual_bookings` statt eines neuen Werts in `incoming_invoice_status`.
+- Der Beleg bleibt fachlich freigegeben. Alles, was „freigegeben" auswertet (Bestellmengen aus Spec 21, Freigabe-Historie), gilt unverändert.
+- Ab dem Vermerk ist sein Status endgültig: Ein Trigger auf `incoming_invoices` weist jeden Statuswechsel ab, auch den Export.
+- Wer, wann, warum hält die DB fest. Der Vermerk ist nicht änderbar und nicht löschbar; ein Irrtum ist eine Sache für Steuerberater und Admin-Pfad, nicht für die Oberfläche.
+
+**Warum:** Ein neuer Statuswert hätte jede Stelle berührt, die `approved` auswertet (Bestellabgleich, Statusübergänge, Filter), und deren Bedeutung verschoben. Der Vermerk ergänzt nur. Die Sperre gegen den Export sitzt trotzdem in der Datenbank, nicht nur im Filter der Vorschau.
+
+**Alternativen:** Status `booked_externally` — verworfen (siehe oben). Nur ein Hinweis-Feld am Beleg — verworfen, es wäre änderbar und würde den Export nicht sperren.

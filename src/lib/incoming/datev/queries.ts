@@ -58,6 +58,10 @@ const EXPORT_COLUMNS = [
   "incoming_invoice_accounts(creditor_account, expense_account)",
   "incoming_invoice_lines(position, tax_rate::text, line_net::text, quantity::text, unit_price::text, price_base_quantity::text, allowance_total::text, charge_total::text)",
   "import_jobs!import_jobs_incoming_invoice_id_fkey(id, organization_id, kind, file_type, source_path, file_sha256)",
+  // Review Spec 22 (L4): Belege, die ausserhalb des Exports gebucht wurden,
+  // fallen per Anti-Join schon in der Abfrage heraus — sie sollen weder die
+  // Vorschau noch die Durchsichtsgrenze belegen.
+  "incoming_invoice_manual_bookings!left(incoming_invoice_id)",
 ].join(", ");
 
 type ExportRow = {
@@ -183,6 +187,7 @@ export async function loadExportCandidates(
     .select(EXPORT_COLUMNS)
     .eq("organization_id", organizationId)
     .eq("status", "approved")
+    .is("incoming_invoice_manual_bookings", null)
     .order("issue_date", { ascending: true })
     .order("id", { ascending: true })
     .limit(MAX_CANDIDATE_SCAN);
@@ -258,7 +263,15 @@ export async function getInvoiceAccounts(invoiceId: string, organizationId: stri
     }
   }
 
+  const { data: booking } = await supabase
+    .from("incoming_invoice_manual_bookings")
+    .select("reason, note, booked_at")
+    .eq("incoming_invoice_id", invoiceId)
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+
   return {
+    manualBooking: booking ? { reason: booking.reason, note: booking.note, bookedAt: booking.booked_at } : null,
     exported,
     status: row.status,
     supplierId: row.supplier_id,

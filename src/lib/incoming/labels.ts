@@ -204,3 +204,11 @@ export const DATEV_EXCLUSION_TEXT: Record<string, string> = {
   source_mismatch: "Die Belegdatei weicht vom geprüften Original ab",
   package_too_large: "Das Paket wäre zu groß — bitte weniger Belege auswählen",
 };
+
+/** Review Spec 22 (L4): Gruende fuer eine Buchung ausserhalb des Exports. */
+export const MANUAL_BOOKING_REASONS = ["booked_manually", "booked_in_other_system"] as const;
+export type ManualBookingReason = (typeof MANUAL_BOOKING_REASONS)[number];
+export const MANUAL_BOOKING_REASON_LABEL: Record<ManualBookingReason, string> = {
+  booked_manually: "Von Hand gebucht (z. B. durch die Steuerkanzlei)",
+  booked_in_other_system: "In einem anderen System gebucht",
+};

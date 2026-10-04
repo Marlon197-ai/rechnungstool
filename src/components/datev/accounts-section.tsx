@@ -1,5 +1,7 @@
 import { AccountsForm } from "@/components/datev/accounts-form";
 import { getInvoiceAccounts } from "@/lib/incoming/datev/queries";
+import { formatDateTime } from "@/lib/invoice/format";
+import { MANUAL_BOOKING_REASON_LABEL, type ManualBookingReason } from "@/lib/incoming/labels";
 
 /**
  * Kontierung eines Eingangsbelegs (Spec 22). Aenderbar bis `exported`, danach
@@ -34,7 +36,15 @@ export async function AccountsSection({ invoiceId, organizationId }: { invoiceId
         </p>
       </div>
 
-      {!exported && (
+      {accounts.manualBooking ? (
+        <p className="text-sm">
+          Außerhalb des Exports gebucht: {MANUAL_BOOKING_REASON_LABEL[accounts.manualBooking.reason as ManualBookingReason] ?? accounts.manualBooking.reason}
+          {" "}— {accounts.manualBooking.note}
+          <span className="text-muted-foreground"> ({formatDateTime(accounts.manualBooking.bookedAt)})</span>
+        </p>
+      ) : null}
+
+      {!exported && !accounts.manualBooking && (
         <>
           {accounts.supplierId ? (
             <div className="flex flex-col gap-2">

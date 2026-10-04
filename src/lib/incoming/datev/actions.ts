@@ -6,6 +6,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveOrg } from "@/lib/tenant/active-org";
 import { accountNumberSchema, datevSettingsSchema } from "@/lib/incoming/datev/types";
+import { MANUAL_BOOKING_REASONS, type ManualBookingReason } from "@/lib/incoming/labels";
 
 /**
  * Einstellungen und Kontierung des DATEV-Exports (Spec 22). Die Regeln stehen
@@ -153,4 +154,40 @@ export async function saveInvoiceAccounts(_prev: DatevActionState, formData: For
 
   refresh();
   return { status: "success", message: "Kontierung dieser Rechnung gespeichert." };
+}
+
+/**
+ * Beleg ausserhalb des Exports gebucht (Review Spec 22, L4). Endgueltig: Die
+ * Datenbank schliesst ihn danach vom Export aus und friert seinen Status ein;
+ * wer und wann setzt sie selbst.
+ */
+export async function bookOutsideExport(_prev: DatevActionState, formData: FormData): Promise<DatevActionState> {
+  const ctx = await context();
+  if ("status" in ctx) return ctx;
+
+  const invoiceId = idFrom(formData, "invoiceId");
+  if (!invoiceId) return { status: "error", message: "Kein Beleg ausgewählt." };
+
+  const reason = text(formData, "reason");
+  if (!(MANUAL_BOOKING_REASONS as readonly string[]).includes(reason)) {
+    return { status: "error", message: "Bitte einen Grund wählen." };
+  }
+  const note = text(formData, "note");
+  if (note.length === 0 || note.length > 1000) {
+    return { status: "error", message: "Bitte kurz erläutern, wo und wie gebucht wurde (höchstens 1000 Zeichen)." };
+  }
+
+  const { error } = await ctx.supabase.from("incoming_invoice_manual_bookings").insert({
+    incoming_invoice_id: invoiceId,
+    organization_id: ctx.organizationId,
+    reason: reason as ManualBookingReason,
+    note,
+  });
+  if (error) {
+    if (error.code === "23505") return { status: "error", message: "Der Beleg ist bereits als außerhalb des Exports gebucht vermerkt." };
+    return { status: "error", message: "Nur ein freigegebener, nicht exportierter Beleg lässt sich so vermerken." };
+  }
+
+  refresh();
+  return { status: "success", message: "Vermerkt: außerhalb des Exports gebucht. Der Beleg wird nicht mehr exportiert." };
 }

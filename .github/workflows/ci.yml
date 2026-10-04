@@ -394,6 +394,13 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22b-datev-review-fixes.test.sql
 
+      # Review 04.10.2026 zu Spec 22 (L4): „ausserhalb des Exports gebucht" —
+      # nur freigegebene Belege, append-only, Status danach endgueltig.
+      - name: SQL-Test 22c — DATEV-Export, Buchung ausserhalb des Exports
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22c-manual-booking.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

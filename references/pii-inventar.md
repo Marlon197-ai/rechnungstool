@@ -425,6 +425,17 @@ Spec 21 (Bestellungen & Abgleich). Bestellungen sind Wiedergaben abgesandter Ges
 | `incoming_invoice_id` | aufbewahren | Zuordnung des Laufs zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
 | `organization_id` | keine pii | Technischer Schluessel. |
 
+## `public.incoming_invoice_manual_bookings`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `booked_at` | aufbewahren | Zeitpunkt der Aufzeichnung, GoBD. |
+| `booked_by` | aufbewahren | Nutzerkennung der buchenden Person; pseudonym. GoBD-Nachvollziehbarkeit. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit der Buchung. |
+| `note` | aufbewahren | Erlaeuterung zur Buchung ausserhalb des Exports; kann Namen enthalten. § 147 Abs. 1 Nr. 1 AO. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `reason` | keine pii | Grund aus fester Liste. |
+
 ## `public.deletion_requests`
 
 Vollständig `aufbewahren` — nicht aus GoBD, sondern aus der **Rechenschaftspflicht** (Art. 5 Abs. 2 DSGVO): Der Antrag ist der Nachweis, dass und wann gelöscht wurde.

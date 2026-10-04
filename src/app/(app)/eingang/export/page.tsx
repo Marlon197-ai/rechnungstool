@@ -4,6 +4,7 @@ import { ArrowLeft, FileArchive } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { DatevExportForm, type ExportRow } from "@/components/datev/datev-export-form";
+import { ManualBookingForm } from "@/components/datev/manual-booking-form";
 import { createClient } from "@/lib/supabase/server";
 import { formatDate, formatDateTime, formatEuro, formatRate } from "@/lib/invoice/format";
 import { DATEV_EXCLUSION_TEXT } from "@/lib/incoming/labels";
@@ -160,6 +161,9 @@ export default async function DatevExportPage() {
                     {e.input.externalNumber ?? "ohne Nummer"} · {e.input.supplierName ?? "—"}
                   </Link>
                   <span className="text-muted-foreground text-xs">{DATEV_EXCLUSION_TEXT[e.reason] ?? e.reason}</span>
+                  <div className="w-full">
+                    <ManualBookingForm invoiceId={e.input.invoiceId} />
+                  </div>
                 </li>
               ))}
             </ul>

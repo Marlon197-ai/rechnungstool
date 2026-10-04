@@ -524,6 +524,48 @@ export type Database = {
           },
         ]
       }
+      incoming_invoice_manual_bookings: {
+        Row: {
+          booked_at: string
+          booked_by: string | null
+          incoming_invoice_id: string
+          note: string
+          organization_id: string
+          reason: string
+        }
+        Insert: {
+          booked_at?: string
+          booked_by?: string | null
+          incoming_invoice_id: string
+          note: string
+          organization_id: string
+          reason: string
+        }
+        Update: {
+          booked_at?: string
+          booked_by?: string | null
+          incoming_invoice_id?: string
+          note?: string
+          organization_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incoming_invoice_manual_booki_incoming_invoice_id_organiza_fkey"
+            columns: ["incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "incoming_invoice_manual_bookings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incoming_invoice_po_matches: {
         Row: {
           created_at: string

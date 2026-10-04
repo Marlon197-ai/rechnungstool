@@ -79,6 +79,9 @@ function guardMessage(message: string | undefined): string {
   if (message.includes("nach der letzten Pruefung geaendert")) {
     return "Freigabe nicht möglich: Der Beleg wurde nach der letzten Prüfung geändert. Bitte die Prüfung erneut ausführen.";
   }
+  if (message.includes("ausserhalb des Exports gebucht")) {
+    return "Der Beleg ist als außerhalb des Exports gebucht vermerkt; sein Status ist endgültig.";
+  }
   if (message.includes("unzulaessiger Statusuebergang")) return "Der Beleg ist in diesem Zustand nicht mehr änderbar.";
   return "Die Aktion wurde von der Datenbank abgewiesen.";
 }
