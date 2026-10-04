@@ -235,7 +235,7 @@ Bericht `references/review-spec22-2026-10-04.md` (zwei Durchgänge, vier Umsetzu
 | 6 | L4 (Vorschau) | Vorschau über bis zu 2 000 Belege, zeigt genau den nächsten Lauf | `c2bfd33` |
 | 7 | L4 (Status) | Vermerk „außerhalb des Exports gebucht“: append-only, friert den Status ein, Anti-Join in Vorschau und Lauf; guidelines 031; Test `22c` | `97201d2` |
 | 8 | K4 | Änderungsprotokoll `datev_accounting_log` für Einstellungen und Kontierung; Test `22d` | `2619131` |
-| 9 | K3 | Paket nur mit Reservierung ablegen, Aufgeben bei Fehlschlag, Waisen löschen und beim nächsten Lauf aufräumen, Obergrenze 20; guidelines 032; Test `22e` | dieser Commit |
+| 9 | K3 | Paket nur mit Reservierung ablegen, Aufgeben bei Fehlschlag, Waisen löschen und beim nächsten Lauf aufräumen, Obergrenze 20; guidelines 032; Test `22e` | `a4d3af8` |
 
 **K3 im Detail** (Schritte wie oben):
 1. **Probe:** drei ZIPs ohne Lauf abgelegt (Bericht, erster Durchgang).
