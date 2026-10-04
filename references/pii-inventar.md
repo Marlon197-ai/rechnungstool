@@ -436,6 +436,20 @@ Spec 21 (Bestellungen & Abgleich). Bestellungen sind Wiedergaben abgesandter Ges
 | `organization_id` | keine pii | Technischer Schluessel. |
 | `reason` | keine pii | Grund aus fester Liste. |
 
+## `public.datev_accounting_log`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `action` | keine pii | Art der Aenderung aus fester Liste. |
+| `changed_at` | keine pii | Zeitpunkt der Aenderung. |
+| `changed_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit von Exporteinstellungen und Kontierung (GoBD). |
+| `id` | keine pii | Technischer Schluessel. |
+| `new_values` | keine pii | Neue Konfigurationswerte und Kontonummern. |
+| `old_values` | keine pii | Vorherige Konfigurationswerte und Kontonummern. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `subject` | keine pii | Geaenderte Tabelle aus fester Liste. |
+| `subject_id` | keine pii | Technischer Schluessel (Mandant, Lieferant oder Beleg). |
+
 ## `public.deletion_requests`
 
 Vollständig `aufbewahren` — nicht aus GoBD, sondern aus der **Rechenschaftspflicht** (Art. 5 Abs. 2 DSGVO): Der Antrag ist der Nachweis, dass und wann gelöscht wurde.

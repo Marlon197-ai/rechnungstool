@@ -401,6 +401,13 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22c-manual-booking.test.sql
 
+      # Review 04.10.2026 zu Spec 22 (K4): Aenderungsprotokoll fuer
+      # DATEV-Einstellungen und Kontierung, nur fortschreibbar.
+      - name: SQL-Test 22d — DATEV, Aenderungsprotokoll
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22d-accounting-log.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup
