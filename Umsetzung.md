@@ -171,7 +171,7 @@ Bericht `references/review-spec17-2026-10-04.md`.
   2. S4: Schreibsperre in der Lösch-Karenz, für DELETE als RESTRICTIVE-Policy.
   3. S3: Löschen nur vor der ersten Prüfung (`received`/`extracted`), danach nur noch Ablehnen.
   4. Gegenproben: fünf, jede rot.
-- **Behoben (S1, `COMMIT_S1`):** Aussteller-Snapshot am Beleg. Migration `20261005090000_spec17_supplier_snapshot.sql`, Test `17c`. Schritte:
+- **Behoben (S1, `b04e62c`):** Aussteller-Snapshot am Beleg. Migration `20261005090000_spec17_supplier_snapshot.sql`, Test `17c`. Schritte:
   1. **Probe:** Lieferant eines exportierten Belegs ließ sich ändern (Bericht).
   2. **Entscheidung:** Snapshot am Beleg wie bei `buyer_*`, Stammsatz bleibt pflegbar. Kein Nachtragen für Altbestand, weil der heutige Stammsatz nicht ist, was auf dem Beleg stand.
   3. **DB:**
