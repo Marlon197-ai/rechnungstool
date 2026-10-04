@@ -143,6 +143,38 @@ export type Database = {
           },
         ]
       }
+      datev_export_uploads: {
+        Row: {
+          abandoned_at: string | null
+          export_id: string
+          organization_id: string
+          reserved_at: string
+          reserved_by: string
+        }
+        Insert: {
+          abandoned_at?: string | null
+          export_id: string
+          organization_id: string
+          reserved_at?: string
+          reserved_by: string
+        }
+        Update: {
+          abandoned_at?: string | null
+          export_id?: string
+          organization_id?: string
+          reserved_at?: string
+          reserved_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datev_export_uploads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       datev_exports: {
         Row: {
           created_at: string
@@ -1567,6 +1599,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      abandon_datev_export_upload: {
+        Args: {
+          p_export_id: string
+          p_gate_token: string
+          p_organization_id: string
+        }
+        Returns: boolean
+      }
       apply_incoming_checks: {
         Args: {
           p_duplicate_of_id: string
@@ -1666,6 +1706,10 @@ export type Database = {
         Returns: string
       }
       invoice_fingerprint: { Args: { p_invoice_id: string }; Returns: string }
+      list_datev_orphan_uploads: {
+        Args: { p_organization_id: string }
+        Returns: string[]
+      }
       persist_incoming_invoice: {
         Args: {
           p_file_sha256: string
@@ -1680,6 +1724,14 @@ export type Database = {
       replace_invoice_items: {
         Args: { p_invoice_id: string; p_items: Json }
         Returns: number
+      }
+      reserve_datev_export_upload: {
+        Args: {
+          p_export_id: string
+          p_gate_token: string
+          p_organization_id: string
+        }
+        Returns: undefined
       }
       revenue_series: {
         Args: { p_bucket: string; p_from: string; p_org: string; p_to: string }

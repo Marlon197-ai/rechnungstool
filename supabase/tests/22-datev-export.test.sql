@@ -82,6 +82,9 @@ begin
     jsonb_build_object('invoiceId', i1, 'grossTotal', '119.00', 'creditorAccount', '70001', 'expenseAccount', '4930'),
     jsonb_build_object('invoiceId', i2, 'grossTotal', '53.50',  'creditorAccount', '70001', 'expenseAccount', '4940'));
 
+  -- Seit Review Spec 22 (K3) braucht das Ablegen eine Reservierung aus dem
+  -- Serverpfad; die eigenen Pruefungen dazu stehen in 22e.
+  perform public.reserve_datev_export_upload(ex1, org_a, tok);
   insert into storage.objects (bucket_id, name)
   values ('invoices', org_a || '/datev-exports/' || ex1 || '.zip');
 
@@ -241,6 +244,7 @@ begin
   if not blockiert then raise exception 'FAIL 6a: Paket eines festgeschriebenen Laufs ersetzt'; end if;
 
   -- ... und ein neuer Lauf mit denselben Belegen scheitert.
+  perform public.reserve_datev_export_upload(ex3, org_a, tok);
   insert into storage.objects (bucket_id, name)
   values ('invoices', org_a || '/datev-exports/' || ex3 || '.zip');
   blockiert := false;

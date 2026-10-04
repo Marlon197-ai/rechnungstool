@@ -61,12 +61,16 @@ begin
   values (org_a, 1234567, 10001, '2026-01-01', 4, 'SKR03');
   insert into public.supplier_accounts (supplier_id, organization_id, creditor_account, expense_account)
   values (sup, org_a, '70001', '4930');
-  insert into storage.objects (bucket_id, name)
-  values ('invoices', org_a || '/datev-exports/' || ex1 || '.zip'),
-         ('invoices', org_a || '/datev-exports/' || ex2 || '.zip');
 
   perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
   set local role authenticated;
+
+  -- Pakete mit Reservierung ablegen (Review Spec 22, K3).
+  perform public.reserve_datev_export_upload(ex1, org_a, tok);
+  perform public.reserve_datev_export_upload(ex2, org_a, tok);
+  insert into storage.objects (bucket_id, name)
+  values ('invoices', org_a || '/datev-exports/' || ex1 || '.zip'),
+         ('invoices', org_a || '/datev-exports/' || ex2 || '.zip');
 
   perform public.apply_incoming_checks(i_ok, '[]', null, tok);
   perform public.apply_incoming_checks(i_abgelehnt, '[]', null, tok);

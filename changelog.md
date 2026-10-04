@@ -13,6 +13,28 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-04 — Reviews Spec 17–22: Sicherheitsbefunde behoben
+- **Gebaut:** Behebungen aus sechs Reviews, je Review eine Migration und ein SQL-Test in der CI. Die Schritte im Einzelnen stehen in `Umsetzung.md` (Teil 2), Proben und Gegenproben in `references/review-spec17…22-2026-10-04.md`.
+  - Spec 17: S2–S5
+  - Spec 18: D1–D3
+  - Spec 19: E1–E6
+  - Spec 20: G1, G3, A1
+  - Spec 21: H1–H3, H5
+  - Spec 22: K1–K4, L1–L4 — darunter der Vermerk „außerhalb des Exports gebucht“, das Änderungsprotokoll für Kontierung/Einstellungen und die Paket-Reservierung mit Aufräumen verwaister ZIPs
+- **Verifiziert:**
+  - 24 SQL-Tests grün, jeder Fix mit Gegenproben (einzeln entfernt → rot).
+  - `npm test` 471 grün.
+  - Durchläufe mit App-Code gegen PostgREST und Storage-Attrappe.
+  - typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Entscheidungen:** guidelines 029 (Prüfstufe), 031 (Vermerk statt Status), 032 (Ablage nur mit Reservierung, erste eng begrenzte DELETE-Policy im Storage).
+- **Offen:**
+  - Spec 17: S1, N1–N3
+  - Spec 18: D4
+  - Spec 19: Teil 2, E7
+  - Spec 20: G2
+  - Spec 21: H4
+  - Spec 22: A1 (Formatquelle)
+
 ## 2026-10-04 — Eingang: DATEV-Export, formatunabhängiger Teil (Spec 22) 🚧
 - **Gebaut:**
   - Migration `20261004090000_spec22_datev_export.sql`: Einstellungen, Kontierung je Lieferant/Rechnung, Beleg-ID, Exportläufe append-only, Storage-Pfad, RPC `export_incoming_invoices` (Gate, Paket muss liegen, vergleicht Betrag/Konten/Prüfwert, alles oder nichts).

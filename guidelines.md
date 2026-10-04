@@ -518,3 +518,19 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 **Warum:** Ein neuer Statuswert hätte jede Stelle berührt, die `approved` auswertet (Bestellabgleich, Statusübergänge, Filter), und deren Bedeutung verschoben. Der Vermerk ergänzt nur. Die Sperre gegen den Export sitzt trotzdem in der Datenbank, nicht nur im Filter der Vorschau.
 
 **Alternativen:** Status `booked_externally` — verworfen (siehe oben). Nur ein Hinweis-Feld am Beleg — verworfen, es wäre änderbar und würde den Export nicht sperren.
+
+## 032 — Pakete im Export-Ordner: Ablage nur mit Reservierung, Löschen nur für Waisen
+
+*Entscheidung vom 04.10.2026, Review Spec 22 (K3). Ergänzt 030 und die Storage-Regel aus Spec 07 („nur SELECT und INSERT“).*
+
+**Kontext:** Der Exportlauf legt das DATEV-Paket mit der Nutzersession ab, **bevor** die RPC den Lauf festschreibt (alles oder nichts). Die Insert-Policy musste deshalb Pfade ohne Lauf erlauben, und damit konnte jedes Mitglied beliebig viele Dateien ablegen. Ein gescheiterter Lauf ließ sein Paket liegen, und niemand konnte es löschen.
+
+**Entscheidung:**
+1. **Ablegen nur mit Reservierung**, die allein der Serverpfad setzt (Gate-RPC). Die Session bleibt der Schreiber, `service_role` kommt nicht hinzu (Prinzip aus Spec 07).
+2. **Festschreiben nur mit frischer, nicht aufgegebener Reservierung** (Trigger auf `datev_exports`).
+3. **Erste DELETE-Policy auf `storage.objects`**, eng begrenzt auf Pakete ohne Lauf, die aufgegeben oder älter als eine Stunde sind. Ein festgeschriebenes Paket bleibt unlöschbar; für Rechnungsartefakte und Quelldateien gilt weiter „kein DELETE“.
+4. **Aufräumen im Serverpfad bei jedem Lauf**, nach bestem Bemühen. Als zweite Sicherung verweigert die Datenbank ab 20 Waisen je Mandant neue Läufe. Die Listenfunktion steht dem Admin-Pfad mit `service_role` offen.
+
+**Warum:** Ein reiner Aufräumjob hätte das Symptom behandelt; die Ursache war die offene Insert-Policy. Die Fristen (15 min ablegen, 30 min festschreiben, 1 h löschbar) schließen den Wettlauf zwischen Löschen und Festschreiben ohne Sperre über zwei Systeme hinweg.
+
+**Alternativen:** Paket mit `service_role` ablegen — verworfen, das bricht „Session statt Service-Role“ (Spec 07). Nur ein Aufräumjob im Admin-Pfad — verworfen, er lässt die offene Ablage bestehen.

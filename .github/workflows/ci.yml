@@ -408,6 +408,13 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22d-accounting-log.test.sql
 
+      # Review 04.10.2026 zu Spec 22 (K3): Paket nur mit Reservierung aus dem
+      # Serverpfad ablegen; verwaiste Pakete loeschbar, festgeschriebene nie.
+      - name: SQL-Test 22e — DATEV-Export, Paket-Reservierung und Waisen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22e-export-uploads.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

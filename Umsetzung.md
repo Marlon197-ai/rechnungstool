@@ -1,11 +1,18 @@
-# Umsetzung — offene Entscheidung
+# Umsetzung
 
-Dieses Dokument sammelt Punkte, die **du** entscheiden musst, weil sie nicht aus
-Code oder Regeln folgen. Ein Punkt bleibt hier stehen, bis er entschieden ist;
-danach wandert die Entscheidung samt Begründung in `guidelines.md` oder in die
-Spec und der Abschnitt verschwindet.
+Zwei Teile:
+
+1. **Offene Entscheidungen** — Punkte, die **du** entscheiden musst, weil sie
+   nicht aus Code oder Regeln folgen. Ein Punkt bleibt hier stehen, bis er
+   entschieden ist; danach wandert die Entscheidung samt Begründung in
+   `guidelines.md` oder in die Spec, und der Abschnitt verschwindet.
+2. **Umsetzungsprotokoll** — die Schritte, mit denen Review-Befunde behoben
+   wurden: was, in welcher Reihenfolge, wie belegt, in welchem Commit. Details
+   und Ausgaben stehen im jeweiligen Review-Bericht unter `references/`.
 
 ---
+
+# Teil 1 — Offene Entscheidungen
 
 ## S5 — `scripts/e2e-pdf-only.ts`: laufen lassen oder nicht?
 
@@ -109,3 +116,152 @@ abschließen willst.
 `E2E_PASSWORD` in der `.env`. Den Lauf selbst und die Auswertung übernehme ich.
 
 **Entscheidung:** _offen_
+
+---
+
+# Teil 2 — Umsetzungsprotokoll: Reviews Spec 17–22 (04.10.2026)
+
+Branch `claude/happy-gates-3uib0d`. Jeder Review lief in zwei Schritten:
+erst der Bericht mit Befunden und Proben (eigener Commit), dann auf deine
+Freigabe hin die Behebung (eigener Commit).
+
+## Vorgehen je Befund
+
+Für jeden Befund dieselben Schritte, in dieser Reihenfolge:
+
+1. **Probe:** den Befund vor dem Fix reproduzieren (SQL als `authenticated`,
+   Zwei-Sitzungen-Lauf oder Durchlauf mit App-Code). Die Ausgabe steht im
+   Review-Bericht.
+2. **Entscheidung:** bei mehreren Wegen kurz begründen; was über den Befund
+   hinaus gilt, kommt als Eintrag in `guidelines.md`.
+3. **Fix in der Datenbank:**
+   - eigene Migration je Review;
+   - kleine, eigene BEFORE-Trigger statt Änderungen an großen Guards;
+   - Rechte auf das Nötige (Spaltenrechte, Gate-RPCs mit Server-Schlüssel);
+   - RESTRICTIVE-Policies für die Lösch-Karenz;
+   - zusammengesetzte Fremdschlüssel für die Mandantengrenze.
+4. **Fix im Code**, falls nötig. Danach Typen aus der DB neu erzeugen
+   (`src/lib/supabase/types.ts`).
+5. **PII-Inventar:** jede neue Spalte in Migration und
+   `references/pii-inventar.md`, geprüft mit `scripts/check-pii-inventar.ts`.
+6. **SQL-Test** (`supabase/tests/NNx-….test.sql`): eine Transaktion mit
+   ROLLBACK, jede Prüfung wirft `FAIL …`. Dazu ein **CI-Schritt** in
+   `.github/workflows/ci.yml`. Bestehende Tests, die an den neuen Riegel
+   stoßen, werden mit Kommentar und nur innerhalb ihrer Transaktion angepasst.
+7. **Gegenproben:** jeden Schutz einzeln entfernen oder abschwächen; der Test
+   muss an der passenden Stelle rot werden. Bleibt er grün, wird das begründet
+   (doppelte Sicherung) oder der Test nachgeschärft.
+8. **Durchlauf mit App-Code**, wo der Code beteiligt ist: gegen PostgREST und
+   eine Storage-Attrappe (nur in der Sandbox, nicht im Repo), mit
+   Test-Schreiber und Test-Schlüsseln statt DATEV-Werten.
+9. **Gesamtprüfung:**
+   - alle SQL-Tests, je gegen eine frisch migrierte DB;
+   - `npm test`;
+   - typecheck, lint, build;
+   - PII-Abgleich.
+10. **Bericht:** Abschnitt „Umsetzung“ im Review-Bericht, mit Gegenproben-Tabelle
+    und Ausgaben. Danach Commit und Push.
+
+## Spec 17 — Eingangsrechnungen: Fundament
+
+Bericht `references/review-spec17-2026-10-04.md`.
+
+- **Behoben (`cd076e2`):** S2–S5. Migration `20261004120000_spec17_review_fixes.sql`, Test `17b`.
+  1. S2/S5: zusammengesetzte Fremdschlüssel für Lieferant und Import-Job, damit nichts auf einen fremden Mandanten zeigt.
+  2. S4: Schreibsperre in der Lösch-Karenz, für DELETE als RESTRICTIVE-Policy.
+  3. S3: Löschen nur vor der ersten Prüfung (`received`/`extracted`), danach nur noch Ablehnen.
+  4. Gegenproben: fünf, jede rot.
+- **Offen:** S1 (Ausstellerangaben am Beleg), N1–N3.
+
+## Spec 18 — XRechnung & ZUGFeRD einlesen
+
+Bericht `references/review-spec18-2026-10-04.md`.
+
+- **Behoben (`fcd2dee`):** D1–D3. Migration `20261004140000_spec18_review_fixes.sql`.
+  1. D3: Der Parser fängt tiefe Verschachtelung ab (`xml_too_deep`); `readIncomingFile` wirft nie.
+  2. D2: `persist_incoming_invoice` nur mit Gate. Der Hash muss dem Job entsprechen, `file_sha256` am Job ist unveränderbar.
+  3. D1a: Nutzer schreiben keinen Belegsinhalt mehr, nur Status- und Zuordnungsspalten.
+  4. D1b: Die Validierung vergleicht gespeicherte Zeilen mit der Datei. Weichen sie ab, entsteht `stored_differs_from_source` und sperrt die Freigabe.
+  5. Tests: 17, 17b und 20 bekommen das alte Recht nur innerhalb ihrer Transaktion.
+  6. Gegenproben: fünf, jede rot. Durchlauf gegen PostgREST.
+- **Offen:** D4 (PDF-Analyse ohne Zeitgrenze).
+
+## Spec 19 — PDF-Extraktion
+
+Bericht `references/review-spec19-2026-10-04.md`.
+
+- **Behoben (`c41ab7d`):** E1–E6 in `src/lib/incoming/extraction-rules.ts`.
+  1. Feste Regeln für Währung, Belegart, Steuerkategorie und Zahlformat. Bei Mehrdeutigkeit `null`, nie geraten.
+  2. Plausibilitätsprüfung für IBAN und USt-IdNr.
+  3. Schema-Felder `documentKind`, `currency`, `taxNotes`.
+  4. Neue Markierungsgründe im Review.
+  5. 44 Unit-Fälle; Gegenproben: sieben, jede rot.
+- **Offen:** Teil 2 (Adapter nutzt die Regeln), E7 (Gate-RPC fürs Speichern).
+
+## Spec 20 — Prüfstufe
+
+Bericht `references/review-spec20-2026-10-04.md`.
+
+- **Behoben (`5673a47`):** G1, G3, A1.
+  1. G1: Freigabe nur mit gelaufener Formatvalidierung (Trigger); die Neuprüfung holt eine fehlende Validierung nach.
+  2. G3: Duplikat-Kandidaten nach Nummer oder ±30 Tagen, sortiert, Limit danach.
+  3. A1: guidelines 029 nachgetragen.
+  4. Belege: Gegenproben rot; Durchlauf mit 600 Altbelegen findet den Verdachtsfall, der alte Code nicht.
+- **Offen:** G2 (Duplikat über Lieferantengrenzen).
+
+## Spec 21 — Bestellabgleich
+
+Bericht `references/review-spec21-2026-10-04.md`.
+
+- **Behoben (`09a00f7`):** H1–H3, H5. Migration `20261004180000_spec21_review_fixes.sql`, Test `21b`.
+  1. H1a: Eine Freigabe entwertet die Prüfung der Geschwister-Belege derselben Bestellung.
+  2. H1b: Mengen-Guard bei der Freigabe, mit `FOR UPDATE` auf der Bestellung; Kante inklusiv, Gutschriften ausgenommen.
+  3. H2/H5: Bestellungen nur noch über die protokollierte RPC schreibbar.
+  4. H3: Eine Toleranzänderung entwertet offene Prüfungen.
+  5. Gegenproben: sechs, jede rot.
+- **Offen:** H4 (Lieferantenvergleich).
+
+## Spec 22 — DATEV-Export
+
+Bericht `references/review-spec22-2026-10-04.md` (zwei Durchgänge, vier Umsetzungsteile). Reihenfolge nach Risiko, wie im Bericht vorgeschlagen.
+
+| Schritt | Befund | Was | Commit |
+|---|---|---|---|
+| 1 | L1 | Upload-Job ↔ Beleg nur beim Einlesen verknüpfbar, danach unveränderbar; Export hasht die Belegdatei nach (`source_mismatch`) | `c2bfd33` |
+| 2 | L2 | Kontierungs-Guard liest den Belegstatus `for share`; Zwei-Sitzungen-Lauf mit und ohne Fix | `c2bfd33` |
+| 3 | K2 | Kontierung in der Lösch-Karenz nicht löschbar (RESTRICTIVE) | `c2bfd33` |
+| 4 | L3 | Belegseite zeigt nach dem Export die Konten aus dem Lauf | `c2bfd33` |
+| 5 | K1 | Höchstens 20 MiB Belegdateien je Lauf, Paket unter dem Bucket-Limit (`package_too_large`) | `c2bfd33` |
+| 6 | L4 (Vorschau) | Vorschau über bis zu 2 000 Belege, zeigt genau den nächsten Lauf | `c2bfd33` |
+| 7 | L4 (Status) | Vermerk „außerhalb des Exports gebucht“: append-only, friert den Status ein, Anti-Join in Vorschau und Lauf; guidelines 031; Test `22c` | `97201d2` |
+| 8 | K4 | Änderungsprotokoll `datev_accounting_log` für Einstellungen und Kontierung; Test `22d` | `2619131` |
+| 9 | K3 | Paket nur mit Reservierung ablegen, Aufgeben bei Fehlschlag, Waisen löschen und beim nächsten Lauf aufräumen, Obergrenze 20; guidelines 032; Test `22e` | dieser Commit |
+
+**K3 im Detail** (Schritte wie oben):
+1. **Probe:** drei ZIPs ohne Lauf abgelegt (Bericht, erster Durchgang).
+2. **Entscheidung:** Ursache statt Symptom (guidelines 032). Weder `service_role` noch ein reiner Aufräumjob.
+3. **DB:**
+   - Tabelle `datev_export_uploads`, Gate-RPCs zum Reservieren und Aufgeben;
+   - Insert-Policy mit Reservierung;
+   - Trigger auf `datev_exports`;
+   - Delete-Policy nur für Waisen;
+   - Listenfunktion und Obergrenze.
+4. **Code:** `run.ts` räumt auf, reserviert, legt ab und schreibt fest; im Fehlerfall gibt es auf und löscht. `log.ts` bekommt `packages_removed`.
+5. **PII:** Abschnitt `datev_export_uploads`.
+6. **Test `22e`** mit CI-Schritt; 22 und 22c reservieren vor dem Ablegen.
+7. **Gegenproben:** 14. Davon 13 rot; eine grün, weil die SELECT-Policy dieselbe Grenze zieht (dokumentiert).
+8. **Durchlauf:** direkte Ablage 403; abgewiesener Lauf ohne Paketrest; Altbestand beim nächsten Lauf entfernt; Paket eines Laufs unlöschbar.
+9. **Gesamtprüfung:** 24 SQL-Tests, 471 Unit-Tests, typecheck, lint, build, PII grün.
+
+**Offen:** A1 — Formatquelle (DATEV-Buchungsstapel) und Steuerschlüssel mit dem Steuerberater (guidelines 030).
+
+## Stand nach diesem Protokoll
+
+- **Alle Befunde aus Spec 22 sind umgesetzt.**
+- Offen aus den früheren Reviews:
+  - S1 und N1–N3 (Spec 17)
+  - D4 (Spec 18)
+  - Teil 2 und E7 (Spec 19)
+  - G2 (Spec 20)
+  - H4 (Spec 21)
+- Dazu die Visual Loops der Eingangsseiten.

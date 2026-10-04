@@ -25,11 +25,17 @@ import type { BookingBatchWriter, ExclusionCode, TaxKeyTable } from "@/lib/incom
  *   5. `export_incoming_invoices`: prueft alles noch einmal in **einer**
  *      Transaktion, legt den Lauf an und setzt die Belege auf `exported`.
  *
- * Scheitert 1–4, ist in der Datenbank nichts passiert. Scheitert 5, bleibt
- * hoechstens ein Paket ohne Lauf im Storage liegen — ohne Lauf ist es kein
- * Export, die Belege bleiben `approved`. Loeschen kann die Nutzersession es
- * nicht (keine DELETE-Policy, GoBD); es faellt beim Aufraeumen des Admin-Pfads
- * mit an.
+ * Scheitert 1–4, ist in der Datenbank nichts passiert. Scheitert 5, ist es
+ * kein Export, die Belege bleiben `approved`.
+ *
+ * ## Das Paket im Storage (Review Spec 22, K3)
+ *
+ * Ablegen darf die Nutzersession nur mit einer Reservierung, die allein dieser
+ * Serverpfad setzt (`reserve_datev_export_upload`, Gate). Scheitert die Ablage
+ * oder Schritt 5, gibt er die Reservierung auf und loescht das Paket. Ein
+ * festgeschriebener Lauf laesst sich nicht aufgeben, sein Paket nie loeschen.
+ * Was trotzdem liegen bleibt (Absturz zwischen Ablage und Schritt 5), raeumt
+ * der naechste Lauf weg: aufgegeben oder aelter als eine Stunde, ohne Lauf.
  */
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -172,12 +178,27 @@ export async function runDatevExport(
     return fail(413, "package_too_large", TOO_LARGE_MESSAGE);
   }
 
+  await removeOrphanPackages(supabase, organizationId);
+
   const exportId = deps.newId();
   const path = `${organizationId}/datev-exports/${exportId}.zip`;
+  const reservation = await supabase.rpc("reserve_datev_export_upload", {
+    p_export_id: exportId,
+    p_organization_id: organizationId,
+    p_gate_token: token,
+  });
+  if (reservation.error) {
+    if (reservation.error.code === "54000") {
+      return fail(429, "orphan_limit", "Zu viele abgebrochene Exportversuche liegen noch im Archiv. Bitte in einer Stunde erneut versuchen. Es wurde nichts exportiert.");
+    }
+    return fail(502, "reservation_failed", "Der Exportlauf ließ sich nicht vorbereiten. Es wurde nichts exportiert.");
+  }
+
   const upload = await supabase.storage
     .from(ARTIFACT_BUCKET)
     .upload(path, pkg.bytes, { contentType: "application/zip", upsert: false });
   if (upload.error) {
+    await abandonPackage(supabase, organizationId, exportId, token, null);
     return fail(502, "storage_unavailable", "Das Paket ließ sich nicht im Archiv ablegen. Es wurde nichts exportiert.");
   }
 
@@ -198,6 +219,7 @@ export async function runDatevExport(
   });
 
   if (error) {
+    await abandonPackage(supabase, organizationId, exportId, token, path);
     return fail(409, "export_rejected", "Die Datenbank hat den Exportlauf abgewiesen. Es wurde nichts exportiert — bitte die Vorschau neu laden.");
   }
 
@@ -209,4 +231,46 @@ export async function runDatevExport(
     durationMs: Date.now() - started,
   });
   return { ok: true, exportId, itemCount: preview.exportable.length };
+}
+
+/**
+ * Gibt die Reservierung eines gescheiterten Laufs auf und loescht sein Paket.
+ * Nach bestem Bemuehen: Scheitert es, bleibt das Paket liegen und faellt beim
+ * naechsten Lauf (nach einer Stunde) mit weg. Die Datenbank laesst das Aufgeben
+ * nur zu, solange es keinen Lauf gibt, und das Loeschen nur danach.
+ */
+async function abandonPackage(
+  supabase: Supabase,
+  organizationId: string,
+  exportId: string,
+  token: string,
+  path: string | null,
+): Promise<void> {
+  try {
+    const { data: abandoned } = await supabase.rpc("abandon_datev_export_upload", {
+      p_export_id: exportId,
+      p_organization_id: organizationId,
+      p_gate_token: token,
+    });
+    if (abandoned && path) {
+      const { data: removed } = await supabase.storage.from(ARTIFACT_BUCKET).remove([path]);
+      logDatevEvent({ event: "packages_removed", organizationId, exportId, fileCount: removed?.length ?? 0 });
+    }
+  } catch {
+    // Aufraeumen darf den eigentlichen Fehler nicht verdecken.
+  }
+}
+
+/** Verwaiste Pakete des Mandanten wegraeumen (Review Spec 22, K3). Nach bestem Bemuehen. */
+async function removeOrphanPackages(supabase: Supabase, organizationId: string): Promise<void> {
+  try {
+    const { data: paths, error } = await supabase.rpc("list_datev_orphan_uploads", {
+      p_organization_id: organizationId,
+    });
+    if (error || !paths || paths.length === 0) return;
+    const { data: removed } = await supabase.storage.from(ARTIFACT_BUCKET).remove(paths);
+    logDatevEvent({ event: "packages_removed", organizationId, fileCount: removed?.length ?? 0 });
+  } catch {
+    // Der Lauf geht auch ohne Aufraeumen; die Obergrenze in der DB sichert ab.
+  }
 }
