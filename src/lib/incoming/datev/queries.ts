@@ -54,6 +54,7 @@ const EXPORT_COLUMNS = [
   "tax_breakdown",
   "document_allowance_charges",
   "file_sha256",
+  "supplier_name",
   "suppliers(name, supplier_accounts(creditor_account, expense_account))",
   "incoming_invoice_accounts(creditor_account, expense_account)",
   "incoming_invoice_lines(position, tax_rate::text, line_net::text, quantity::text, unit_price::text, price_base_quantity::text, allowance_total::text, charge_total::text)",
@@ -74,6 +75,7 @@ type ExportRow = {
   tax_breakdown: unknown;
   document_allowance_charges: unknown;
   file_sha256: string | null;
+  supplier_name: string | null;
   suppliers: {
     name: string;
     supplier_accounts: { creditor_account: string; expense_account: string } | Array<{ creditor_account: string; expense_account: string }> | null;
@@ -139,7 +141,9 @@ function toInput(row: ExportRow): BookingInput {
     documentType: row.document_type,
     issueDate: row.issue_date,
     externalNumber: row.external_number,
-    supplierName: row.suppliers?.name ?? null,
+    // Review Spec 17 (S1): der Name, wie er auf dem Beleg steht. Der Stammsatz
+    // nur fuer Altbelege ohne Snapshot.
+    supplierName: row.supplier_name ?? row.suppliers?.name ?? null,
     grandTotal: row.grand_total,
     // Eine unlesbare Aufschluesselung (oder unlesbare Belegnachlaesse, die die
     // Gruppenbasis veraendern) wird zur leeren — der Beleg faellt dann mit

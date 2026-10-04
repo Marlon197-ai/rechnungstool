@@ -233,6 +233,15 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `status` | aufbewahren | Belegzustand, Teil der aufbewahrungspflichtigen Aufzeichnung. |
 | `supplier_id` | aufbewahren | Zuordnung zum Rechnungsaussteller. |
 | `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Ausstellers; teilt deren Schicksal. Redundante Kopie von suppliers.supplier_key. |
+| `supplier_address_line1` | aufbewahren | Anschrift des Ausstellers, wie auf dem Beleg (BT-35), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_address_line2` | aufbewahren | Anschrift des Ausstellers, wie auf dem Beleg (BT-36), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_city` | aufbewahren | Ort des Ausstellers, wie auf dem Beleg (BT-37), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_country_code` | aufbewahren | Land des Ausstellers, wie auf dem Beleg (BT-40). |
+| `supplier_iban` | aufbewahren | Bankverbindung des Ausstellers, wie auf dem Beleg (BT-84); Abgleich mit dem Stammsatz (Betrugspraevention). § 147 Abs. 1 Nr. 1 AO. |
+| `supplier_name` | aufbewahren | Name des Ausstellers, wie auf dem Beleg (BT-27), § 14 Abs. 4 Nr. 1 UStG; § 147 Abs. 1 Nr. 1 AO. |
+| `supplier_postal_code` | aufbewahren | Postleitzahl des Ausstellers, wie auf dem Beleg (BT-38), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_tax_number` | aufbewahren | Steuernummer des Ausstellers, wie auf dem Beleg (BT-32), § 14 Abs. 4 Nr. 2 UStG. |
+| `supplier_vat_id` | aufbewahren | USt-IdNr. des Ausstellers, wie auf dem Beleg (BT-31), § 14 Abs. 4 Nr. 2 UStG. |
 | `tax_breakdown` | aufbewahren | Steueraufschluesselung, § 14 Abs. 4 Nr. 8 UStG. |
 | `validated_at` | aufbewahren | Zeitpunkt der KoSIT-Pruefung, GoBD-Nachvollziehbarkeit der Verarbeitung. |
 

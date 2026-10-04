@@ -13,6 +13,20 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-04 — Aussteller-Snapshot am Eingangsbeleg (Review Spec 17, S1)
+- **Gebaut:**
+  - Migration `20261005090000_spec17_supplier_snapshot.sql`: Ausstellerangaben als unveränderbarer Snapshot am Beleg, geschrieben beim Einlesen und im Abgleich Datei ↔ DB geprüft.
+  - `supplier_key` unveränderbar.
+  - Befundart `supplier_mismatch` mit der Warnung `supplier_iban_changed`.
+  - Anzeige und DATEV-Buchungstext lesen den Snapshot.
+- **Verifiziert:**
+  - SQL-Test 17c (in der CI) mit sechs Gegenproben.
+  - `npm test` 475 grün (+4).
+  - Durchlauf mit echten UBL-Dateien gegen PostgREST.
+  - typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Entscheidung:** Kein Nachtragen für Altbelege aus dem Stammsatz; ohne Snapshot zeigt die Detailseite den Stammsatz mit Hinweis.
+- **Nebenbei gefunden:** D5 zu Spec 18 — vordefinierte XML-Entities (`&amp;`) werden nicht aufgelöst; offen.
+
 ## 2026-10-04 — Reviews Spec 17–22: Sicherheitsbefunde behoben
 - **Gebaut:** Behebungen aus sechs Reviews, je Review eine Migration und ein SQL-Test in der CI. Die Schritte im Einzelnen stehen in `Umsetzung.md` (Teil 2), Proben und Gegenproben in `references/review-spec17…22-2026-10-04.md`.
   - Spec 17: S2–S5

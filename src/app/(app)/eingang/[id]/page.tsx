@@ -44,7 +44,31 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
   const invoice = await getIncomingInvoice(id, activeOrg.id);
   if (!invoice) notFound();
 
-  const supplier = invoice.supplier;
+  // Review Spec 17 (S1): Aussteller, wie er auf dem Beleg steht. Nur Belege
+  // von vor dem Snapshot zeigen den (pflegbaren) Stammsatz — und sagen das.
+  const issuer = invoice.supplier_name
+    ? {
+        name: invoice.supplier_name,
+        addressLine1: invoice.supplier_address_line1,
+        postalCode: invoice.supplier_postal_code,
+        city: invoice.supplier_city,
+        vatId: invoice.supplier_vat_id,
+        taxNumber: invoice.supplier_tax_number,
+        iban: invoice.supplier_iban,
+        fromMaster: false,
+      }
+    : invoice.supplier
+      ? {
+          name: invoice.supplier.name,
+          addressLine1: invoice.supplier.address_line1,
+          postalCode: invoice.supplier.postal_code,
+          city: invoice.supplier.city,
+          vatId: invoice.supplier.vat_id,
+          taxNumber: invoice.supplier.tax_number,
+          iban: invoice.supplier.iban,
+          fromMaster: true,
+        }
+      : null;
   const canRevalidate = ["extracted", "checked", "needs_review"].includes(invoice.status);
   const decidable = invoice.status === "checked" || invoice.status === "needs_review";
   const blockers = approvalBlockers(invoice);
@@ -66,7 +90,7 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
 
       <PageHeader
         title={`${DOCUMENT_TYPE_LABEL[invoice.document_type] ?? "Beleg"} ${invoice.external_number ?? ""}`.trim()}
-        description={supplier?.name ?? "Unbekannter Lieferant"}
+        description={issuer?.name ?? "Unbekannter Lieferant"}
         action={
           <a
             href={`/api/incoming/invoices/${invoice.id}/source`}
@@ -89,22 +113,28 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         <Field label="Bestellnummer">{invoice.purchase_order_reference ?? "—"}</Field>
         <Field label="Käuferreferenz">{invoice.buyer_reference ?? "—"}</Field>
         <Field label="Lieferant">
-          {supplier ? (
+          {issuer ? (
             <span className="flex flex-col">
-              <span>{supplier.name}</span>
+              <span>{issuer.name}</span>
               <span className="text-muted-foreground">
-                {[supplier.address_line1, [supplier.postal_code, supplier.city].filter(Boolean).join(" ")]
+                {[issuer.addressLine1, [issuer.postalCode, issuer.city].filter(Boolean).join(" ")]
                   .filter(Boolean)
                   .join(", ") || "—"}
               </span>
+              {issuer.fromMaster && (
+                <span className="text-muted-foreground text-xs">
+                  aus dem Lieferanten-Stammsatz — der Beleg ist älter als die Belegangaben
+                </span>
+              )}
             </span>
           ) : (
             "—"
           )}
         </Field>
         <Field label="USt-IdNr. / Steuernummer">
-          {[supplier?.vat_id, supplier?.tax_number].filter(Boolean).join(" · ") || "—"}
+          {[issuer?.vatId, issuer?.taxNumber].filter(Boolean).join(" · ") || "—"}
         </Field>
+        <Field label="Bankverbindung">{issuer?.iban ?? "—"}</Field>
         <Field label="Empfänger">{invoice.buyer_name ?? "—"}</Field>
         <Field label="KoSIT-Prüfung">
           {invoice.validated_at ? formatDateTime(invoice.validated_at) : "steht aus"}

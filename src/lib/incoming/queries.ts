@@ -31,7 +31,7 @@ export async function listIncomingInvoices(
   // eingebettete Befundliste fuer die Zaehlung zu beschneiden. Ein `!inner`
   // auf dem ersten Embed zaehlte nur noch die Fehler.
   const findings = "incoming_invoice_findings!incoming_invoice_findings_incoming_invoice_id_organization_fkey";
-  const columns = `id, status, external_number, issue_date, document_grand_total, received_at, suppliers(name), findings:${findings}(severity)`;
+  const columns = `id, status, external_number, issue_date, document_grand_total, received_at, supplier_name, suppliers(name), findings:${findings}(severity)`;
 
   let query = filter.withErrors
     ? supabase
@@ -50,7 +50,7 @@ export async function listIncomingInvoices(
   return (data ?? []).map((row) => ({
     id: row.id,
     status: row.status,
-    supplierName: row.suppliers?.name ?? null,
+    supplierName: row.supplier_name ?? row.suppliers?.name ?? null,
     externalNumber: row.external_number,
     issueDate: row.issue_date,
     grandTotal: row.document_grand_total,

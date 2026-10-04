@@ -17,7 +17,7 @@ import type { IncomingFindingSeverity, IncomingStatus } from "@/lib/incoming/sch
  * `validation` gehoert Spec 18 (KoSIT), `po_mismatch` Spec 21. Eine Pruefung,
  * die fremde Befunde mitloescht, haette sie beim naechsten Lauf still entfernt.
  */
-export const CHECK_FINDING_TYPES = ["duplicate", "missing_field", "calc_mismatch"] as const;
+export const CHECK_FINDING_TYPES = ["duplicate", "missing_field", "calc_mismatch", "supplier_mismatch"] as const;
 export type CheckFindingType = (typeof CHECK_FINDING_TYPES)[number];
 
 export type CheckFinding = {
@@ -59,4 +59,9 @@ export type CheckContext = {
    * Der Beleg selbst darf nicht darunter sein.
    */
   candidates: readonly DuplicateCandidate[];
+  /**
+   * IBAN aus dem Lieferanten-Stammsatz (`suppliers.iban`) desselben
+   * `supplier_key`, oder `null` (kein Stammsatz, keine IBAN). Review Spec 17, S1.
+   */
+  supplierMasterIban: string | null;
 };

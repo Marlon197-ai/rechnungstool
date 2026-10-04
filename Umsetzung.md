@@ -171,7 +171,24 @@ Bericht `references/review-spec17-2026-10-04.md`.
   2. S4: Schreibsperre in der Lösch-Karenz, für DELETE als RESTRICTIVE-Policy.
   3. S3: Löschen nur vor der ersten Prüfung (`received`/`extracted`), danach nur noch Ablehnen.
   4. Gegenproben: fünf, jede rot.
-- **Offen:** S1 (Ausstellerangaben am Beleg), N1–N3.
+- **Behoben (S1, `COMMIT_S1`):** Aussteller-Snapshot am Beleg. Migration `20261005090000_spec17_supplier_snapshot.sql`, Test `17c`. Schritte:
+  1. **Probe:** Lieferant eines exportierten Belegs ließ sich ändern (Bericht).
+  2. **Entscheidung:** Snapshot am Beleg wie bei `buyer_*`, Stammsatz bleibt pflegbar. Kein Nachtragen für Altbestand, weil der heutige Stammsatz nicht ist, was auf dem Beleg stand.
+  3. **DB:**
+     - neun `supplier_*`-Spalten;
+     - `persist_incoming_invoice` schreibt sie;
+     - der Abgleich Datei ↔ DB vergleicht sie;
+     - neue Befundart `supplier_mismatch`;
+     - `supplier_key` unveränderbar.
+     Der bestehende Guard und die Spaltenrechte schützen den Snapshot ohne neuen Code.
+  4. **Code:** Payload mit Snapshot. `checkSupplierMaster` meldet einen IBAN-Wechsel als quittierbare Warnung. Detailseite, Liste und DATEV-Buchungstext lesen den Snapshot.
+  5. **PII:** neun Zeilen.
+  6. **Test `17c`** mit CI-Schritt; 4 neue Unit-Fälle.
+  7. **Gegenproben:** sechs, jede rot. Eine traf zunächst die falsche Stelle (NULL-Vergleich im Test), danach nachgeschärft.
+  8. **Durchlauf:** echte UBL-Dateien. Neue IBAN → Warnung, Freigabe ohne Quittung abgewiesen. Stammsatz umbenannt → Beleg und DATEV-Text unverändert.
+  9. **Gesamtprüfung:** 25 SQL-Tests, 475 Unit-Tests, typecheck, lint, build, PII grün.
+- **Nebenbei gefunden:** D5 zu Spec 18. Vordefinierte XML-Entities wie `&amp;` werden nicht aufgelöst (Bericht Spec 18, offen).
+- **Offen:** N1–N3.
 
 ## Spec 18 — XRechnung & ZUGFeRD einlesen
 
@@ -259,8 +276,8 @@ Bericht `references/review-spec22-2026-10-04.md` (zwei Durchgänge, vier Umsetzu
 
 - **Alle Befunde aus Spec 22 sind umgesetzt.**
 - Offen aus den früheren Reviews:
-  - S1 und N1–N3 (Spec 17)
-  - D4 (Spec 18)
+  - N1–N3 (Spec 17)
+  - D4 und D5 (Spec 18)
   - Teil 2 und E7 (Spec 19)
   - G2 (Spec 20)
   - H4 (Spec 21)

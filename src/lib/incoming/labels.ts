@@ -35,6 +35,7 @@ export const FINDING_TYPE_LABEL: Record<IncomingFindingType, string> = {
   calc_mismatch: "Rechenprobe",
   po_mismatch: "Bestellabgleich",
   validation: "Formatprüfung",
+  supplier_mismatch: "Lieferanten-Stammsatz",
 };
 
 export const SEVERITY_LABEL: Record<IncomingFindingSeverity, string> = {
@@ -102,6 +103,9 @@ const FINDING_TEXT: Record<string, string> = {
   duplicate_suspected: "Verdacht: gleicher Lieferant und Betrag in kurzem Abstand, aber andere Nummer.",
   duplicate_check_not_possible: "Die Duplikatprüfung ist ohne Lieferantenschlüssel oder Rechnungsnummer nicht durchführbar.",
   duplicate_original_rejected: "Der Erstbeleg wurde abgelehnt. Dieser Beleg rückt nicht automatisch nach — bitte prüfen.",
+
+  // Review Spec 17 (S1) — Abgleich mit dem Lieferanten-Stammsatz
+  supplier_iban_changed: "Die Bankverbindung weicht von der bisher bekannten des Lieferanten ab. Vor der Zahlung bitte beim Lieferanten auf bekanntem Weg bestätigen lassen.",
 
   // Spec 21 — Bestellabgleich
   po_missing: "Zu dieser Rechnung gibt es keine Bestellung.",

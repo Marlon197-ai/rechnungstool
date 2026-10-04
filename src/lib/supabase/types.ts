@@ -745,8 +745,17 @@ export type Database = {
           service_period_start: string | null
           source: Database["public"]["Enums"]["incoming_invoice_source"]
           status: Database["public"]["Enums"]["incoming_invoice_status"]
+          supplier_address_line1: string | null
+          supplier_address_line2: string | null
+          supplier_city: string | null
+          supplier_country_code: string | null
+          supplier_iban: string | null
           supplier_id: string | null
           supplier_key: string | null
+          supplier_name: string | null
+          supplier_postal_code: string | null
+          supplier_tax_number: string | null
+          supplier_vat_id: string | null
           tax_breakdown: Json | null
           validated_at: string | null
         }
@@ -802,8 +811,17 @@ export type Database = {
           service_period_start?: string | null
           source: Database["public"]["Enums"]["incoming_invoice_source"]
           status?: Database["public"]["Enums"]["incoming_invoice_status"]
+          supplier_address_line1?: string | null
+          supplier_address_line2?: string | null
+          supplier_city?: string | null
+          supplier_country_code?: string | null
+          supplier_iban?: string | null
           supplier_id?: string | null
           supplier_key?: string | null
+          supplier_name?: string | null
+          supplier_postal_code?: string | null
+          supplier_tax_number?: string | null
+          supplier_vat_id?: string | null
           tax_breakdown?: Json | null
           validated_at?: string | null
         }
@@ -859,8 +877,17 @@ export type Database = {
           service_period_start?: string | null
           source?: Database["public"]["Enums"]["incoming_invoice_source"]
           status?: Database["public"]["Enums"]["incoming_invoice_status"]
+          supplier_address_line1?: string | null
+          supplier_address_line2?: string | null
+          supplier_city?: string | null
+          supplier_country_code?: string | null
+          supplier_iban?: string | null
           supplier_id?: string | null
           supplier_key?: string | null
+          supplier_name?: string | null
+          supplier_postal_code?: string | null
+          supplier_tax_number?: string | null
+          supplier_vat_id?: string | null
           tax_breakdown?: Json | null
           validated_at?: string | null
         }
@@ -1787,6 +1814,7 @@ export type Database = {
         | "calc_mismatch"
         | "po_mismatch"
         | "validation"
+        | "supplier_mismatch"
       incoming_invoice_source:
         | "xrechnung_cii"
         | "xrechnung_ubl"
@@ -1956,6 +1984,7 @@ export const Constants = {
         "calc_mismatch",
         "po_mismatch",
         "validation",
+        "supplier_mismatch",
       ],
       incoming_invoice_source: [
         "xrechnung_cii",

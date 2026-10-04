@@ -112,9 +112,22 @@ export async function applyIncomingChecks(
     duplicateOfId: row.duplicate_of_id,
   }));
 
+  // Review Spec 17 (S1): Bankverbindung des Stammsatzes fuer den Abgleich.
+  const { data: master, error: masterError } = await supabase
+    .from("suppliers")
+    .select("iban")
+    .eq("organization_id", organizationId)
+    .eq("supplier_key", key)
+    .maybeSingle();
+
+  if (masterError) {
+    return { ok: false, code: "supplier_unavailable", error: "Der Lieferanten-Stammsatz ließ sich nicht laden." };
+  }
+
   const result = runIncomingChecks(invoice, {
     ownCompanyName: profile?.legal_name ?? null,
     candidates,
+    supplierMasterIban: master?.iban ?? null,
   });
 
   const { data: status, error } = await supabase.rpc("apply_incoming_checks", {

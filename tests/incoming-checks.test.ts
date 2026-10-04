@@ -8,6 +8,7 @@ import {
   SMALL_AMOUNT_LIMIT,
 } from "@/lib/incoming/checks/mandatory";
 import { runIncomingChecks } from "@/lib/incoming/checks/run";
+import { checkSupplierMaster } from "@/lib/incoming/checks/supplier";
 import type { CheckContext, CheckFinding, DuplicateCandidate } from "@/lib/incoming/checks/types";
 import type { IncomingInvoice, IncomingLine } from "@/lib/incoming/schema";
 import { incomingInvoiceSchema } from "@/lib/incoming/schema";
@@ -99,7 +100,7 @@ function validInvoice(): IncomingInvoice {
 }
 
 function context(overrides: Partial<CheckContext> = {}): CheckContext {
-  return { ownCompanyName: OWN, candidates: [], ...overrides };
+  return { ownCompanyName: OWN, candidates: [], supplierMasterIban: null, ...overrides };
 }
 
 function codes(findings: readonly CheckFinding[]): string[] {
@@ -635,5 +636,43 @@ describe("Review Spec 20, G3: Zeitfenster der Kandidaten", () => {
     expect(shiftIsoDate("2026-09-15", 30)).toBe("2026-10-15");
     expect(shiftIsoDate("2026-01-10", -30)).toBe("2025-12-11");
     expect(shiftIsoDate("2028-02-15", 30)).toBe("2028-03-16"); // 2028 ist Schaltjahr
+  });
+});
+
+describe("Review Spec 17, S1: Bankverbindung gegen den Stammsatz", () => {
+  const withIban = (iban: string | null): IncomingInvoice => {
+    const invoice = validInvoice();
+    return { ...invoice, supplier: { ...invoice.supplier, iban } };
+  };
+
+  test("gleiche IBAN, nur anders geschrieben: kein Befund", () => {
+    expect(checkSupplierMaster(withIban("DE89 3704 0044 0532 0130 00"), "de89370400440532013000")).toEqual([]);
+  });
+
+  test("neue IBAN: quittierbare Warnung am Feld, ohne Inhalt", () => {
+    expect(checkSupplierMaster(withIban("DE02120300000000202051"), "DE89370400440532013000")).toEqual([
+      {
+        type: "supplier_mismatch",
+        severity: "warning",
+        code: "supplier_iban_changed",
+        fieldPath: "supplier.iban",
+        legalBasis: null,
+        relatedInvoiceId: null,
+      },
+    ]);
+  });
+
+  test("eine Seite ohne IBAN: nichts zu vergleichen", () => {
+    expect(checkSupplierMaster(withIban(null), "DE89370400440532013000")).toEqual([]);
+    expect(checkSupplierMaster(withIban("DE02120300000000202051"), null)).toEqual([]);
+    expect(checkSupplierMaster(withIban("  "), "DE89370400440532013000")).toEqual([]);
+  });
+
+  test("die Pruefstufe meldet den Wechsel, sonst nichts", () => {
+    const invoice = withIban("DE02120300000000202051");
+    expect(codes(runIncomingChecks(invoice, context({ supplierMasterIban: "DE89370400440532013000" })).findings)).toEqual([
+      "supplier_iban_changed",
+    ]);
+    expect(runIncomingChecks(invoice, context({ supplierMasterIban: "DE02 1203 0000 0000 2020 51" })).findings).toEqual([]);
   });
 });

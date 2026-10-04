@@ -77,6 +77,18 @@ export function toPersistPayload(invoice: IncomingInvoice, profileId: string | n
       buyer_city: buyer.city,
       buyer_country_code: buyer.countryCode,
       buyer_vat_id: buyer.vatId,
+      // Review Spec 17 (S1): die Ausstellerangaben, wie sie auf dem Beleg
+      // stehen — unabhaengig vom Stammsatz, der beim ersten Beleg entsteht und
+      // danach gepflegt wird.
+      supplier_name: supplier.name,
+      supplier_address_line1: supplier.addressLine1,
+      supplier_address_line2: supplier.addressLine2,
+      supplier_postal_code: supplier.postalCode,
+      supplier_city: supplier.city,
+      supplier_country_code: supplier.countryCode,
+      supplier_vat_id: supplier.vatId,
+      supplier_tax_number: supplier.taxNumber,
+      supplier_iban: supplier.iban,
       profile_id: profileId,
     } satisfies Columns<TablesInsert<"incoming_invoices">>,
     lines: invoice.lines.map((line) => ({

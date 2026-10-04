@@ -282,6 +282,11 @@ describe("Persistenz-Abbildung", () => {
     const payload = toPersistPayload(invoice, profileId);
 
     expect(payload.supplier.supplier_key).toBe("DE987654321");
+    // Review Spec 17 (S1): Ausstellerangaben auch als Snapshot am Beleg.
+    expect(payload.invoice.supplier_name).toBe(payload.supplier.name);
+    expect(payload.invoice.supplier_vat_id).toBe(payload.supplier.vat_id);
+    expect(payload.invoice.supplier_iban).toBe(payload.supplier.iban);
+    expect(payload.invoice.supplier_postal_code).toBe(payload.supplier.postal_code);
     expect(payload.invoice.external_number_normalized).toBe("UBL20260042");
     expect(payload.invoice.document_grand_total).toBe("380.80");
     expect(payload.invoice.service_period_start).toBe("2026-08-01");

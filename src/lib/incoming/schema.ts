@@ -477,6 +477,7 @@ export const INCOMING_FINDING_TYPES = [
   "calc_mismatch",
   "po_mismatch",
   "validation",
+  "supplier_mismatch",
 ] as const;
 export type IncomingFindingType = (typeof INCOMING_FINDING_TYPES)[number];
 
