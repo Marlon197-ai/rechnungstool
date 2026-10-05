@@ -187,8 +187,12 @@ Bericht `references/review-spec17-2026-10-04.md`.
   7. **Gegenproben:** sechs, jede rot. Eine traf zunächst die falsche Stelle (NULL-Vergleich im Test), danach nachgeschärft.
   8. **Durchlauf:** echte UBL-Dateien. Neue IBAN → Warnung, Freigabe ohne Quittung abgewiesen. Stammsatz umbenannt → Beleg und DATEV-Text unverändert.
   9. **Gesamtprüfung:** 25 SQL-Tests, 475 Unit-Tests, typecheck, lint, build, PII grün.
-- **Nebenbei gefunden:** D5 zu Spec 18. Vordefinierte XML-Entities wie `&amp;` werden nicht aufgelöst (Bericht Spec 18, offen).
-- **Offen:** N1–N3.
+- **Nebenbei gefunden:** D5 zu Spec 18. Vordefinierte XML-Entities wie `&amp;` werden nicht aufgelöst (Bericht Spec 18, behoben 05.10.).
+- **Behoben (N1–N3, 05.10.):** Migration `20261005120000_spec17_review_n1_n3.sql`, Test `17d` mit CI-Schritt.
+  1. N1: `received_at`/`created_at` beim Anlegen `now()`, danach mit `file_sha256` unveränderbar — als Trigger, gilt für jede Rolle.
+  2. N2: `tax_breakdown`/`document_allowance_charges` nur als Liste, höchstens 32 Einträge und 64 KiB.
+  3. N3: `before truncate`-Trigger auf zehn GoBD-Tabellen der Eingangs- und Ausgangsseite; das Recht bleibt bei `service_role` (Grants-Baseline Spec 15).
+  4. Gegenproben: je Befund rot. Die erste N3-Probe blieb grün, weil `cascade` den Trigger der abhängigen Tabelle auslöste; der Test verlangt jetzt, dass die Meldung die geprüfte Tabelle nennt.
 
 ## Spec 18 — XRechnung & ZUGFeRD einlesen
 
@@ -201,7 +205,8 @@ Bericht `references/review-spec18-2026-10-04.md`.
   4. D1b: Die Validierung vergleicht gespeicherte Zeilen mit der Datei. Weichen sie ab, entsteht `stored_differs_from_source` und sperrt die Freigabe.
   5. Tests: 17, 17b und 20 bekommen das alte Recht nur innerhalb ihrer Transaktion.
   6. Gegenproben: fünf, jede rot. Durchlauf gegen PostgREST.
-- **Offen:** D4 (PDF-Analyse ohne Zeitgrenze).
+- **Behoben (D5, 05.10.):** `xml/parse.ts` löst nach dem Parsen genau die fünf vordefinierten Entities und numerische Zeichenreferenzen auf, in einem Durchgang; `processEntities` bleibt aus, die DTD-Sperre in `detect.ts` bleibt. Der alte Test, der `&amp;lol;` roh erwartete, ist ersetzt. Gegenprobe: 6 rot.
+- **Behoben (D4, 05.10.):** `adapters/zugferd.ts` — Obergrenze von 20 000 Objekten vor dem Laden (`pdf_too_complex`), `parseSpeed` gibt alle 100 Objekte die Event-Loop frei, Zeitgrenze 5 s (`pdf_timeout`). Kein Worker-Thread (Abwägung im Code). Gegenprobe: 2 rot.
 
 ## Spec 19 — PDF-Extraktion
 
@@ -224,7 +229,7 @@ Bericht `references/review-spec20-2026-10-04.md`.
   2. G3: Duplikat-Kandidaten nach Nummer oder ±30 Tagen, sortiert, Limit danach.
   3. A1: guidelines 029 nachgetragen.
   4. Belege: Gegenproben rot; Durchlauf mit 600 Altbelegen findet den Verdachtsfall, der alte Code nicht.
-- **Offen:** G2 (Duplikat über Lieferantengrenzen).
+- **Behoben (G2, 05.10.):** Ebene 3b — gleiche Nummer und gleicher Bruttobetrag bei anderem `supplier_key` → `duplicate_suspected_cross_supplier` (`warning`). Eigene, eng gefasste Kandidatenabfrage nach Nummer; Index `incoming_invoices_org_number_idx`. Gegenprobe: 2 rot.
 
 ## Spec 21 — Bestellabgleich
 
@@ -236,7 +241,7 @@ Bericht `references/review-spec21-2026-10-04.md`.
   3. H2/H5: Bestellungen nur noch über die protokollierte RPC schreibbar.
   4. H3: Eine Toleranzänderung entwertet offene Prüfungen.
   5. Gegenproben: sechs, jede rot.
-- **Offen:** H4 (Lieferantenvergleich).
+- **Behoben (H4, 05.10.):** `compareSupplier` in `match.ts` vergleicht USt-IdNr. mit USt-IdNr., sonst Steuernummer, sonst Namen. `error` nur bei abweichendem gemeinsamem Steuermerkmal; abweichender Name allein → `po_supplier_unverified` (`warning`). Abweichung von der Empfehlung: Der Name sperrt nicht, weil er zu tippfehleranfällig ist. Die Kandidatensuche nutzt alle Merkmale der Rechnung, auch der Summenvorschlag. Gegenprobe: 5 rot.
 
 ## Spec 22 — DATEV-Export
 
@@ -276,9 +281,8 @@ Bericht `references/review-spec22-2026-10-04.md` (zwei Durchgänge, vier Umsetzu
 
 - **Alle Befunde aus Spec 22 sind umgesetzt.**
 - Offen aus den früheren Reviews:
-  - N1–N3 (Spec 17)
-  - D4 und D5 (Spec 18)
   - Teil 2 und E7 (Spec 19)
-  - G2 (Spec 20)
-  - H4 (Spec 21)
+  - A1 (Spec 22, Formatquelle und Steuerschlüssel)
+- Am 05.10.2026 behoben: N1–N3 (17), D4 und D5 (18), G2 (20), H4 (21). Gesamtprüfung von Null: 55 Migrationen, 26 SQL-Tests, 507 Unit-Tests, typecheck, lint, build, PII grün.
+- Testkorrektur: `22e` setzt `storage.allow_delete_query` wie die Storage-API — sonst wirft Supabases `protect_delete`-Trigger vor jeder Policy.
 - Dazu die Visual Loops der Eingangsseiten.

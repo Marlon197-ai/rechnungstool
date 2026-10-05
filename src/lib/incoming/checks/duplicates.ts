@@ -22,6 +22,12 @@ import { toDecimal } from "@/lib/invoice/money";
  * innerhalb von ±30 Tagen, aber eine andere Nummer — typisch eine
  * Zahlungserinnerung, die als neue Rechnung erfasst wurde. Keine Sperre,
  * aber quittierungspflichtig.
+ *
+ * ## Ebene 3b: Verdacht ueber Lieferantengrenzen (`warning`, Review Spec 20, G2)
+ *
+ * Gleiche Nummer und gleicher Bruttobetrag, aber ein anderer
+ * `supplier_key` — derselbe Beleg, dessen Lieferant einmal ueber die
+ * USt-IdNr. und einmal ueber ein schwaecheres Merkmal erkannt wurde.
  */
 
 /** Statuswerte, mit denen ein Beleg den fachlichen Schluessel belegt. */
@@ -134,6 +140,39 @@ export function checkDuplicates(
         severity: "warning",
         code: "duplicate_suspected",
         fieldPath: null,
+        legalBasis: null,
+        relatedInvoiceId: suspect.id,
+      });
+    }
+  }
+
+  // --- Ebene 3b (Review Spec 20, G2) ----------------------------------------
+  // Derselbe Beleg kann mit verschiedenen Lieferantenschluesseln ankommen:
+  // einmal als XRechnung mit USt-IdNr., einmal als PDF, aus dem nur die
+  // Steuernummer gelesen wurde. Dann greifen Ebene 2 und 3 nicht. Gleiche
+  // Nummer **und** gleicher Bruttobetrag bei anderem Schluessel ist deshalb
+  // ein Verdacht — kein Fehler, weil zwei Lieferanten dieselbe Nummer
+  // vergeben koennen.
+  if (subject.grandTotal !== null) {
+    const gross = toDecimal(subject.grandTotal);
+
+    const crossSupplier = candidates
+      .filter(
+        (candidate) =>
+          candidate.status !== "rejected" &&
+          candidate.supplierKey !== subject.supplierKey &&
+          candidate.externalNumberNormalized === subject.externalNumberNormalized &&
+          candidate.grandTotal !== null &&
+          toDecimal(candidate.grandTotal).equals(gross),
+      )
+      .sort((a, b) => a.id.localeCompare(b.id));
+
+    for (const suspect of crossSupplier) {
+      findings.push({
+        type: "duplicate",
+        severity: "warning",
+        code: "duplicate_suspected_cross_supplier",
+        fieldPath: "supplier",
         legalBasis: null,
         relatedInvoiceId: suspect.id,
       });

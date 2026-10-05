@@ -13,6 +13,14 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 
 ---
 
+## 2026-10-05 — Zwei Tests, die das Falsche gemessen haben
+**Erwartet:** Ein grünes Prüfskript belegt die Zusicherung, für die es geschrieben wurde.
+**Tatsächlich:**
+- `22e` war nie gegen echten Storage gelaufen: Die Cloud-Sitzung hatte weder CI noch PR. Supabases Statement-Trigger `storage.protect_delete` wirft bei jedem direkten `DELETE` auf `storage.objects`, bevor eine RLS-Policy entscheidet. Die Storage-API setzt dafür `storage.allow_delete_query`.
+- Die erste Gegenprobe zu N3 blieb grün: `truncate … cascade` feuert die Trigger aller betroffenen Tabellen, und der einer abhängigen Tabelle verdeckte den fehlenden eigenen.
+- Ein Test aus Spec 18 erwartete `&amp;lol;` roh — er hatte den Fehler D5 festgeschrieben.
+**Konsequenz:** Ein Prüfskript, das Storage-Löschungen testet, setzt `storage.allow_delete_query` transaktionslokal. Ein Ablehnungstest prüft, *wer* abgewiesen hat (Meldung, Tabelle), nicht nur *dass*. Arbeit aus einer Cloud-Sitzung vor dem Mergen lokal von Null prüfen.
+
 ## 2026-09-19 — Der lokale Stack war die bessere Prüfung, nicht der Notnagel
 **Erwartet:** Migration wie immer über den Supabase-MCP gegen die Entwicklungsinstanz anwenden, `get_advisors` hinterher, Typen von dort erzeugen. `supabase start` lokal fällt aus — Port 54322 gehörte einem fremden Stack.
 **Tatsächlich:** Der MCP war über Stunden nicht erreichbar (`Connection terminated due to connection timeout`, jede Abfrage). Der lokale Start dagegen lief auf Anhieb durch: Der fremde Stack (`supabase_*_RAG_bauen`) blockiert 54322 nicht mehr. Damit lief die Verifikation **von Null** statt inkrementell — alle 41 Migrationen, alle 14 Prüfskripte, beide Gegenproben, und die Typen aus einer Datenbank, die genau dem Dateistand entspricht. Das ist strenger als der gewohnte Weg: Auf der gewachsenen Instanz wäre nicht aufgefallen, ob die Migration aus den Dateien allein reproduzierbar ist — genau der offene Punkt, für den der CI-`db`-Job existiert.

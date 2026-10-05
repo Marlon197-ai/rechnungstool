@@ -101,6 +101,8 @@ const FINDING_TEXT: Record<string, string> = {
   // Spec 20 — Duplikate
   duplicate_external_number: "Derselbe Lieferant hat eine Rechnung mit dieser Nummer bereits geschickt.",
   duplicate_suspected: "Verdacht: gleicher Lieferant und Betrag in kurzem Abstand, aber andere Nummer.",
+  duplicate_suspected_cross_supplier:
+    "Verdacht: Ein Beleg mit derselben Nummer und demselben Betrag ist unter einem anderen Lieferanten erfasst — evtl. derselbe Lieferant mit anderen Merkmalen.",
   duplicate_check_not_possible: "Die Duplikatprüfung ist ohne Lieferantenschlüssel oder Rechnungsnummer nicht durchführbar.",
   duplicate_original_rejected: "Der Erstbeleg wurde abgelehnt. Dieser Beleg rückt nicht automatisch nach — bitte prüfen.",
 
@@ -114,6 +116,8 @@ const FINDING_TEXT: Record<string, string> = {
   po_ambiguous: "Mehrere Bestellungen kommen in Frage; keine wurde zugeordnet.",
   po_assigned_not_found: "Die manuell zugeordnete Bestellung existiert nicht mehr.",
   po_supplier_mismatch: "Die Bestellung gehört zu einem anderen Lieferanten.",
+  po_supplier_unverified:
+    "Der Lieferant der Bestellung lässt sich nicht eindeutig mit dem der Rechnung vergleichen (kein gemeinsames Steuermerkmal, Name abweichend) — bitte prüfen.",
   po_line_unmatched: "Diese Position ließ sich keiner Bestellposition zuordnen.",
   po_price_deviation: "Der Einzelpreis weicht über die Toleranz hinaus von der Bestellung ab.",
   po_over_invoiced: "Mehr berechnet als bestellt (inkl. bereits freigegebener Teilrechnungen).",

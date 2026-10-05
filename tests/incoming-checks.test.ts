@@ -630,6 +630,51 @@ describe("Duplikate", () => {
   });
 });
 
+describe("Review Spec 20, G2: Verdacht ueber Lieferantengrenzen (Ebene 3b)", () => {
+  const subject = {
+    supplierKey: "DE123456789",
+    externalNumberNormalized: "RE20260815",
+    issueDate: "2026-09-01",
+    grandTotal: "279.65",
+  };
+
+  test("gleiche Nummer und Summe unter anderem Schluessel -> warning, kein error", () => {
+    // Einmal ueber die USt-IdNr., einmal ueber die Steuernummer erkannt.
+    const result = checkDuplicates(subject, [candidate({ id: "pdf", supplierKey: "01381508151" })]);
+    expect(result.duplicateOfId).toBeNull();
+    expect(result.findings).toEqual([
+      expect.objectContaining({
+        type: "duplicate",
+        severity: "warning",
+        code: "duplicate_suspected_cross_supplier",
+        relatedInvoiceId: "pdf",
+      }),
+    ]);
+  });
+
+  test("auch ausserhalb des 30-Tage-Fensters (Nummer und Betrag tragen den Verdacht)", () => {
+    const result = checkDuplicates(subject, [
+      candidate({ id: "alt", supplierKey: "01381508151", issueDate: "2026-01-01" }),
+    ]);
+    expect(codes(result.findings)).toEqual(["duplicate_suspected_cross_supplier"]);
+  });
+
+  test.each([
+    ["andere Summe", { grandTotal: "279.66" }],
+    ["andere Nummer", { externalNumberNormalized: "RE20260816" }],
+    ["abgelehnt", { status: "rejected" as const }],
+    ["Summe fehlt", { grandTotal: null }],
+  ])("kein Verdacht ueber Lieferantengrenzen bei %s", (_label, overrides) => {
+    const result = checkDuplicates(subject, [candidate({ id: "x", supplierKey: "01381508151", ...overrides })]);
+    expect(codes(result.findings)).not.toContain("duplicate_suspected_cross_supplier");
+  });
+
+  test("derselbe Schluessel bleibt Ebene 2, nicht 3b", () => {
+    const result = checkDuplicates(subject, [candidate({ id: "first" })]);
+    expect(codes(result.findings)).toEqual(["duplicate_external_number"]);
+  });
+});
+
 describe("Review Spec 20, G3: Zeitfenster der Kandidaten", () => {
   test("± 30 Tage ueber Monats-, Jahres- und Schaltjahresgrenzen", () => {
     expect(shiftIsoDate("2026-09-15", -30)).toBe("2026-08-16");

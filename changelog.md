@@ -13,6 +13,21 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-05 — Offene Review-Befunde Eingangsseite: N1–N3, D4, D5, G2, H4 (Spec 17, 18, 20, 21)
+- **Gebaut:**
+  - D5: vordefinierte XML-Entities und Zeichenreferenzen werden aufgelöst (`xml/parse.ts`); DTD-Entities bleiben gesperrt.
+  - H4: Lieferantenvergleich im Bestellabgleich über gemeinsame Merkmale (`compareSupplier`), neue Warnung `po_supplier_unverified`.
+  - G2: Duplikat-Verdacht über Lieferantengrenzen (Ebene 3b, `duplicate_suspected_cross_supplier`).
+  - N1–N3: Migration `20261005120000_spec17_review_n1_n3.sql` — Zeitstempel/Hash am Beleg erzwungen und unveränderbar, jsonb-Grenzen, kein TRUNCATE auf zehn GoBD-Tabellen; Index für G2.
+  - D4: PDF-Analyse mit Objekt-Obergrenze, kooperativem Parsen und Zeitgrenze (`pdf_too_complex`, `pdf_timeout`).
+  - Testkorrektur `22e` (Storage-Löschsperre wie über die Storage-API aufgehoben); Zeitgrenze für den 400-Positionen-Test.
+- **Verifiziert:**
+  - Lokaler Stack von Null: 55/55 Migrationen, 26/26 SQL-Tests (neu: `17d`, in der CI).
+  - `npm test` 507 grün (+32); typecheck, lint, build (nach `rm -rf .next`) grün; PII-Inventar deckungsgleich.
+  - Gegenproben je Befund rot.
+- **Entscheidung:** H4 weicht von der Berichtsempfehlung ab — ein abweichender Name allein sperrt nicht (Warnung statt Fehler). N3 als Trigger statt Rechteentzug, damit die Grants mit der gehosteten Instanz deckungsgleich bleiben.
+- **Offen:** E7 und Teil 2 (Spec 19), A1 (Spec 22, DATEV-Format und Steuerschlüssel).
+
 ## 2026-10-04 — Aussteller-Snapshot am Eingangsbeleg (Review Spec 17, S1)
 - **Gebaut:**
   - Migration `20261005090000_spec17_supplier_snapshot.sql`: Ausstellerangaben als unveränderbarer Snapshot am Beleg, geschrieben beim Einlesen und im Abgleich Datei ↔ DB geprüft.

@@ -86,6 +86,8 @@ const PO: PoCandidate = {
   id: "po-1",
   orderNumberNormalized: "PO4711",
   supplierKey: SUPPLIER_KEY,
+  supplierName: "Büro Müller GmbH",
+  supplierVatId: SUPPLIER_KEY,
   status: "open",
   lines: [
     { id: "pl-1", lineNumber: 1, articleNumber: "ART-100", description: "Wartung Serverschrank", quantity: "3", unitPrice: "100.00" },
@@ -178,9 +180,81 @@ describe("Zuordnung", () => {
 
 describe("Lieferant", () => {
   test("Bestellung eines anderen Lieferanten → error, mismatch", () => {
-    const result = matchInvoiceToOrders(input({ candidates: [{ ...PO, supplierKey: "DE111111111" }] }));
+    const result = matchInvoiceToOrders(
+      input({ candidates: [{ ...PO, supplierKey: "DE111111111", supplierVatId: "DE111111111" }] }),
+    );
     expect(result.status).toBe("mismatch");
     expect(codes(result)).toContain("error:po_supplier_mismatch");
+  });
+});
+
+describe("Review Spec 21, H4: Lieferant ueber gemeinsame Merkmale", () => {
+  const nameOnly: PoCandidate = { ...PO, supplierKey: "BÜRO MÜLLER GMBH", supplierVatId: null };
+
+  test("Bestellung nur mit Namen, Rechnung mit USt-IdNr., gleicher Name → kein Befund", () => {
+    const result = matchInvoiceToOrders(input({ candidates: [nameOnly] }));
+    expect(result.status).toBe("matched");
+    expect(result.findings).toEqual([]);
+  });
+
+  test("Name nur in Schreibweise anders (Satzzeichen, Gross/Klein) → gleich", () => {
+    const result = matchInvoiceToOrders(
+      input({ candidates: [{ ...nameOnly, supplierName: "büro  müller, GmbH", supplierKey: "BÜRO MÜLLER, GMBH" }] }),
+    );
+    expect(result.findings).toEqual([]);
+  });
+
+  test("kein gemeinsames Steuermerkmal, Name abweichend → warning, kein error", () => {
+    const result = matchInvoiceToOrders(
+      input({ candidates: [{ ...nameOnly, supplierName: "Müller Bürobedarf KG", supplierKey: "MÜLLER BÜROBEDARF KG" }] }),
+    );
+    expect(codes(result)).toEqual(["warning:po_supplier_unverified"]);
+    expect(result.status).toBe("matched");
+  });
+
+  test("USt-IdNr. auf beiden Seiten gleich, Name abweichend → kein Befund", () => {
+    const result = matchInvoiceToOrders(input({ candidates: [{ ...PO, supplierName: "Mueller Buero GmbH" }] }));
+    expect(result.findings).toEqual([]);
+  });
+
+  test("USt-IdNr. in anderer Schreibweise ist dieselbe", () => {
+    const result = matchInvoiceToOrders(input({ candidates: [{ ...PO, supplierVatId: "de 987 654 321" }] }));
+    expect(result.findings).toEqual([]);
+  });
+
+  test("Steuernummer auf beiden Seiten gleich (Bestellung ohne USt-IdNr.) → kein Befund", () => {
+    const withTax = invoice({
+      supplier: { ...invoice().supplier, vatId: null, taxNumber: "013/815/08151" },
+    });
+    const order: PoCandidate = { ...PO, supplierVatId: null, supplierKey: "01381508151" };
+    expect(matchInvoiceToOrders(input({ invoice: withTax, candidates: [order] })).findings).toEqual([]);
+  });
+
+  test("Steuernummer auf beiden Seiten verschieden → error", () => {
+    const withTax = invoice({
+      supplier: { ...invoice().supplier, vatId: null, taxNumber: "013/815/08151" },
+    });
+    const order: PoCandidate = { ...PO, supplierVatId: null, supplierKey: "99999999999" };
+    expect(codes(matchInvoiceToOrders(input({ invoice: withTax, candidates: [order] })))).toContain(
+      "error:po_supplier_mismatch",
+    );
+  });
+
+  test("Rechnung mit USt-IdNr., Bestellung mit Steuernummer, Name gleich → kein Befund", () => {
+    const order: PoCandidate = { ...PO, supplierVatId: null, supplierKey: "01381508151" };
+    expect(matchInvoiceToOrders(input({ candidates: [order] })).findings).toEqual([]);
+  });
+
+  test("Summenvorschlag findet die Bestellung, die nur den Namen fuehrt", () => {
+    const result = matchInvoiceToOrders(input({ invoice: invoice({ purchaseOrderReference: null }), candidates: [nameOnly] }));
+    expect(result.purchaseOrderId).toBe("po-1");
+    expect(codes(result)).toEqual(["warning:po_assigned_by_amount"]);
+  });
+
+  test("Summenvorschlag nicht bei nur vermutetem Lieferanten", () => {
+    const other: PoCandidate = { ...nameOnly, supplierName: "Andere GmbH", supplierKey: "ANDERE GMBH" };
+    const result = matchInvoiceToOrders(input({ invoice: invoice({ purchaseOrderReference: null }), candidates: [other] }));
+    expect(result).toMatchObject({ purchaseOrderId: null, status: "no_po" });
   });
 });
 

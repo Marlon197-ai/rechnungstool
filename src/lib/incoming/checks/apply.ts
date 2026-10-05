@@ -102,7 +102,27 @@ export async function applyIncomingChecks(
     return { ok: false, code: "candidates_unavailable", error: "Die Duplikatprüfung ließ sich nicht vorbereiten." };
   }
 
-  const candidates: DuplicateCandidate[] = (others ?? []).map((row) => ({
+  // Review Spec 20 (G2), Ebene 3b: dieselbe Nummer bei **anderen**
+  // Lieferantenschluesseln. Eng gefasst — nur die Nummer, kein Zeitfenster —,
+  // damit die Abfrage auch bei vielen Lieferanten klein bleibt.
+  const { data: crossSupplier, error: crossError } =
+    normalized === ""
+      ? { data: [], error: null }
+      : await supabase
+          .from("incoming_invoices")
+          .select("id, status, supplier_key, external_number_normalized, issue_date, grand_total:document_grand_total::text, duplicate_of_id")
+          .eq("organization_id", organizationId)
+          .eq("external_number_normalized", normalized)
+          .neq("supplier_key", key)
+          .neq("id", invoiceId)
+          .order("id", { ascending: true })
+          .limit(MAX_DUPLICATE_CANDIDATES);
+
+  if (crossError) {
+    return { ok: false, code: "candidates_unavailable", error: "Die Duplikatprüfung ließ sich nicht vorbereiten." };
+  }
+
+  const candidates: DuplicateCandidate[] = [...(others ?? []), ...(crossSupplier ?? [])].map((row) => ({
     id: row.id,
     status: row.status,
     supplierKey: row.supplier_key,

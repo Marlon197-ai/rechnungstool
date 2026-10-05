@@ -10,8 +10,10 @@
  *      `rules/code-conventions.md`: `119.00` als `number` ist bereits beim
  *      Parsen kein exakter Wert mehr, und ein Betrag, der einmal durch einen
  *      Float gelaufen ist, laesst sich nicht zurueckholen.
- *   2. **Keine Entity wird aufgeloest.** `processEntities` ist ausgeschaltet —
- *      der zweite Riegel hinter der textuellen Sperre aus `detect.ts`.
+ *   2. **Keine DTD-Entity wird aufgeloest.** `processEntities` ist
+ *      ausgeschaltet — der zweite Riegel hinter der textuellen Sperre aus
+ *      `detect.ts`. Aufgeloest werden beim Lesen nur die fuenf vordefinierten
+ *      Entities und numerische Zeichenreferenzen (`decodeXmlReferences`).
  *
  * Aufgerufen wird es erst, **nachdem** `detectXmlSyntax` das Dokument
  * freigegeben hat. Umgekehrte Reihenfolge waere der Fehler, den die Haertung
@@ -241,6 +243,53 @@ export function attr(node: XmlNode | null, name: string): string | null {
 
 /** Leerstring ist kein Wert — sonst steht in der Datenbank `""` statt `null`. */
 function normalize(value: string): string | null {
-  const trimmed = value.trim();
+  const trimmed = decodeXmlReferences(value).trim();
   return trimmed === "" ? null : trimmed;
+}
+
+/** Die fuenf Entities, die XML ohne DTD kennt (XML 1.0, Abschnitt 4.6). */
+const PREDEFINED_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+const REFERENCE_PATTERN = /&(?:#x([0-9a-fA-F]{1,6})|#([0-9]{1,7})|([a-zA-Z]+));/g;
+
+/**
+ * Loest die vordefinierten Entities und numerische Zeichenreferenzen auf
+ * (Review Spec 18, D5) — und nur die.
+ *
+ * `processEntities` bleibt trotzdem aus: Die Option wuerde auch Entities aus
+ * einer DTD aufloesen, und genau die sind gesperrt. Die fuenf hier sind keine
+ * DTD-Entities, sie gehoeren zu jedem XML; ohne sie steht
+ * `Müller GmbH &amp; Co. KG` in Anzeige, Snapshot und Buchungstext.
+ *
+ * Ein Durchgang, kein Schleifen: `&amp;lt;` wird `&lt;`, nicht `<`. Was keine
+ * der fuenf ist oder keinen gueltigen XML-Codepunkt ergibt, bleibt roh stehen
+ * — sichtbar falsch ist besser als still geraten.
+ */
+export function decodeXmlReferences(value: string): string {
+  if (!value.includes("&")) return value;
+
+  return value.replace(REFERENCE_PATTERN, (match, hex?: string, dec?: string, name?: string) => {
+    if (name !== undefined) return PREDEFINED_ENTITIES[name] ?? match;
+
+    const codePoint = hex !== undefined ? Number.parseInt(hex, 16) : Number.parseInt(dec ?? "", 10);
+    return isXmlChar(codePoint) ? String.fromCodePoint(codePoint) : match;
+  });
+}
+
+/** Erlaubte Zeichen nach XML 1.0 (Production `Char`). */
+function isXmlChar(codePoint: number): boolean {
+  return (
+    codePoint === 0x9 ||
+    codePoint === 0xa ||
+    codePoint === 0xd ||
+    (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+    (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+    (codePoint >= 0x10000 && codePoint <= 0x10ffff)
+  );
 }

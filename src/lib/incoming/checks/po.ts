@@ -6,7 +6,13 @@ import {
   type PoCandidate,
   type Tolerances,
 } from "@/lib/incoming/match";
-import { normalizeExternalNumber, supplierKey, type IncomingInvoice } from "@/lib/incoming/schema";
+import {
+  alphanumeric,
+  normalizeExternalNumber,
+  supplierKey,
+  supplierNameKey,
+  type IncomingInvoice,
+} from "@/lib/incoming/schema";
 import { toDecimal } from "@/lib/invoice/money";
 
 /**
@@ -94,12 +100,14 @@ export async function applyPurchaseOrderMatch(
 }
 
 const PO_COLUMNS =
-  "id, order_number_normalized, supplier_key, status, purchase_order_lines(id, line_number, article_number, description, quantity::text, unit_price::text)";
+  "id, order_number_normalized, supplier_key, supplier_name, supplier_vat_id, status, purchase_order_lines(id, line_number, article_number, description, quantity::text, unit_price::text)";
 
 type PoRow = {
   id: string;
   order_number_normalized: string;
   supplier_key: string;
+  supplier_name: string | null;
+  supplier_vat_id: string | null;
   status: PoCandidate["status"];
   purchase_order_lines: Array<{
     id: string;
@@ -150,7 +158,7 @@ async function loadCandidates(
       .from("purchase_orders")
       .select(PO_COLUMNS)
       .eq("organization_id", organizationId)
-      .eq("supplier_key", supplierKey(invoice.supplier))
+      .in("supplier_key", candidateSupplierKeys(invoice))
       .in("status", ["open", "partially_invoiced"])
       .limit(200);
     if (error) return null;
@@ -161,6 +169,8 @@ async function loadCandidates(
     id: row.id,
     orderNumberNormalized: row.order_number_normalized,
     supplierKey: row.supplier_key,
+    supplierName: row.supplier_name,
+    supplierVatId: row.supplier_vat_id,
     status: row.status,
     lines: row.purchase_order_lines.map((line) => ({
       id: line.id,
@@ -171,6 +181,25 @@ async function loadCandidates(
       unitPrice: line.unit_price,
     })),
   }));
+}
+
+/**
+ * Schluessel, unter denen eine Bestellung desselben Lieferanten liegen kann
+ * (Review Spec 21, H4). Die Bestellung bildet ihren Schluessel aus dem, was das
+ * ERP liefert — USt-IdNr., sonst Steuernummer, sonst Name; nie die IBAN. Gesucht
+ * wird deshalb unter jedem dieser Merkmale der Rechnung, nicht nur unter ihrem
+ * eigenen Schluessel. Ob es wirklich derselbe Lieferant ist, entscheidet danach
+ * `compareSupplier`.
+ */
+function candidateSupplierKeys(invoice: IncomingInvoice): string[] {
+  const { supplier } = invoice;
+  const keys = [
+    supplierKey(supplier),
+    alphanumeric(supplier.vatId),
+    supplier.taxNumber?.replace(/\D/g, "") ?? "",
+    supplierNameKey(supplier.name),
+  ];
+  return [...new Set(keys.filter((key) => key !== ""))];
 }
 
 /** Bereits freigegebene Mengen je Bestellposition aus anderen Belegen (Teilrechnungen). */

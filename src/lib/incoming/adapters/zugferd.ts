@@ -35,8 +35,26 @@ export const EMBEDDED_XML_NAMES = ["factur-x.xml", "zugferd-invoice.xml", "xrech
 /** Mehr hat kein Beleg mit 400 Positionen. */
 export const MAX_EMBEDDED_XML_BYTES = 5 * 1024 * 1024;
 
+/**
+ * Hoechstzahl indirekter Objekte vor dem Laden (Review Spec 18, D4). Eine
+ * Rechnung hat einige Dutzend bis wenige Tausend; ein PDF mit mehr ist kein
+ * Beleg, sondern Last.
+ */
+export const MAX_PDF_OBJECTS = 20_000;
+
+/** Zeitgrenze fuer das Laden des PDFs (Review Spec 18, D4). */
+export const PDF_LOAD_TIMEOUT_MS = 5_000;
+
+/**
+ * pdf-lib gibt alle so vielen Objekte die Event-Loop frei. Ohne das parst es
+ * am Stueck, und weder die Zeitgrenze noch andere Anfragen kommen dazwischen.
+ */
+const PDF_OBJECTS_PER_TICK = 100;
+
 export type EmbeddedXmlFailureCode =
   | "pdf_unreadable"
+  | "pdf_too_complex"
+  | "pdf_timeout"
   | "no_embedded_xml"
   | "embedded_xml_too_large"
   | "embedded_xml_unsupported_encoding";
@@ -45,17 +63,48 @@ export type EmbeddedXmlResult =
   | { ok: true; bytes: Uint8Array; name: string }
   | { ok: false; code: EmbeddedXmlFailureCode; reason: string };
 
-export async function extractIncomingXml(pdfBytes: Uint8Array): Promise<EmbeddedXmlResult> {
-  let pdf: PDFDocument;
-  try {
-    pdf = await PDFDocument.load(pdfBytes, { updateMetadata: false });
-  } catch {
+export type ExtractOptions = {
+  /** Nur fuer Tests; produktiv gilt `PDF_LOAD_TIMEOUT_MS`. */
+  timeoutMs?: number;
+};
+
+export async function extractIncomingXml(
+  pdfBytes: Uint8Array,
+  options: ExtractOptions = {},
+): Promise<EmbeddedXmlResult> {
+  // Review Spec 18, D4: `PDFDocument.load` parst fremde Bytes im
+  // Request-Prozess. Drei Riegel, weil keiner allein reicht:
+  //   1. Obergrenze der Objekte, vor dem Parsen gezaehlt — begrenzt, wie lange
+  //      ein Parse ueberhaupt laufen kann, auch nach Ablauf der Zeitgrenze.
+  //   2. `parseSpeed`: Der Parser gibt regelmaessig ab, statt die Event-Loop
+  //      zu belegen.
+  //   3. Zeitgrenze: Die Stufe antwortet mit Code, statt zu warten.
+  // Ein Worker-Thread mit hartem Abbruch waere die staerkere Loesung; fuer
+  // einen Befund dieser Schwere ist er im Next-Server die schwerere Last.
+  if (countIndirectObjects(pdfBytes) > MAX_PDF_OBJECTS) {
+    return {
+      ok: false,
+      code: "pdf_too_complex",
+      reason: "Das PDF ist zu umfangreich aufgebaut für eine Rechnung.",
+    };
+  }
+
+  const loaded = await loadWithDeadline(pdfBytes, options.timeoutMs ?? PDF_LOAD_TIMEOUT_MS);
+  if (loaded === "timeout") {
+    return {
+      ok: false,
+      code: "pdf_timeout",
+      reason: "Das PDF ließ sich nicht in angemessener Zeit öffnen.",
+    };
+  }
+  if (loaded === "failed") {
     return {
       ok: false,
       code: "pdf_unreadable",
       reason: "Das PDF ließ sich nicht öffnen. Ist es verschlüsselt oder beschädigt?",
     };
   }
+  const pdf = loaded;
 
   for (const [, object] of pdf.context.enumerateIndirectObjects()) {
     if (!(object instanceof PDFDict)) continue;
@@ -79,6 +128,43 @@ export async function extractIncomingXml(pdfBytes: Uint8Array): Promise<Embedded
     reason:
       "Das PDF enthält keine eingebettete E-Rechnung (ZUGFeRD/Factur-X). PDFs ohne XML werden in einem späteren Schritt über die Texterkennung gelesen.",
   };
+}
+
+async function loadWithDeadline(
+  pdfBytes: Uint8Array,
+  timeoutMs: number,
+): Promise<PDFDocument | "timeout" | "failed"> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<"timeout">((resolve) => {
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
+  });
+
+  const load = PDFDocument.load(pdfBytes, { updateMetadata: false, parseSpeed: PDF_OBJECTS_PER_TICK }).catch(
+    () => "failed" as const,
+  );
+
+  try {
+    return await Promise.race([load, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Zaehlt `n g obj` im Rohtext — die indirekten Objekte auf oberster Ebene.
+ * Objekte in Objekt-Streams zaehlt das nicht mit; die faengt die Zeitgrenze.
+ * `latin1`, weil ein PDF Bytes und kein Text ist und jedes Byte ein Zeichen
+ * bleiben soll.
+ */
+function countIndirectObjects(pdfBytes: Uint8Array): number {
+  const raw = Buffer.from(pdfBytes.buffer, pdfBytes.byteOffset, pdfBytes.byteLength).toString("latin1");
+  const pattern = /\d+\s+\d+\s+obj\b/g;
+  let count = 0;
+  while (pattern.exec(raw) !== null) {
+    count += 1;
+    if (count > MAX_PDF_OBJECTS) break;
+  }
+  return count;
 }
 
 /** `/UF` (Unicode) vor `/F` — beide sind laut PDF-Spezifikation zulaessig. */

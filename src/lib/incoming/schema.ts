@@ -539,10 +539,15 @@ export function supplierKey(supplier: IncomingSupplier): string {
   const iban = alphanumeric(supplier.iban);
   if (iban) return iban;
 
-  return supplier.name.replace(/\s+/g, " ").trim().toUpperCase();
+  return supplierNameKey(supplier.name);
+}
+
+/** Letzte Stufe von `supplierKey`: der Name, Leerraum gefaltet, Grossbuchstaben. */
+export function supplierNameKey(name: string): string {
+  return name.replace(/\s+/g, " ").trim().toUpperCase();
 }
 
 /** Ziffern und Buchstaben, auf Grossbuchstaben gefaltet. Leerstring = kein Wert. */
-function alphanumeric(value: string | null): string {
+export function alphanumeric(value: string | null): string {
   return (value ?? "").replace(/[^0-9a-zA-Z]/g, "").toUpperCase();
 }

@@ -347,6 +347,14 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17c-supplier-snapshot.test.sql
 
+      # Review 04.10.2026 zu Spec 17 (N1–N3): Zeitstempel und Hash am Beleg
+      # erzwungen und unveraenderbar, Grenzen fuer die jsonb-Spalten, kein
+      # TRUNCATE auf GoBD-Tabellen — auch nicht fuer service_role.
+      - name: SQL-Test 17d — Eingang, Review N1–N3
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17d-review-n1-n3.test.sql
+
       # Spec 18. Upload und Persistenz der Eingangsseite: die Storage-Policy
       # fuer Quelldateien (Review 02.10.2026, Befund B1 — ohne sie scheiterte
       # jeder Upload ueber die Nutzersitzung), der Fingerabdruck am Job, die

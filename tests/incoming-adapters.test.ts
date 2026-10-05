@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import { readIncomingFile } from "@/lib/incoming/read";
 import { detectIncomingUpload } from "@/lib/incoming/upload";
 import { toPersistPayload } from "@/lib/incoming/persist";
-import { MAX_EMBEDDED_XML_BYTES } from "@/lib/incoming/adapters/zugferd";
+import { extractIncomingXml, MAX_EMBEDDED_XML_BYTES, MAX_PDF_OBJECTS } from "@/lib/incoming/adapters/zugferd";
 import { MAX_INCOMING_LINES } from "@/lib/incoming/schema";
 import { FIXTURES, fixtureInput } from "@/lib/invoice/generate/fixtures";
 import { serializeCii } from "@/lib/invoice/generate/cii/serialize";
@@ -121,6 +121,28 @@ describe("ZUGFeRD-PDF", () => {
     expect(["pdf_unreadable", "no_embedded_xml"]).toContain(await readCode(utf8("%PDF-1.7\nkein pdf"), "pdf"));
   });
 
+  test("Review Spec 18, D4: mehr Objekte als die Obergrenze → pdf_too_complex, ohne zu parsen", async () => {
+    const objects = Array.from({ length: MAX_PDF_OBJECTS + 1 }, (_, index) => `${index + 1} 0 obj\n<<>>\nendobj\n`);
+    const result = await extractIncomingXml(utf8("%PDF-1.7\n" + objects.join("")));
+    expect(result.ok === false && result.code).toBe("pdf_too_complex");
+  });
+
+  test("Review Spec 18, D4: Zeitgrenze ueberschritten → pdf_timeout", async () => {
+    // 5 000 Objekte, deutlich unter der Obergrenze. Der Parser gibt alle 100
+    // Objekte ab — 1 ms reicht dafuer sicher nicht.
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    for (let index = 0; index < 5_000; index += 1) pdf.context.register(pdf.context.obj({ N: index }));
+    const bytes = await pdf.save({ useObjectStreams: false });
+
+    const result = await extractIncomingXml(bytes, { timeoutMs: 1 });
+    expect(result.ok === false && result.code).toBe("pdf_timeout");
+
+    // Gegenprobe: dieselbe Datei mit der produktiven Grenze wird gelesen.
+    const normal = await extractIncomingXml(bytes);
+    expect(normal.ok === false && normal.code).toBe("no_embedded_xml");
+  });
+
   test("Anhang, der entpackt groesser als die Grenze ist → embedded_xml_too_large", async () => {
     const pdf = await PDFDocument.create();
     pdf.addPage();
@@ -224,7 +246,9 @@ describe("Abbrueche mit Code", () => {
     const line = /<ram:IncludedSupplyChainTradeLineItem>[\s\S]*?<\/ram:IncludedSupplyChainTradeLineItem>/.exec(xml)![0];
     const huge = xml.replace(line, line.repeat(10_000));
     expect(await readCode(utf8(huge), "xml")).toBe("too_many_lines");
-  });
+    // 10 000 Positionen zu parsen dauert allein gut 1 s; im vollen, parallelen
+    // Lauf lag der Test knapp ueber den 5 s der Voreinstellung.
+  }, 20_000);
 
   test("Fremdwaehrung → unsupported_currency", async () => {
     const xml = xrechnung().replace(/<ram:InvoiceCurrencyCode>EUR<\/ram:InvoiceCurrencyCode>/, "<ram:InvoiceCurrencyCode>USD</ram:InvoiceCurrencyCode>");

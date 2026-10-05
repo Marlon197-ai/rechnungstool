@@ -1,9 +1,11 @@
 import { toDecimal, type Decimal } from "@/lib/invoice/money";
 import {
+  alphanumeric,
   normalizeExternalNumber,
-  supplierKey,
+  supplierNameKey,
   type IncomingFindingSeverity,
   type IncomingInvoice,
+  type IncomingSupplier,
 } from "@/lib/incoming/schema";
 
 /**
@@ -26,7 +28,8 @@ import {
  * eindeutig passt, wird gemeldet, nicht geraten.
  *
  * **Pruefungen je zugeordneter Position:** Lieferant der Bestellung =
- * Rechnungslieferant (`error`), Einzelpreis innerhalb der Toleranz
+ * Rechnungslieferant (`error` bei abweichendem Steuermerkmal, `warning` wenn
+ * nicht vergleichbar — `compareSupplier`), Einzelpreis innerhalb der Toleranz
  * (`warning`), Menge ≤ bestellt abzueglich bereits freigegebener Rechnungen
  * plus Mengentoleranz (`error`, Ueberfakturierung ueber mehrere Teilrechnungen).
  * Grenzen sind inklusive: genau auf der Kante ist noch in Ordnung.
@@ -49,6 +52,9 @@ export type PoCandidate = {
   id: string;
   orderNumberNormalized: string;
   supplierKey: string;
+  /** Lieferantenmerkmale der Bestellung, so wie die Quelle sie liefert (Review Spec 21, H4). */
+  supplierName: string | null;
+  supplierVatId: string | null;
   status: "open" | "partially_invoiced" | "closed";
   lines: PoLine[];
 };
@@ -145,6 +151,47 @@ export function priceAllowance(reference: Decimal, tolerances: Tolerances): Deci
   return relative.greaterThan(absolute) ? relative : absolute;
 }
 
+export type SupplierComparison = "same" | "different" | "unverifiable";
+
+/**
+ * Lieferant der Bestellung ↔ Rechnungslieferant (Review Spec 21, H4).
+ *
+ * Verglichen wird, was **beide** Seiten fuehren — nicht der `supplier_key`.
+ * Der entsteht auf jeder Seite aus dem staerksten vorhandenen Merkmal; fuehrt
+ * das ERP nur den Namen und die Rechnung die USt-IdNr., waeren die Schluessel
+ * verschieden, obwohl es derselbe Lieferant ist.
+ *
+ *   1. USt-IdNr. auf beiden Seiten → gleich oder `different`.
+ *   2. Sonst Steuernummer auf beiden Seiten → gleich oder `different`.
+ *   3. Sonst der Name: gleich → `same`; abweichend oder fehlend →
+ *      `unverifiable`. Ein abweichender Name allein ist kein Beweis fuer einen
+ *      anderen Lieferanten (Firmierung, Tippfehler), sperrt also nicht.
+ *
+ * Die Steuernummer der Bestellung steht nicht in einer eigenen Spalte, sondern
+ * nur im Schluessel: Ohne USt-IdNr. bildet `supplierKey` ihn aus der
+ * Steuernummer (nur Ziffern), sonst aus dem Namen.
+ */
+export function compareSupplier(supplier: IncomingSupplier, order: PoCandidate): SupplierComparison {
+  const invoiceVat = alphanumeric(supplier.vatId);
+  const orderVat = alphanumeric(order.supplierVatId);
+  if (invoiceVat && orderVat) return invoiceVat === orderVat ? "same" : "different";
+
+  const invoiceTax = supplier.taxNumber?.replace(/\D/g, "") ?? "";
+  const orderTax = orderTaxNumber(order);
+  if (invoiceTax && orderTax) return invoiceTax === orderTax ? "same" : "different";
+
+  const invoiceName = normalizeDescription(supplier.name);
+  const orderName = order.supplierName ? normalizeDescription(order.supplierName) : "";
+  return invoiceName !== "" && invoiceName === orderName ? "same" : "unverifiable";
+}
+
+function orderTaxNumber(order: PoCandidate): string {
+  if (alphanumeric(order.supplierVatId)) return "";
+  if (!/^\d+$/.test(order.supplierKey)) return "";
+  if (order.supplierName && supplierNameKey(order.supplierName) === order.supplierKey) return "";
+  return order.supplierKey;
+}
+
 /** Netto der Rechnung fuer den Summenvergleich (Stufe 2): BT-109, sonst BT-106, sonst Σ BT-131. */
 function invoiceNet(invoice: IncomingInvoice): Decimal | null {
   const totals = invoice.documentTotals;
@@ -162,7 +209,6 @@ export function matchInvoiceToOrders(input: MatchInput): MatchResult {
   }
 
   const findings: PoFinding[] = [];
-  const key = supplierKey(invoice.supplier);
   let order: PoCandidate | null = null;
   let assignedBy: "auto" | "manual" = "auto";
 
@@ -199,7 +245,10 @@ export function matchInvoiceToOrders(input: MatchInput): MatchResult {
 
     if (!order) {
       const net = invoiceNet(invoice);
-      const sameSupplier = candidates.filter((candidate) => candidate.supplierKey === key && OPEN.has(candidate.status));
+      // Ohne Nummer nur Bestellungen, deren Lieferant nachweislich derselbe ist.
+      const sameSupplier = candidates.filter(
+        (candidate) => OPEN.has(candidate.status) && compareSupplier(invoice.supplier, candidate) === "same",
+      );
       const fitting =
         net === null
           ? []
@@ -221,8 +270,11 @@ export function matchInvoiceToOrders(input: MatchInput): MatchResult {
     }
   }
 
-  if (order.supplierKey !== key) {
+  const supplierComparison = compareSupplier(invoice.supplier, order);
+  if (supplierComparison === "different") {
     findings.push(finding("error", "po_supplier_mismatch", "supplier", order.id));
+  } else if (supplierComparison === "unverifiable") {
+    findings.push(finding("warning", "po_supplier_unverified", "supplier", order.id));
   }
 
   const { matches, unmatched } = matchLines(invoice, input.invoiceLineIds, order);

@@ -21,7 +21,8 @@ import {
  *   1. **Betraege bleiben Strings.** Die wichtigste Zeile dieses Moduls ist
  *      `parseTagValue: false`. Faellt sie, wird aus `119.00` ein `number`, und
  *      der exakte Wert ist weg, bevor irgendeine Decimal-Bibliothek ihn sieht.
- *   2. **Entities werden nicht aufgeloest.**
+ *   2. **DTD-Entities werden nicht aufgeloest**, die fuenf vordefinierten und
+ *      Zeichenreferenzen schon (Review Spec 18, D5).
  *   3. **Kaputtes XML liefert keinen Teilbaum**, sondern einen Fehler.
  *   4. Ein Element ist ueber `children()` immer eine Liste — egal ob es einmal
  *      oder zehnmal vorkommt.
@@ -96,19 +97,87 @@ describe("Betraege bleiben Strings", () => {
 });
 
 describe("Haertung", () => {
-  test("Entities werden nicht aufgeloest", () => {
-    // Die Datei kaeme so gar nicht bis hierher (`detect.ts` weist sie ab).
-    // Dass der Parser sie zusaetzlich nicht aufloest, ist der zweite Riegel.
+  test("nicht deklarierte Entities werden nicht aufgeloest", () => {
+    // Eine Datei mit DTD kaeme gar nicht bis hierher (`detect.ts` weist sie
+    // ab). Dass der Parser eine benannte Entity zusaetzlich nicht aufloest,
+    // ist der zweite Riegel.
     const withEntity = `<?xml version="1.0"?>
 <CrossIndustryInvoice xmlns="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100">
-  <ID>&amp;lol;</ID>
+  <ID>&lol;</ID>
 </CrossIndustryInvoice>`;
 
     const parsed = parseInvoiceXml(withEntity);
     expect(parsed.ok).toBe(true);
 
     const value = parsed.ok ? text(child(parsed.root, "CrossIndustryInvoice"), "ID") : null;
-    expect(value).toBe("&amp;lol;");
+    expect(value).toBe("&lol;");
+  });
+
+  test("&amp; wird genau einmal aufgeloest, nie zu einer weiteren Entity", () => {
+    const parsed = parseInvoiceXml(`<?xml version="1.0"?><X><ID>&amp;lol;</ID><N>&amp;lt;</N></X>`);
+    const x = parsed.ok ? child(parsed.root, "X") : null;
+
+    expect(text(x, "ID")).toBe("&lol;");
+    expect(text(x, "N")).toBe("&lt;");
+  });
+});
+
+describe("Review Spec 18, D5: vordefinierte Entities und Zeichenreferenzen", () => {
+  const doc = (inner: string) => {
+    const parsed = parseInvoiceXml(`<?xml version="1.0" encoding="UTF-8"?><X>${inner}</X>`);
+    if (!parsed.ok) throw new Error("Fixture liess sich nicht parsen");
+    return child(parsed.root, "X");
+  };
+
+  test("&amp; im Namen wird zu &", () => {
+    expect(text(doc("<Name>Büro Müller GmbH &amp; Co. KG</Name>"), "Name")).toBe(
+      "Büro Müller GmbH & Co. KG",
+    );
+  });
+
+  test("alle fuenf vordefinierten Entities", () => {
+    expect(text(doc("<T>&lt;a&gt; &quot;b&quot; &apos;c&apos; &amp;</T>"), "T")).toBe(
+      `<a> "b" 'c' &`,
+    );
+  });
+
+  test("numerische Zeichenreferenzen, dezimal und hexadezimal", () => {
+    expect(text(doc("<T>M&#252;ller &#x26; S&#246;hne</T>"), "T")).toBe("Müller & Söhne");
+    expect(text(doc("<T>Gr&#228;fe</T>"), "T")).toBe("Gräfe");
+  });
+
+  test("auch in Attributen und im Text eines Elements mit Attributen", () => {
+    const x = doc(`<A schemeID="A&amp;B">C&amp;D</A>`);
+    const a = child(x, "A");
+
+    expect(attr(a, "schemeID")).toBe("A&B");
+    expect(ownText(a)).toBe("C&D");
+  });
+
+  test.each([
+    ["NUL", "&#0;"],
+    ["Surrogat, Anfang", "&#xD800;"],
+    ["Surrogat, Ende", "&#xDFFF;"],
+    ["Nichtzeichen FFFE", "&#xFFFE;"],
+    ["Nichtzeichen FFFF", "&#xFFFF;"],
+    ["oberhalb von Unicode", "&#x110000;"],
+  ])("ungueltiger Codepunkt bleibt roh stehen: %s", (_label, reference) => {
+    expect(text(doc(`<T>a${reference}b</T>`), "T")).toBe(`a${reference}b`);
+  });
+
+  test("Grenzwerte gueltiger Codepunkte werden aufgeloest", () => {
+    expect(text(doc("<T>&#xD7FF;&#xE000;&#xFFFD;&#x10000;&#x10FFFF;</T>"), "T")).toBe(
+      "\u{D7FF}\u{E000}\u{FFFD}\u{10000}\u{10FFFF}",
+    );
+  });
+
+  test("Gegenprobe: ein Dokument mit DTD-Entity wird weiter abgelehnt", async () => {
+    const bytes = new TextEncoder().encode(
+      `<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><CrossIndustryInvoice xmlns="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"><ID>&a;</ID></CrossIndustryInvoice>`,
+    );
+    const result = await readIncomingFile(bytes, "xml");
+
+    expect(result.ok).toBe(false);
   });
 
   test("kaputtes XML liefert einen Fehler und keinen Teilbaum", () => {
