@@ -17,6 +17,12 @@
 
 begin;
 
+-- Loeschen laeuft im Produkt ueber die Storage-API; die setzt
+-- `storage.allow_delete_query`, damit ihr Statement-Trigger `protect_delete`
+-- durchlaesst, und ueberlaesst die Entscheidung den RLS-Policies. Genau die
+-- prueft Abschnitt 4 — ohne die Einstellung wirft der Trigger vor jeder Policy.
+select set_config('storage.allow_delete_query', 'true', true);
+
 -- Belege gelten als validiert (Review Spec 20, G1); nur in dieser Transaktion.
 alter table public.incoming_invoices alter column validated_at set default now();
 
