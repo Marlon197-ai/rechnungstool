@@ -13,6 +13,17 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-06 — Eingangsseite auf der Entwicklungsinstanz, Tabellenrechte angeglichen (Spec 17–22)
+- **Eingespielt:** die 16 Migrationen der Eingangsseite (`20260918200000` bis `20261005120000`) auf der gehosteten Entwicklungsinstanz, nach dem Merge von PR #18 (CI grün).
+- **Abgleich Instanz ↔ lokaler Stack von Null** über Prüfsummen: Spalten, Constraints, Indizes, Enums, Policies, Trigger und PII-Inventar identisch; Funktionen bis auf Zeilenenden und Kommentare identisch.
+- **Befund:** Die Standardrechte für neue Tabellen unterscheiden sich (gehostet `arwdDxtm`, lokal `Dxtm` für `anon`/`authenticated`). Auf der Instanz hatte `authenticated` dadurch u. a. DELETE auf `purchase_order_tolerances` und `datev_settings` (Policies `for all` ließen es durch); lokal TRUNCATE/REFERENCES/TRIGGER auf `incoming_invoice_manual_bookings`.
+- **Gebaut:** Migration `20261006120000_eingang_rechte_angleich.sql` — für alle 18 Tabellen der Eingangsseite erst alle Rechte von `anon`/`authenticated` entziehen, dann genau die vorgesehenen vergeben. SQL-Test `17e-rechte-eingang` (in der CI) hält den Soll-Stand je Recht fest, auch TRUNCATE, REFERENCES, TRIGGER, MAINTAIN und Spaltenrechte.
+- **Verifiziert:**
+  - Lokal von Null: 56/56 Migrationen, 27/27 SQL-Tests.
+  - Gegenproben zu `17e`: sieben Einzelrechte nachträglich vergeben → jeweils rot. Auf der Instanz vor der Migration: 39 Abweichungen; danach grün.
+  - Spaltenrechte jetzt auf beiden Seiten identisch. Tabellenrechte bis auf vier vorbestehende Einträge (`deletion_run_log`, `service_role`, Spec 14) identisch.
+- **Offen:** Gate-Secret `incoming_checks` auf der Instanz passend zur App-Umgebung setzen.
+
 ## 2026-10-05 — Offene Review-Befunde Eingangsseite: N1–N3, D4, D5, G2, H4 (Spec 17, 18, 20, 21)
 - **Gebaut:**
   - D5: vordefinierte XML-Entities und Zeichenreferenzen werden aufgelöst (`xml/parse.ts`); DTD-Entities bleiben gesperrt.

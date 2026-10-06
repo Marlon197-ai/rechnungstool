@@ -355,6 +355,14 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17d-review-n1-n3.test.sql
 
+      # 06.10.2026: Die Standardrechte fuer neue Tabellen sind gehostet und
+      # lokal verschieden. Der Test haelt die Rechte der Eingangsseite genau
+      # fest, damit beide Umgebungen denselben Stand haben.
+      - name: SQL-Test 17e — Eingang, Tabellenrechte
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17e-rechte-eingang.test.sql
+
       # Spec 18. Upload und Persistenz der Eingangsseite: die Storage-Policy
       # fuer Quelldateien (Review 02.10.2026, Befund B1 — ohne sie scheiterte
       # jeder Upload ueber die Nutzersitzung), der Fingerabdruck am Job, die
