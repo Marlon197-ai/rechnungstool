@@ -420,3 +420,117 @@ Alle drei sind Unterfälle derselben Regel wie AK „klarer Fehler statt stumm u
 **Kosten, bewusst akzeptiert:** Die CSP trägt `script-src 'unsafe-inline'`. Next.js legt seinen Bootstrap inline ab, und next-themes setzt die Theme-Klasse per Inline-Script vor dem ersten Paint — genau das verhindert den Theme-Flash aus Spec 03. Ein Nonce müsste durch `proxy.ts` gereicht werden und macht jede Antwort unbedingt dynamisch; das ist eine eigene Runde wert und steht im Backlog. Der Rest der Richtlinie ist deshalb bewusst eng (`default-src 'self'`, `connect-src 'self'`, `object-src 'self'` nur für die eigene PDF-Vorschau, `worker-src 'self' blob:` für pdf.js).
 
 **Alternativen:** Auf Spec 16 warten — hätte den Zustand unbefristet festgeschrieben. Header im Proxy setzen — würde sie an die Session-Logik binden und für statische Antworten verlieren. CSP auch lokal — bricht HMR, und eine abgeschaltete Richtlinie schützt nichts.
+
+---
+
+## 027 — Eingangsrechnungen sind ein eigenes Modell
+
+*Entscheidung vom 16.09.2026 bei der Planung der Eingangsrechnungs-Pipeline (Specs 17–22). Erweitert 002 (Adapter) um eine zweite Richtung.*
+
+**Kontext:** Die App soll künftig auch **eingehende** Rechnungen verarbeiten: XRechnung, ZUGFeRD und normales PDF einlesen, Pflichtangaben und Duplikate prüfen, gegen Bestellungen aus einem ERP abgleichen und an DATEV übergeben. Das bestehende Modell ist durchgehend für Ausgangsrechnungen gebaut: `InvoiceDraft` nimmt den Verkäufer aus dem eigenen Profil (`sellerFromProfile`), der File-Adapter verwirft die extrahierte Rechnungsnummer bewusst, und `invoices` hängt an Nummernkreis, Finalize-Gate und Immutability-Triggern.
+
+**Entscheidung:** Eingangsrechnungen bekommen eine eigene normalisierte Zwischenform `IncomingInvoice` (`src/lib/incoming/`) und eigene Tabellen (`suppliers`, `incoming_invoices`, `incoming_invoice_lines`, `incoming_invoice_findings`). Jede Eingangsquelle liefert über einen Adapter genau dieses Objekt — dieselbe Regel wie 002, nur für die andere Richtung. Wiederverwendet wird die **Job-Maschinerie**: `import_jobs` erhält eine Spalte `kind`, der Worker dispatcht danach. Ab Status `exported` ist eine Eingangsrechnung auf DB-Ebene unveränderbar (GoBD, Muster aus 023).
+
+Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministisch nachgerechnet, nie übernommen. Hochgeladene Dateien sind Daten. Jeder LLM-Output wird zod-validiert. Keine PII und keine Beträge in Logs.
+
+**Warum:** Ein Eingangsbeleg hat einen fremden Verkäufer, eine fremde Nummer und keinen Finalisierungsschritt. Ihn in `invoices` zu legen hieße, Nummernkreis, Gate und Trigger mit Ausnahmen für eine zweite Richtung zu versehen — genau an den Stellen, deren Härte die Ausgangsseite GoBD-fest macht. Zwei Modelle kosten etwas Doppelung im Schema. Ein gemeinsames würde jede künftige Änderung an den Garantien doppelt riskant machen.
+
+**Kosten, bewusst akzeptiert:** Teile der Struktur (Positionen, Steueraufschlüsselung) existieren zweimal. Die Review-UI muss für beide Modelle Mapper haben.
+
+**Alternativen:** `invoices` um eine Spalte `direction` erweitern — verworfen, siehe oben. `import_jobs` für Eingangsbelege kopieren — verworfen, Claim/Lease/Pfad-Guard sind gerade erst gehärtet (Spec 10, Review 29.08.2026) und sollen an genau einer Stelle leben. Eine externe Eingangsrechnungs-Software anbinden — ein weiterer Auftragsverarbeiter für Belegdaten. Offen bleibt das für den Fall, dass die Eigenentwicklung den Umfang von 17–22 deutlich überschreitet.
+
+## 028 — Ein abgeleiteter Schlüssel erbt die Datenschutzpflichten seiner Quelle
+
+*Entscheidung vom 20.09.2026 während Spec 18, ausgelöst durch einen DSGVO-Prüfhook. Ergänzt 027 und 015/020 (Löschpfad).*
+
+**Kontext:** `supplierKey()` bildet aus den Angaben des Rechnungsausstellers einen Schlüssel, unter dem ein Lieferant im Mandanten wiedererkannt wird. Mit Spec 17 lautete die Kette USt-IdNr. → Steuernummer → Firmierung. Spec 18 zog die **IBAN** als dritte Stufe ein, weil ein eingehender Beleg ohne beide Steuermerkmale häufig ist und die Firmierung sich an jedem Tippfehler aufspaltet. Die Änderung war fachlich klein und datenschutzrechtlich nicht: Eine Bankverbindung stand damit normalisiert in einer **zweiten** Spalte (`suppliers.supplier_key`, `incoming_invoices.supplier_key`) — zusätzlich zu `suppliers.iban`, wo sie inventarisiert war. Die Beschreibung im PII-Inventar („abgeleitet aus USt-IdNr., Steuernummer oder Firmierung") war ab diesem Moment still falsch, und der Drift-Test konnte es nicht merken: Er vergleicht **Spalten** gegen das Dokument, nicht deren Bedeutung.
+
+**Entscheidung:** Ein abgeleiteter Wert erbt die Klassifikation **und** die Transparenzpflicht seiner schärfsten möglichen Quelle. Konkret:
+
+1. Ändert sich die **Ableitungsregel** einer Spalte, ist ihr Eintrag im PII-Inventar Teil derselben Änderung — nicht eine Nacharbeit. Der Eintrag nennt jede Quelle, die der Wert annehmen kann, nicht nur die häufigste.
+2. Kann ein abgeleiteter Wert ein schärferes Datum annehmen als bisher (hier: Bankverbindung statt Steuermerkmal), ist das eine **Änderung der Verarbeitung** und gehört in die Betroffeneninformation nach Art. 13/14 DSGVO — vor dem ersten echten Beleg, nicht danach. Verankert als Vorbedingung in `specs/16-deployment.md`.
+3. Die Rechtsgrundlage erbt sich mit (hier Art. 6 Abs. 1 lit. b und c DSGVO i. V. m. § 147 AO, wie für `suppliers.iban` selbst). **Offenzulegen ist die Verarbeitung, nicht ihre Zulässigkeit** — dass etwas erlaubt ist, ersetzt nicht, dass es gesagt wird.
+
+**Warum:** Der Drift-Test schützt gegen eine fehlende Zeile, nicht gegen eine falsch gewordene. Genau diese Lücke ist hier aufgegangen, und sie geht bei jeder Normalisierung, jedem Hash und jedem zusammengesetzten Schlüssel wieder auf — Spec 20 (Duplikatindex), 21 (Bestellabgleich) und 22 (DATEV-Export) bauen alle auf abgeleiteten Schlüsseln auf.
+
+**Kosten, bewusst akzeptiert:** Jede Änderung an einer Ableitungsregel kostet einen Blick ins Inventar und gegebenenfalls einen Satz in Spec 16. Das ist billiger als eine Datenschutzerklärung, die die tatsächliche Verarbeitung nicht abbildet.
+
+**Alternativen:** Die IBAN nur als Hash speichern — verworfen, weil der Schlüssel beim Debuggen lesbar bleiben soll und der Hash die Verarbeitung nicht beseitigt, sondern nur verbirgt. Die IBAN-Stufe streichen — verworfen, der Namensfallback spaltet denselben Lieferanten an jedem Tippfehler auf.
+
+## 029 — Prüfstufe der Eingangsseite: exakt vergleichen, eigene Rechenkette, Pflichtangaben als quittierbare Warnung
+
+*Entscheidung vom 02.10.2026 während Spec 20, nachgetragen am 04.10.2026 (Review Spec 20, A1). Die Spec verlangt die Begründung in guidelines; bis dahin stand sie nur in `checks/calc.ts` und `checks/mandatory.ts`, die beide schon auf diesen Eintrag verwiesen.*
+
+**Kontext:** Spec 20 nennt für die Rechenprobe „Abweichung > 0,01 € je Summe → `calc_mismatch`“, verlangt, die Steuer-Engine der Ausgangsseite wiederzuverwenden oder die Abweichung zu begründen, und lässt die Schwere der Pflichtangaben-Befunde offen. Ihr Out of Scope sagt: „Die App meldet fehlende Angaben und entscheidet nicht.“
+
+**Entscheidung:**
+
+1. **Exakter Vergleich nach Rundung beider Seiten auf 2 Nachkommastellen, keine Cent-Toleranz.** Die Regeln BR-CO-10 bis BR-CO-16 sind im Schematron Gleichungen ohne Toleranz. Eine Cent-Toleranz machte genau die Rundungsfehler unsichtbar, um die es geht: x,xx5 ergibt einen Cent Unterschied. **Ausnahme BR-CO-17** (Gruppensteuer): Das Schematron lässt dort ausdrücklich ±1,00 zu. Eine Abweichung innerhalb dieser Grenze ist normkonform (typisch: Steuer je Position gerundet und summiert) und wird als `warning` gemeldet, darüber als `error`.
+2. **Eigene Rechenkette statt der Steuer-Engine.** `calculateTotals` rechnet einen Beleg **von Grund auf** aus vollständigen Positionen: ohne Basismenge, ohne Positions- und Belegnachlässe, mit Pflicht-Kategorie je Position. Die Prüfstufe tut etwas anderes. Sie prüft **fremde Zwischenwerte**, von denen jeder fehlen darf, jede Stufe einzeln gegen die darunter, damit der falsche Wert lokalisiert wird. Gemeinsam ist beiden die **Rundung**: Half-up auf 2 Nachkommastellen aus `money.ts` (`roundAmount`), hier wie dort.
+3. **Fehlende Pflichtangaben sind `warning`, nicht `error`.** Ob ein Beleg trotz fehlender Angabe zum Vorsteuerabzug taugt, ist eine Entscheidung des Unternehmers (und gegebenenfalls seines Steuerberaters), keine der App. Eine `warning` sperrt die Freigabe trotzdem, bis ein Mensch sie **ausdrücklich quittiert**. Wer das wann tat, hält die Datenbank fest (`acknowledged_by`/`_at`, von ihr gesetzt). Ein `error` ließe nur das Ablehnen zu, und das wäre die Beratung, die die App nicht leisten soll. Formatfehler (KoSIT) und Rechenfehler bleiben `error`: Dort gibt es nichts zu entscheiden.
+
+**Warum:** Die Prüfstufe soll lokalisieren und melden, nicht über Steuerrecht befinden. Eine Toleranz würde Fehler verbergen, ein harter Pflichtangaben-Fehler würde entscheiden. Beides widerspräche der Aufgabe.
+
+**Kosten, bewusst akzeptiert:**
+- Je Position gerundete Rechnungen erzeugen BR-CO-17-Warnungen, die jemand quittieren muss.
+- Dieselbe Person kann Pflichtangaben-Warnungen quittieren und freigeben. Ein Vier-Augen-Prinzip ist Out of Scope (Spec 20), das Risiko ist im Review Spec 20 festgehalten.
+- Für den DATEV-Export (Spec 22) führt eine BR-CO-17-Abweichung zum Ausschluss mit „bitte manuell buchen“, weil die Buchung aus nachgerechneten Werten die ausgewiesene Summe nicht trifft.
+
+**Alternativen:**
+- Cent-Toleranz laut Spec-Text: verworfen, siehe 1.
+- Tax-Engine über einen Mapper: verworfen, die Engine kennt Basismengen und Nachlässe nicht und rechnet statt zu prüfen.
+- Pflichtangaben als `error`: verworfen, siehe 3.
+
+## 030 — DATEV-Export: Formatdetails nur aus der offiziellen Quelle, alles andere davor fertig
+
+*Entscheidung vom 04.10.2026 während Spec 22. Ergänzt 024 (vollständig oder gar nicht) und 027.*
+
+**Kontext:** Spec 22 verlangt, dass Aufbau, Felder, Kodierung und Belegverknüpfung des DATEV-Buchungsstapels sowie die Steuerschlüssel aus der **offiziellen DATEV-Entwicklerdokumentation** stammen — nichts aus dem Gedächtnis. Bei der Umsetzung waren `developer.datev.de`, `datev.de` und `apps.datev.de` von der Egress-Policy der Arbeitsumgebung gesperrt; erreichbar waren nur Sekundärquellen (Blogs, Foren). Auf Nutzerentscheidung (04.10.2026) wird der formatunabhängige Teil sofort gebaut.
+
+**Entscheidung:**
+
+1. **Das Dateiformat steckt hinter einer Schnittstelle** (`BookingBatchWriter`, `src/lib/incoming/datev/types.ts`). Alles davor und danach — Kontierung, Buchungszeilen mit Decimal, Vorschau, Paket, Ablage, Exportlauf, RPC — kennt nur fachliche Begriffe (Buchung, Seite, Steuerschlüssel als Wert) und ist ohne Formatquelle baubar und testbar.
+2. **Solange kein Schreiber nach der Quelle gebaut ist, ist der Export gesperrt** (`EXTF_WRITER = null`). Ebenso bei leerer Steuerschlüssel-Tabelle (`TAX_KEY_TABLE.version = null`): Jeder Beleg fällt mit `tax_key_unknown` heraus. Gesperrt heißt: Die Seite sagt es, die Route antwortet 503, und kein Beleg ändert seinen Status.
+3. **Sekundärquellen genügen nicht**, auch nicht als „vorläufig". Ein Buchungsstapel, der beim Steuerberater an einer Feldposition scheitert oder — schlimmer — still falsch übernommen wird, kostet mehr als ein späterer Export.
+4. **`exported` setzt nur der Exportlauf.** Die RPC `export_incoming_invoices` verlangt das Gate-Secret (`incoming_checks`) und ein bereits abgelegtes Paket; ein Trigger weist jeden anderen Weg nach `exported` ab. Die RPC **vergleicht** Betrag, Konten und Prüfwert mit der Datenbank, statt den Werten des Codes zu glauben.
+
+**Warum:** Die Formatfrage ist ein klar abgegrenzter Rest. Wer sie mit dem Rest vermischt, baut entweder auf geratenen Feldpositionen oder wartet mit allem. Die Schnittstelle trennt beides, und die Sperre verhindert, dass der Rest vor dem Format produktiv wird.
+
+**Offen (Vorbedingung für den ersten produktiven Export):**
+- `extf.ts` nach der offiziellen Formatbeschreibung bauen, mit Quelle und Formatversion im Kommentar; Formatprüfung Feld für Feld und Byte-Prüfung der Kodierung.
+- Steuerschlüssel-Tabelle je Kontenrahmen aus der DATEV-Dokumentation befüllen und **mit dem Steuerberater abstimmen**.
+- Genaue Wertebereiche von Berater-/Mandantennummer und Sachkontenlänge aus der Quelle nachziehen (heute Plausibilitätsgrenzen).
+- Import-Probe in einer DATEV-Testumgebung oder beim Steuerberater.
+
+**Alternativen:** Format nach Sekundärquellen bauen und später korrigieren — verworfen (Punkt 3). Spec 22 komplett zurückstellen — verworfen, der formatfreie Teil (Kontierung, Atomarität, Unveränderbarkeit) trägt das meiste Risiko und ist ohne Quelle prüfbar.
+
+## 031 — „Außerhalb des Exports gebucht" ist ein Vermerk, kein Status
+
+*Entscheidung vom 04.10.2026, Review Spec 22 (L4). Ergänzt 030.*
+
+**Kontext:** Ein freigegebener Eingangsbeleg, den der DATEV-Export dauerhaft ausschließt (z. B. `amount_mismatch`), braucht einen Ausweg: Er wird von Hand oder in einem anderen System gebucht. Ohne Aufzeichnung bliebe er `approved` und würde exportiert, sobald er exportierbar wird — eine Doppelbuchung.
+
+**Entscheidung:** Eine eigene, append-only Tabelle `incoming_invoice_manual_bookings` statt eines neuen Werts in `incoming_invoice_status`.
+- Der Beleg bleibt fachlich freigegeben. Alles, was „freigegeben" auswertet (Bestellmengen aus Spec 21, Freigabe-Historie), gilt unverändert.
+- Ab dem Vermerk ist sein Status endgültig: Ein Trigger auf `incoming_invoices` weist jeden Statuswechsel ab, auch den Export.
+- Wer, wann, warum hält die DB fest. Der Vermerk ist nicht änderbar und nicht löschbar; ein Irrtum ist eine Sache für Steuerberater und Admin-Pfad, nicht für die Oberfläche.
+
+**Warum:** Ein neuer Statuswert hätte jede Stelle berührt, die `approved` auswertet (Bestellabgleich, Statusübergänge, Filter), und deren Bedeutung verschoben. Der Vermerk ergänzt nur. Die Sperre gegen den Export sitzt trotzdem in der Datenbank, nicht nur im Filter der Vorschau.
+
+**Alternativen:** Status `booked_externally` — verworfen (siehe oben). Nur ein Hinweis-Feld am Beleg — verworfen, es wäre änderbar und würde den Export nicht sperren.
+
+## 032 — Pakete im Export-Ordner: Ablage nur mit Reservierung, Löschen nur für Waisen
+
+*Entscheidung vom 04.10.2026, Review Spec 22 (K3). Ergänzt 030 und die Storage-Regel aus Spec 07 („nur SELECT und INSERT“).*
+
+**Kontext:** Der Exportlauf legt das DATEV-Paket mit der Nutzersession ab, **bevor** die RPC den Lauf festschreibt (alles oder nichts). Die Insert-Policy musste deshalb Pfade ohne Lauf erlauben, und damit konnte jedes Mitglied beliebig viele Dateien ablegen. Ein gescheiterter Lauf ließ sein Paket liegen, und niemand konnte es löschen.
+
+**Entscheidung:**
+1. **Ablegen nur mit Reservierung**, die allein der Serverpfad setzt (Gate-RPC). Die Session bleibt der Schreiber, `service_role` kommt nicht hinzu (Prinzip aus Spec 07).
+2. **Festschreiben nur mit frischer, nicht aufgegebener Reservierung** (Trigger auf `datev_exports`).
+3. **Erste DELETE-Policy auf `storage.objects`**, eng begrenzt auf Pakete ohne Lauf, die aufgegeben oder älter als eine Stunde sind. Ein festgeschriebenes Paket bleibt unlöschbar; für Rechnungsartefakte und Quelldateien gilt weiter „kein DELETE“.
+4. **Aufräumen im Serverpfad bei jedem Lauf**, nach bestem Bemühen. Als zweite Sicherung verweigert die Datenbank ab 20 Waisen je Mandant neue Läufe. Die Listenfunktion steht dem Admin-Pfad mit `service_role` offen.
+
+**Warum:** Ein reiner Aufräumjob hätte das Symptom behandelt; die Ursache war die offene Insert-Policy. Die Fristen (15 min ablegen, 30 min festschreiben, 1 h löschbar) schließen den Wettlauf zwischen Löschen und Festschreiben ohne Sperre über zwei Systeme hinweg.
+
+**Alternativen:** Paket mit `service_role` ablegen — verworfen, das bricht „Session statt Service-Role“ (Spec 07). Nur ein Aufräumjob im Admin-Pfad — verworfen, er lässt die offene Ablage bestehen.

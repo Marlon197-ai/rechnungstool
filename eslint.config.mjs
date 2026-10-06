@@ -17,6 +17,10 @@ const eslintConfig = defineConfig([
     // Projekts. Ihn zu linten ergibt ~1.500 Meldungen ueber eine Datei, an der
     // niemand etwas aendern kann — und verdeckt damit echte Befunde.
     "public/pdf.worker.min.mjs",
+    // Arbeitsverzeichnis der Supabase-CLI: `supabase start` legt dort die
+    // gebuendelte Edge-Runtime ab. Gitignored, lokal aber vorhanden.
+    "supabase/.temp/**",
+    "supabase/.branches/**",
   ]),
 ]);
 

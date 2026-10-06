@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Building2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
@@ -59,6 +60,14 @@ export default async function StammdatenPage() {
       <PageHeader
         title="Stammdaten"
         description="Verkäuferangaben dieses Mandanten — Grundlage jeder Rechnung."
+        action={
+          <Link
+            href="/stammdaten/datev"
+            className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            DATEV-Einstellungen
+          </Link>
+        }
       />
 
       <ReadinessCard profile={profile} />

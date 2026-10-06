@@ -24,6 +24,19 @@
 .DS_Store
 *.pem
 
+# weitere Schluessel- und Zertifikatsdateien (Secret-Pruefung 05.10.2026):
+# keine davon liegt im Projekt, die Muster sind vorbeugend
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*service-account*.json
+*service_account*.json
+
 # debug
 npm-debug.log*
 yarn-debug.log*

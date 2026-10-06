@@ -40,7 +40,10 @@ export function readNumber(raw: string | null): Decimal | null {
   if (raw === null) return null;
 
   const cleaned = raw
-    .replace(/[€$£]/g, "")
+    // Nur das Euro-Zeichen ist Notation (EUR-only, rules/invoicing.md). Ein
+    // `$` oder `£` ist eine Aussage ueber die Waehrung und bleibt stehen — der
+    // Wert ist dann keine Zahl (Review Spec 19, E1: „£99.00" wurde 99 €).
+    .replace(/€/g, "")
     .replace(/%/g, "")
     .replace(/\b(EUR|eur)\b/g, "")
     .replace(/\s/g, "")

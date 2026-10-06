@@ -45,4 +45,5 @@ Bestehende Specs (Schnitt: `implementierungsplan.md`, Arbeitspaket-Tabelle):
 
 - [`01-datenbank-fundament.md`](01-datenbank-fundament.md) — ✅ angewandt und verifiziert (23.07.2026).
 - [`02-auth-mandanten-bootstrap.md`](02-auth-mandanten-bootstrap.md) — ✅ angewandt und verifiziert (24.07.2026).
+- [`17-eingangsrechnungen-fundament.md`](17-eingangsrechnungen-fundament.md) bis [`22-eingang-datev-export.md`](22-eingang-datev-export.md) — ⏳ Eingangsrechnungen, ausgeschrieben am 16.09.2026, noch nicht gebaut.
 - 03–16 sind in der Arbeitspaket-Tabelle definiert und werden **just-in-time** ausgeschrieben, kurz bevor sie dran sind. Ausgeschrieben, aber noch nicht gebaut: 03–16.

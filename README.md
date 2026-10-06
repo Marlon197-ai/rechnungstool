@@ -36,11 +36,15 @@ Umgebungsvariablen gehören in `.env.local` (gitignored). Secrets sind ausschlie
 | Variable | Wofür |
 |---|---|
 | `FINALIZE_GATE_SECRET` | Nachweis, dass `finalize_invoice`/`cancel_invoice` aus dem Serverpfad kommen (guidelines 009, Nachtrag 04.08.2026). Muss **denselben Wert** tragen wie `private.gate_secrets` in der Datenbank. Nie mit `NEXT_PUBLIC_`-Präfix, nie geloggt. |
+| `INCOMING_CHECKS_GATE_SECRET` | Dasselbe für die Eingangsseite (Spec 18/20): Nur mit ihm ersetzt der Server Prüf- und KoSIT-Befunde eines Eingangsbelegs (`apply_incoming_checks`, `apply_incoming_validation`, `apply_po_match`) und schreibt einen DATEV-Exportlauf fest (`export_incoming_invoices`, Spec 22). Wert = Zeile `incoming_checks` in `private.gate_secrets`. Fehlt er, bleiben Eingangsbelege ungeprüft und der Export gesperrt. |
 
 Wechseln geht in beliebiger Reihenfolge nicht — DB und App müssen zusammenpassen:
 
 ```sql
 insert into private.gate_secrets (name, secret) values ('finalize', '<neuer wert>')
+  on conflict (name) do update set secret = excluded.secret, updated_at = now();
+-- Eingangsseite, eigener Wert:
+insert into private.gate_secrets (name, secret) values ('incoming_checks', '<neuer wert>')
   on conflict (name) do update set secret = excluded.secret, updated_at = now();
 ```
 

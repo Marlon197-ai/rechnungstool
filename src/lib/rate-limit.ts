@@ -172,3 +172,20 @@ export const PREVIEW_LIMIT: RateLimitOptions = { limit: 60, windowSeconds: 300 }
  * Archiv waere die eigentliche Antwort und steht in `backlog.md`.
  */
 export const EXPORT_LIMIT: RateLimitOptions = { limit: 20, windowSeconds: 300 };
+
+/**
+ * Eingangsseite (Spec 18): Die zweite Stufe startet einen KoSIT-Lauf (JVM) —
+ * dieselbe Groessenordnung wie der Preflight des Festschreibens.
+ */
+export const INCOMING_ADVANCE_LIMIT: RateLimitOptions = { limit: 60, windowSeconds: 300 };
+export const INCOMING_VALIDATE_LIMIT: RateLimitOptions = { limit: 30, windowSeconds: 300 };
+
+/** Bestellimport (Spec 21): wenige Laeufe genuegen; jeder schreibt bis zu 5000 Zeilen. */
+export const PO_IMPORT_LIMIT: RateLimitOptions = { limit: 10, windowSeconds: 300 };
+
+/**
+ * DATEV-Export (Spec 22): laedt bis zu 200 Belegdateien, packt sie und legt das
+ * Paket ab — schwerer als ein Sammel-Download (`EXPORT_LIMIT`), und fachlich
+ * selten. Fuenf Laeufe in fuenf Minuten sind reichlich.
+ */
+export const DATEV_EXPORT_LIMIT: RateLimitOptions = { limit: 5, windowSeconds: 300 };

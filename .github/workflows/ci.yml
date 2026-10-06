@@ -320,6 +320,116 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/14-dsgvo-soft-delete.test.sql
 
+      # Spec 17 (guidelines 027). Das Fundament der Eingangsseite: die
+      # Mandantengrenze bis in Positionen und Befunde hinein (zusammengesetzter
+      # Fremdschluessel statt Policy-Unterselect), der stillgelegte Mandant,
+      # die Statusmaschine, die Unveraenderbarkeit ab `exported`, der
+      # Duplikatriegel auf der Quelldatei und die Zusage, dass der bestehende
+      # Worker einen Eingangs-Job nicht claimt. Braucht kein Gate-Secret und
+      # kein Storage, laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 17 — Eingangsrechnungen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17-incoming-invoices.test.sql
+
+      # Review 04.10.2026 zu Spec 17 (S2–S5): Lieferant und Import-Job nur im
+      # eigenen Mandanten, Schreibsperre in der Loesch-Karenz, Loeschen nur vor
+      # der ersten Pruefung.
+      - name: SQL-Test 17b — Eingang, Review-Befunde
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17b-incoming-review-fixes.test.sql
+
+      # Review 04.10.2026 zu Spec 17 (S1): Aussteller-Snapshot am Beleg,
+      # unveraenderbar; Lieferantenschluessel fest; IBAN-Wechsel als Befund.
+      - name: SQL-Test 17c — Eingang, Aussteller-Snapshot
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17c-supplier-snapshot.test.sql
+
+      # Review 04.10.2026 zu Spec 17 (N1–N3): Zeitstempel und Hash am Beleg
+      # erzwungen und unveraenderbar, Grenzen fuer die jsonb-Spalten, kein
+      # TRUNCATE auf GoBD-Tabellen — auch nicht fuer service_role.
+      - name: SQL-Test 17d — Eingang, Review N1–N3
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/17d-review-n1-n3.test.sql
+
+      # Spec 18. Upload und Persistenz der Eingangsseite: die Storage-Policy
+      # fuer Quelldateien (Review 02.10.2026, Befund B1 — ohne sie scheiterte
+      # jeder Upload ueber die Nutzersitzung), der Fingerabdruck am Job, die
+      # atomare und idempotente Persistenz, das Gate auf den KoSIT-Befunden und
+      # die Mandantengrenze mit zwei Nutzern. Setzt sein Gate-Secret
+      # (`incoming_checks`) selbst, laeuft in einer Transaktion mit ROLLBACK.
+      - name: SQL-Test 18 — Eingang, Upload & Persistenz
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/18-incoming-xml.test.sql
+
+      # Spec 20. Stand bis zum Review 02.10.2026 (Befund N5) in keiner Pipeline,
+      # obwohl der Kommentar oben genau das verlangt. Freigabe-Guard,
+      # Unique-Index des fachlichen Duplikats, Quittieren und Mandantengrenze.
+      - name: SQL-Test 20 — Eingang, Pruefungen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/20-incoming-checks.test.sql
+
+      # Spec 21. Bestellungen und Abgleich: Sync atomar und idempotent, die
+      # Mandantengrenze auch bei manueller Zuordnung per PostgREST, das Gate auf
+      # dem Abgleichsergebnis, der abgeleitete Bestellstatus (auch zurueck nach
+      # Ablehnung), eingefrorene Matches nach der Freigabe, protokollierte
+      # Toleranzen. Setzt sein Gate-Secret selbst, ROLLBACK am Ende.
+      - name: SQL-Test 21 — Eingang, Bestellabgleich
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/21-purchase-orders.test.sql
+
+      # Review 04.10.2026 zu Spec 21 (H1–H3): Ueberfakturierung auch bei vorab
+      # geprueften Teilrechnungen (Entwerten + Mengenpruefung in der Freigabe),
+      # Bestellungen nur ueber den Sync, Toleranzaenderung entwertet Pruefungen.
+      - name: SQL-Test 21b — Bestellabgleich, Review-Befunde
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/21b-purchase-orders-review-fixes.test.sql
+
+      # Spec 22. DATEV-Export: ohne Einstellungen gesperrt, `exported` nur ueber
+      # den Exportlauf (Gate + Paket im Storage), alles oder nichts, kein
+      # zweiter Export, Unveraenderbarkeit von Beleg, Kontierung und Lauf,
+      # Mandantengrenze.
+      - name: SQL-Test 22 — Eingang, DATEV-Export
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22-datev-export.test.sql
+
+      # Review 04.10.2026 zu Spec 22 (L1, K2): Verknuepfung Upload-Job ↔ Beleg
+      # nur ueber das Einlesen und danach unveraenderbar; Kontierung in der
+      # Loesch-Karenz nicht loeschbar.
+      - name: SQL-Test 22b — DATEV-Export, Review-Befunde
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22b-datev-review-fixes.test.sql
+
+      # Review 04.10.2026 zu Spec 22 (L4): „ausserhalb des Exports gebucht" —
+      # nur freigegebene Belege, append-only, Status danach endgueltig.
+      - name: SQL-Test 22c — DATEV-Export, Buchung ausserhalb des Exports
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22c-manual-booking.test.sql
+
+      # Review 04.10.2026 zu Spec 22 (K4): Aenderungsprotokoll fuer
+      # DATEV-Einstellungen und Kontierung, nur fortschreibbar.
+      - name: SQL-Test 22d — DATEV, Aenderungsprotokoll
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22d-accounting-log.test.sql
+
+      # Review 04.10.2026 zu Spec 22 (K3): Paket nur mit Reservierung aus dem
+      # Serverpfad ablegen; verwaiste Pakete loeschbar, festgeschriebene nie.
+      - name: SQL-Test 22e — DATEV-Export, Paket-Reservierung und Waisen
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22e-export-uploads.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

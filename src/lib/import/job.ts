@@ -64,6 +64,8 @@ export async function loadImportJob(
     .select("*")
     .eq("id", jobId)
     .eq("organization_id", organizationId)
+    // Eingangsbelege haben ihr eigenes Review (`/eingang`, guidelines 027).
+    .eq("kind", "outgoing_draft")
     .maybeSingle();
 
   if (!job) return null;

@@ -146,17 +146,328 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `claimed_at` | keine pii | Lease-Zeitpunkt. |
 | `claimed_by` | keine pii | Worker-Kennung. |
 | `created_at` | keine pii | Zeitpunkt des Uploads. |
+| `error_code` | keine pii | Maschinenlesbarer Fehlerbezeichner; der CHECK haelt Dokumentinhalt heraus. |
 | `error_text` | hart loeschen | Kann Dateiinhalt widerspiegeln; teilt das Schicksal des Jobs. |
 | `extraction_result` | hart loeschen | Extrahierter Rechnungsinhalt inkl. Kaeuferdaten. Ausnahme: gehoert der Job zu einer aufbewahrten Rechnung, bleibt er als Nachweis der Herkunft (guidelines 014). |
 | `field_confidence` | hart loeschen | Feldbezogene Guete zum extrahierten Inhalt; teilt dessen Schicksal. |
+| `file_sha256` | hart loeschen | Fingerabdruck der hochgeladenen Datei; teilt das Schicksal des Jobs. Am aufbewahrten Beleg steht derselbe Wert in incoming_invoices.file_sha256. |
 | `file_type` | keine pii | Dateityp. |
 | `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | keine pii | Technischer Schluessel; entscheidet wie invoice_id, ob der Job aufbewahrt wird. |
 | `invoice_id` | keine pii | Technischer Schluessel; entscheidet, ob der Job aufbewahrt wird. |
+| `kind` | keine pii | Welche Richtung der Job bedient; Steuerwert ohne Personenbezug. |
 | `organization_id` | keine pii | Technischer Schluessel. |
 | `original_filename` | hart loeschen | Vom Nutzer vergebener Dateiname, kann Namen enthalten. |
 | `retry_count` | keine pii | Zaehler der Extraktionsversuche. |
 | `source_path` | hart loeschen | Zeigt auf die Quelldatei; Job und Datei werden geloescht. Ausnahme: gehoert der Job zu einer aufbewahrten Rechnung, bleibt beides 10 Jahre (guidelines 014). |
 | `status` | keine pii | Zustand der Pipeline. |
+
+## `public.suppliers`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `address_line1` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `address_line2` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `city` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `country_code` | aufbewahren | Bestandteil der Anschrift auf dem aufbewahrten Beleg. |
+| `created_at` | aufbewahren | Entstehungszeitpunkt des Stammsatzes, GoBD-Nachvollziehbarkeit. |
+| `iban` | aufbewahren | Zahlungsangabe des Belegs (BT-84); Teil der aufbewahrten Aufzeichnung. |
+| `id` | aufbewahren | Technischer Schluessel des Lieferanten am aufbewahrungspflichtigen Eingangsbeleg. |
+| `name` | aufbewahren | Name des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG — PII, aber aufbewahrungspflichtig. |
+| `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `postal_code` | aufbewahren | Anschrift des Rechnungsausstellers, § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_key` | aufbewahren | Abgeleitet aus USt-IdNr., Steuernummer, IBAN oder Firmierung; teilt deren Schicksal. Enthaelt im Einzelfall eine Bankverbindung; Rechtsgrundlage wie bei suppliers.iban (Art. 6 Abs. 1 lit. b und c DSGVO i. V. m. § 147 AO). |
+| `tax_number` | aufbewahren | Steuernummer des Ausstellers, § 14 Abs. 4 Nr. 2 UStG. |
+| `vat_id` | aufbewahren | USt-IdNr. des Ausstellers, § 14 Abs. 4 Nr. 2 UStG — Voraussetzung des Vorsteuerabzugs. |
+
+## `public.incoming_invoices`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `buyer_address_line1` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
+| `buyer_address_line2` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
+| `buyer_city` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
+| `buyer_country_code` | aufbewahren | Bestandteil der Anschrift auf dem aufbewahrten Beleg. |
+| `buyer_name` | aufbewahren | Name des Leistungsempfaengers auf dem Beleg, § 14 Abs. 4 Nr. 1 UStG; bei Einzelunternehmern der Klarname. |
+| `buyer_postal_code` | aufbewahren | Anschrift des Leistungsempfaengers, § 14 Abs. 4 Nr. 1 UStG. |
+| `buyer_reference` | aufbewahren | Kaeuferreferenz des Belegs (BT-10), Bestandteil der Aufzeichnung. |
+| `buyer_vat_id` | aufbewahren | USt-IdNr. des Leistungsempfaengers (BT-48), Bestandteil des Belegs. |
+| `checked_at` | aufbewahren | Zeitpunkt der letzten Pruefung, GoBD-Nachvollziehbarkeit. |
+| `checks_stale` | keine pii | Steuerwert: ob das Pruefergebnis noch gilt. |
+| `created_at` | aufbewahren | Entstehungszeitpunkt des Datensatzes. |
+| `currency` | aufbewahren | Bestandteil des Belegs. |
+| `datev_document_id` | aufbewahren | Beleg-ID der Verknuepfung Buchung/Beleg im DATEV-Export, GoBD-Nachvollziehbarkeit. |
+| `document_allowance_charges` | aufbewahren | Nachlaesse und Zuschlaege auf Belegebene (BG-20/21), § 14 Abs. 4 Nr. 7 UStG. |
+| `document_allowance_total` | aufbewahren | Ausgewiesener Betrag (BT-107), Bestandteil des Belegs. |
+| `document_charge_total` | aufbewahren | Ausgewiesener Betrag (BT-108), Bestandteil des Belegs. |
+| `document_due_payable` | aufbewahren | Ausgewiesener Zahlbetrag, Bestandteil des Belegs. |
+| `document_grand_total` | aufbewahren | Ausgewiesener Betrag, Bestandteil des Belegs. |
+| `document_line_total` | aufbewahren | Ausgewiesener Betrag, § 14 Abs. 4 Nr. 7 UStG. |
+| `document_prepaid_amount` | aufbewahren | Ausgewiesener Betrag (BT-113), Bestandteil des Belegs. |
+| `document_rounding_amount` | aufbewahren | Ausgewiesener Betrag (BT-114), Bestandteil des Belegs. |
+| `document_tax_basis_total` | aufbewahren | Ausgewiesener Betrag, § 14 Abs. 4 Nr. 7 UStG. |
+| `document_tax_total` | aufbewahren | Ausgewiesener Steuerbetrag, § 14 Abs. 4 Nr. 8 UStG. |
+| `document_type` | aufbewahren | Belegart (380/381/384), Pflichtangabe. |
+| `duplicate_of_id` | aufbewahren | Verkettung zweier Belege (Duplikat), GoBD-Nachvollziehbarkeit. |
+| `exported_at` | aufbewahren | Zeitpunkt der Uebergabe an die Buchhaltung, GoBD. |
+| `external_number` | aufbewahren | Rechnungsnummer des Ausstellers, § 14 Abs. 4 Nr. 4 UStG. |
+| `external_number_normalized` | aufbewahren | Normalisierte Fassung derselben Nummer; teilt deren Schicksal. |
+| `file_sha256` | aufbewahren | Fingerabdruck der Belegdatei; Nachweis der Unveraendertheit (GoBD). |
+| `id` | aufbewahren | § 147 Abs. 1 Nr. 4 AO i. V. m. § 14b Abs. 1 UStG: empfangene Rechnungen 10 Jahre. |
+| `issue_date` | aufbewahren | Rechnungsdatum, § 14 Abs. 4 Nr. 3 UStG. |
+| `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `po_assignment` | aufbewahren | Ob die Zuordnung automatisch oder von Hand entstand, GoBD-Nachvollziehbarkeit. |
+| `po_match_status` | aufbewahren | Ergebnis des Bestellabgleichs, GoBD-Nachvollziehbarkeit der Rechnungspruefung. |
+| `profile_id` | aufbewahren | Profilkennung des Belegs (ZUGFeRD-/XRechnung-URN), Bestandteil der aufbewahrten Aufzeichnung. |
+| `purchase_order_id` | aufbewahren | Zuordnung zur Bestellung, GoBD-Nachvollziehbarkeit der Rechnungspruefung. |
+| `purchase_order_reference` | aufbewahren | Bestellnummer (BT-13), Grundlage des Abgleichs und Bestandteil des Belegs. |
+| `received_at` | aufbewahren | Eingangszeitpunkt des Belegs, GoBD. |
+| `rejected_at` | aufbewahren | Zeitpunkt der Ablehnung, GoBD. |
+| `rejected_by` | aufbewahren | Nutzerkennung der ablehnenden Person; pseudonym, nach Kontoloeschung auf einen anonymisierten Nutzer zeigend. GoBD-Nachvollziehbarkeit. |
+| `rejection_note` | aufbewahren | Freitext zur Ablehnung; kann Namen enthalten. Teil der aufbewahrten Aufzeichnung zum Beleg. |
+| `rejection_reason` | aufbewahren | Grund der Ablehnung aus fester Liste, GoBD-Nachvollziehbarkeit. |
+| `service_date` | aufbewahren | Leistungsdatum, § 14 Abs. 4 Nr. 6 UStG. |
+| `service_period_end` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
+| `service_period_start` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
+| `source` | aufbewahren | Herkunft des Belegs, GoBD-Nachvollziehbarkeit der Erfassung. |
+| `status` | aufbewahren | Belegzustand, Teil der aufbewahrungspflichtigen Aufzeichnung. |
+| `supplier_id` | aufbewahren | Zuordnung zum Rechnungsaussteller. |
+| `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Ausstellers; teilt deren Schicksal. Redundante Kopie von suppliers.supplier_key. |
+| `supplier_address_line1` | aufbewahren | Anschrift des Ausstellers, wie auf dem Beleg (BT-35), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_address_line2` | aufbewahren | Anschrift des Ausstellers, wie auf dem Beleg (BT-36), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_city` | aufbewahren | Ort des Ausstellers, wie auf dem Beleg (BT-37), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_country_code` | aufbewahren | Land des Ausstellers, wie auf dem Beleg (BT-40). |
+| `supplier_iban` | aufbewahren | Bankverbindung des Ausstellers, wie auf dem Beleg (BT-84); Abgleich mit dem Stammsatz (Betrugspraevention). § 147 Abs. 1 Nr. 1 AO. |
+| `supplier_name` | aufbewahren | Name des Ausstellers, wie auf dem Beleg (BT-27), § 14 Abs. 4 Nr. 1 UStG; § 147 Abs. 1 Nr. 1 AO. |
+| `supplier_postal_code` | aufbewahren | Postleitzahl des Ausstellers, wie auf dem Beleg (BT-38), § 14 Abs. 4 Nr. 1 UStG. |
+| `supplier_tax_number` | aufbewahren | Steuernummer des Ausstellers, wie auf dem Beleg (BT-32), § 14 Abs. 4 Nr. 2 UStG. |
+| `supplier_vat_id` | aufbewahren | USt-IdNr. des Ausstellers, wie auf dem Beleg (BT-31), § 14 Abs. 4 Nr. 2 UStG. |
+| `tax_breakdown` | aufbewahren | Steueraufschluesselung, § 14 Abs. 4 Nr. 8 UStG. |
+| `validated_at` | aufbewahren | Zeitpunkt der KoSIT-Pruefung, GoBD-Nachvollziehbarkeit der Verarbeitung. |
+
+## `public.incoming_invoice_lines`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `allowance_total` | aufbewahren | Positionsnachlass (BG-27), Bestandteil des Belegs. |
+| `article_number` | aufbewahren | Artikelnummer des Ausstellers (BT-155), Bestandteil des Belegs. |
+| `charge_total` | aufbewahren | Positionszuschlag (BG-28), Bestandteil des Belegs. |
+| `created_at` | aufbewahren | Entstehungszeitpunkt der Position. |
+| `description` | aufbewahren | Leistungsbeschreibung, § 14 Abs. 4 Nr. 5 UStG. |
+| `id` | aufbewahren | Positionen sind Bestandteil des aufbewahrungspflichtigen Belegs. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung zum Beleg. |
+| `line_net` | aufbewahren | Positionsbetrag, Bestandteil des Belegs. |
+| `order_line_reference` | aufbewahren | Bezug auf die Bestellposition (BT-132), Bestandteil des Belegs. |
+| `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
+| `position` | aufbewahren | Bestandteil des Belegs. |
+| `price_base_quantity` | aufbewahren | Basismenge des Preises (BT-149), Bestandteil des Belegs. |
+| `quantity` | aufbewahren | Menge, § 14 Abs. 4 Nr. 5 UStG. |
+| `tax_category` | aufbewahren | Steuerkategorie (BT-151), Bestandteil des Belegs. |
+| `tax_rate` | aufbewahren | Steuersatz, § 14 Abs. 4 Nr. 8 UStG. |
+| `unit_code` | aufbewahren | Einheit (BT-130), Bestandteil des Belegs. |
+| `unit_price` | aufbewahren | Einzelpreis, Bestandteil des Belegs. |
+
+## `public.incoming_invoice_findings`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `acknowledged_at` | aufbewahren | Zeitpunkt der Quittung, GoBD-Nachvollziehbarkeit der Freigabe. |
+| `acknowledged_by` | aufbewahren | Nutzerkennung der quittierenden Person; pseudonym, nach Kontoloeschung auf einen anonymisierten Nutzer zeigend. GoBD-Nachvollziehbarkeit. |
+| `code` | keine pii | Maschinenlesbarer Bezeichner; der CHECK haelt Dokumentinhalt heraus. |
+| `created_at` | aufbewahren | Zeitpunkt der Pruefung, GoBD. |
+| `field_path` | keine pii | Pfad ins Datenmodell; der CHECK haelt Dokumentinhalt heraus. |
+| `finding_type` | aufbewahren | Art des Pruefvermerks, GoBD-Nachvollziehbarkeit der Verarbeitung. |
+| `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung des Pruefvermerks zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
+| `legal_basis` | keine pii | Norm aus fester Struktur (UStG/UStDV/EN 16931); der CHECK haelt Dokumentinhalt heraus. |
+| `organization_id` | aufbewahren | Zuordnung des Pruefvermerks zum Mandanten. |
+| `related_incoming_invoice_id` | aufbewahren | Verkettung zweier Belege (Duplikat), GoBD-Nachvollziehbarkeit. |
+| `related_purchase_order_id` | aufbewahren | Verweis eines Pruefvermerks auf eine Bestellung, GoBD-Nachvollziehbarkeit. |
+| `severity` | aufbewahren | Schwere des Pruefvermerks, GoBD-Nachvollziehbarkeit. |
+
+Spec 21 (Bestellungen & Abgleich). Bestellungen sind Wiedergaben abgesandter Geschäftsbriefe (§ 147 Abs. 1 Nr. 3 AO); das Toleranz-Protokoll hält fest, wer die Prüfregeln geändert hat.
+
+## `public.purchase_orders`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | keine pii | Entstehungszeitpunkt des Datensatzes. |
+| `external_id` | aufbewahren | Kennung der Bestellung in der Quelle; Wiedergabe eines abgesandten Geschaeftsbriefs, § 147 Abs. 1 Nr. 3 AO. |
+| `id` | keine pii | Technischer Schluessel. |
+| `order_date` | aufbewahren | Bestelldatum, § 147 Abs. 1 Nr. 3 AO. |
+| `order_number` | aufbewahren | Bestellnummer; Wiedergabe eines abgesandten Geschaeftsbriefs, § 147 Abs. 1 Nr. 3 AO. |
+| `order_number_normalized` | aufbewahren | Normalisierte Fassung derselben Nummer; teilt deren Schicksal. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `source` | keine pii | Herkunft der Bestellung (Quelle), Steuerwert ohne Personenbezug. |
+| `status` | keine pii | Abgeleiteter Fakturierungsstand der Bestellung. |
+| `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Lieferanten; teilt deren Schicksal (guidelines 028). |
+| `supplier_name` | aufbewahren | Name des Lieferanten auf der Bestellung, § 147 Abs. 1 Nr. 3 AO. |
+| `supplier_vat_id` | aufbewahren | USt-IdNr. des Lieferanten auf der Bestellung, § 147 Abs. 1 Nr. 3 AO. |
+| `synced_at` | keine pii | Zeitpunkt des letzten inhaltlichen Syncs. |
+
+## `public.purchase_order_lines`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `article_number` | aufbewahren | Artikelnummer auf der Bestellung, § 147 Abs. 1 Nr. 3 AO. |
+| `description` | aufbewahren | Positionstext der Bestellung; kann Namen enthalten. § 147 Abs. 1 Nr. 3 AO. |
+| `id` | keine pii | Technischer Schluessel. |
+| `line_number` | keine pii | Positionsnummer der Bestellung. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `purchase_order_id` | keine pii | Technischer Schluessel. |
+| `quantity` | aufbewahren | Bestellte Menge, § 147 Abs. 1 Nr. 3 AO. |
+| `tax_rate` | keine pii | Steuersatz der Position. |
+| `unit_code` | keine pii | Mengeneinheit (UN/ECE Rec 20). |
+| `unit_price` | aufbewahren | Bestellter Nettopreis, § 147 Abs. 1 Nr. 3 AO. |
+
+## `public.incoming_invoice_po_matches`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | keine pii | Zeitpunkt des Abgleichs. |
+| `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung des Abgleichs zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
+| `incoming_invoice_line_id` | aufbewahren | Zuordnung zur Belegposition, GoBD-Nachvollziehbarkeit. |
+| `matched_by` | keine pii | Woran die Position erkannt wurde; Steuerwert ohne Personenbezug. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `purchase_order_line_id` | aufbewahren | Zuordnung zur Bestellposition, GoBD-Nachvollziehbarkeit. |
+
+## `public.purchase_order_tolerances`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `price_absolute` | keine pii | Konfigurationswert. |
+| `price_relative` | keine pii | Konfigurationswert. |
+| `quantity_relative` | keine pii | Konfigurationswert. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Pruefregeln. |
+
+## `public.purchase_order_tolerance_log`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `changed_at` | keine pii | Zeitpunkt der Aenderung. |
+| `changed_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Pruefregeln (GoBD). |
+| `id` | keine pii | Technischer Schluessel. |
+| `new_values` | keine pii | Neue Konfigurationswerte. |
+| `old_values` | keine pii | Vorherige Konfigurationswerte. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+
+## `public.purchase_order_sync_runs`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_by` | hart loeschen | Nutzerkennung der importierenden Person; Betriebsprotokoll ohne Aufbewahrungspflicht. |
+| `id` | keine pii | Technischer Schluessel. |
+| `orders_created` | keine pii | Zaehler. |
+| `orders_rejected` | keine pii | Zaehler. |
+| `orders_unchanged` | keine pii | Zaehler. |
+| `orders_updated` | keine pii | Zaehler. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `problems` | keine pii | Zeilennummer, Feld und Fehlercode; nie Zellinhalt. |
+| `rows_total` | keine pii | Zaehler. |
+| `source` | keine pii | Herkunft des Laufs. |
+| `started_at` | keine pii | Zeitpunkt des Laufs. |
+
+## `public.datev_settings`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `chart_of_accounts` | keine pii | Kontenrahmen; Konfigurationswert. |
+| `client_number` | keine pii | Mandantennummer bei der Kanzlei; Konfigurationswert. |
+| `consultant_number` | keine pii | Beraternummer der Kanzlei; Konfigurationswert ohne Personenbezug. |
+| `fiscal_year_start` | keine pii | Beginn des Wirtschaftsjahres; Konfigurationswert. |
+| `gl_account_length` | keine pii | Sachkontenlaenge; Konfigurationswert. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Exporteinstellungen. |
+
+## `public.supplier_accounts`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `creditor_account` | aufbewahren | Kreditorenkonto des Lieferanten; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `expense_account` | aufbewahren | Standard-Aufwandskonto; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `supplier_id` | keine pii | Technischer Schluessel. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Kontierung. |
+
+## `public.incoming_invoice_accounts`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `creditor_account` | aufbewahren | Abweichendes Kreditorenkonto des Belegs; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `expense_account` | aufbewahren | Abweichendes Aufwandskonto des Belegs; Buchungsgrundlage, § 147 Abs. 1 Nr. 1 AO. |
+| `incoming_invoice_id` | keine pii | Technischer Schluessel. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Aenderung. |
+| `updated_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit der Kontierung. |
+
+## `public.datev_exports`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | keine pii | Zeitpunkt des Laufs. |
+| `created_by` | aufbewahren | Nutzerkennung der exportierenden Person; pseudonym. GoBD-Nachvollziehbarkeit der Uebergabe. |
+| `format_version` | keine pii | Formatversion des Buchungsstapels. |
+| `gross_total` | aufbewahren | Summen-Pruefwert des Laufs, GoBD-Nachvollziehbarkeit. |
+| `id` | keine pii | Technischer Schluessel. |
+| `item_count` | keine pii | Zaehler. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `settings` | keine pii | Exporteinstellungen zum Zeitpunkt des Laufs; Konfigurationswerte. |
+| `storage_path` | keine pii | Ablageort des Pakets; enthaelt nur Kennungen. |
+| `tax_key_version` | keine pii | Version der Steuerschluessel-Tabelle. |
+| `zip_sha256` | keine pii | Fingerabdruck des abgelegten Pakets. |
+
+## `public.datev_export_items`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `creditor_account` | aufbewahren | Kreditorenkonto zum Zeitpunkt des Exports, § 147 Abs. 1 Nr. 1 AO. |
+| `datev_document_id` | aufbewahren | Beleg-ID im Paket, GoBD-Nachvollziehbarkeit. |
+| `expense_account` | aufbewahren | Aufwandskonto zum Zeitpunkt des Exports, § 147 Abs. 1 Nr. 1 AO. |
+| `export_id` | keine pii | Technischer Schluessel. |
+| `gross_total` | aufbewahren | Bruttobetrag des Belegs im Lauf, § 147 Abs. 1 Nr. 1 AO. |
+| `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung des Laufs zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+
+## `public.incoming_invoice_manual_bookings`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `booked_at` | aufbewahren | Zeitpunkt der Aufzeichnung, GoBD. |
+| `booked_by` | aufbewahren | Nutzerkennung der buchenden Person; pseudonym. GoBD-Nachvollziehbarkeit. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit der Buchung. |
+| `note` | aufbewahren | Erlaeuterung zur Buchung ausserhalb des Exports; kann Namen enthalten. § 147 Abs. 1 Nr. 1 AO. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `reason` | keine pii | Grund aus fester Liste. |
+
+## `public.datev_accounting_log`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `action` | keine pii | Art der Aenderung aus fester Liste. |
+| `changed_at` | keine pii | Zeitpunkt der Aenderung. |
+| `changed_by` | aufbewahren | Nutzerkennung der aendernden Person; pseudonym. Nachvollziehbarkeit von Exporteinstellungen und Kontierung (GoBD). |
+| `id` | keine pii | Technischer Schluessel. |
+| `new_values` | keine pii | Neue Konfigurationswerte und Kontonummern. |
+| `old_values` | keine pii | Vorherige Konfigurationswerte und Kontonummern. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `subject` | keine pii | Geaenderte Tabelle aus fester Liste. |
+| `subject_id` | keine pii | Technischer Schluessel (Mandant, Lieferant oder Beleg). |
+
+## `public.datev_export_uploads`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `abandoned_at` | keine pii | Zeitpunkt, zu dem der Lauf aufgegeben wurde. |
+| `export_id` | keine pii | Technischer Schluessel (Lauf-ID). |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `reserved_at` | keine pii | Zeitpunkt der Reservierung. |
+| `reserved_by` | aufbewahren | Nutzerkennung der ausloesenden Person; pseudonym. Nachvollziehbarkeit von Exportversuchen. |
 
 ## `public.deletion_requests`
 

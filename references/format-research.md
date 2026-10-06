@@ -135,3 +135,75 @@ struktureller Fehler, kein Schematron-Hinweis.
 `tools/bin/` ist gitignored — die Binaries werden über `tools/setup-validators.*` neu
 beschafft, nicht eingecheckt. Java 8 war auf dem Rechner vorhanden, reicht dem
 KoSIT-Validator aber nicht; deshalb das portable JDK 21.
+
+## 7 Dokumentstruktur UBL (Kurzreferenz)
+
+Quelle: die **lokal vorliegenden UBL-2.1-XSDs** der KoSIT-Konfiguration
+(`tools/bin/kosit/config/resources/ubl/2.1/xsd/`) und die beiden Schematron-XSLs
+(`EN16931-UBL-validation.xsl`, `resources/xrechnung/3.0.2/xsl/XRechnung-UBL-validation.xsl`).
+Nicht aus dem Gedaechtnis und nicht aus Context7 — der war am 19./20.09.2026 nicht
+erreichbar (siehe Spec 17, Debrief Punkt 4).
+
+**Namensraeume** (belegt in `EN16931-UBL-validation.xsl`):
+
+```
+ubl = urn:oasis:names:specification:ubl:schema:xsd:Invoice-2
+cn  = urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2
+cac = urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2
+cbc = urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2
+```
+
+Der **Root** ist `Invoice` oder `CreditNote` im jeweiligen Namensraum — genau die
+Erkennung, die Spec 18 fuer den Upload verlangt.
+
+```
+Invoice | CreditNote
+├── cbc:CustomizationID                     ← Profil-Kennung (Gegenstueck zum CII-URN)
+├── cbc:ID (BT-1)
+├── cbc:IssueDate (BT-2)
+├── cbc:InvoiceTypeCode | cbc:CreditNoteTypeCode (BT-3)
+├── cbc:DocumentCurrencyCode (BT-5)
+├── cbc:BuyerReference (BT-10)              ← BR-DE-15, XRechnung-Pflicht
+├── cac:InvoicePeriod/cbc:StartDate · cbc:EndDate       (BG-14)
+├── cac:OrderReference/cbc:ID (BT-13)
+├── cac:AccountingSupplierParty/cac:Party               (BG-4)
+│   ├── cac:PartyLegalEntity/cbc:RegistrationName (BT-27)   ← BR-06
+│   ├── cac:PartyTaxScheme/cbc:CompanyID (BT-31/32)
+│   └── cac:PostalAddress/…
+├── cac:Delivery/cbc:ActualDeliveryDate (BT-72)
+├── cac:PaymentMeans/cac:PayeeFinancialAccount/cbc:ID (BT-84)
+├── cac:TaxTotal/cac:TaxSubtotal                        (BG-23)
+│   └── cbc:TaxableAmount BT-116 · cbc:TaxAmount BT-117
+│       · cac:TaxCategory/cbc:ID BT-118 · cbc:Percent BT-119
+│       · cac:TaxCategory/cbc:TaxExemptionReason BT-120
+├── cac:LegalMonetaryTotal                              (BG-22)
+│   └── cbc:LineExtensionAmount BT-106 · cbc:TaxExclusiveAmount BT-109
+│       · cbc:TaxInclusiveAmount BT-112 · cbc:PayableAmount BT-115
+└── cac:InvoiceLine | cac:CreditNoteLine                (je Position, BG-25)
+    ├── cbc:ID (BT-126)
+    ├── cbc:InvoicedQuantity | cbc:CreditedQuantity @unitCode (BT-129/130)
+    ├── cbc:LineExtensionAmount (BT-131)
+    ├── cac:Item/cbc:Name (BT-153)
+    ├── cac:Item/cac:ClassifiedTaxCategory/cbc:ID · cbc:Percent
+    └── cac:Price/cbc:PriceAmount (BT-146)
+```
+
+**Unterschied zu CII, der den Adapter betrifft:** Die Steuersumme steht in UBL auf
+`cac:TaxTotal` **und** je Gruppe auf `cac:TaxSubtotal`; die Gesamtsteuer (BT-110) ist
+`cac:TaxTotal/cbc:TaxAmount` und nicht Teil von `LegalMonetaryTotal`. Eine Gutschrift
+ist ein **eigener Wurzeltyp** (`CreditNote`) mit `cbc:CreditedQuantity` statt
+`cbc:InvoicedQuantity` — nicht, wie in CII, dasselbe Dokument mit anderem `TypeCode`.
+
+### 7.1 ZUGFeRD-Profil: warum strukturell erkannt wird, nicht per URN-Liste
+
+`GuidelineSpecifiedDocumentContextParameter/ram:ID` wird gelesen und **unveraendert
+gespeichert**. Die Entscheidung „dieser Beleg hat keine Positionen" faellt aber nicht
+ueber eine Liste von Profil-URNs, sondern ueber das Dokument selbst: kein
+`ram:IncludedSupplyChainTradeLineItem` ⇒ keine Positionen.
+
+Grund: Lokal belegbar sind nur die URNs fuer EN 16931 und XRechnung (§3). Die URNs fuer
+MINIMUM und BASIC WL liessen sich ohne Context7 nicht aus einer normativen Quelle
+belegen — und eine geratene Allowlist waere genau die Fehlerklasse, die guidelines 016
+verbietet. Die strukturelle Pruefung ist ohnehin schaerfer: Sie greift auch bei einem
+Profil, das wir noch nicht kennen. Dass MINIMUM und BASIC WL keine Rechnungen im Sinne
+des deutschen Steuerrechts sind, ist in `references/discovery.md` §68-69 belegt.

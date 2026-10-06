@@ -344,6 +344,8 @@ export async function confirmImport(
     .select("id, status, invoice_id")
     .eq("id", jobId)
     .eq("organization_id", context.organizationId)
+    // Nur Ausgangs-Importe werden zu Entwuerfen (guidelines 027).
+    .eq("kind", "outgoing_draft")
     .maybeSingle();
 
   if (!job) {

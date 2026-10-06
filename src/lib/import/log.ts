@@ -30,7 +30,7 @@ export type ImportLogEvent = {
     | "extraction_retry";
   organizationId?: string;
   jobId?: string;
-  fileType?: "pdf" | "markdown";
+  fileType?: "pdf" | "markdown" | "xml";
   /** Groesse in Bytes — eine Zahl, kein Inhalt. */
   bytes?: number;
   durationMs?: number;
@@ -51,6 +51,14 @@ export type ImportLogEvent = {
     | "render_failed"
     | "retries_exhausted"
     | "path_unexpected";
+  /**
+   * Maschinenlesbarer Fehlercode der Eingangsseite (Spec 18), z. B.
+   * `no_embedded_xml`. Dieselbe Form wie `import_jobs.error_code` — ein
+   * Bezeichner, nie Dokumentinhalt.
+   */
+  errorCode?: string;
+  /** Welche Richtung der Job bedient (guidelines 027). */
+  kind?: "outgoing_draft" | "incoming_invoice";
 };
 
 export function logImportEvent(entry: ImportLogEvent): void {

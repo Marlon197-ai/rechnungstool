@@ -46,6 +46,12 @@ export type ValidationResult = {
 export interface Validator {
   /** KoSIT gegen das CII-XML. `profile` bestimmt das erwartete Szenario. */
   validateXml(xml: string, profile: InvoiceProfile): Promise<ValidationResult>;
+  /**
+   * Eingangsbeleg (Spec 18): kein erwartetes Szenario — KoSIT waehlt selbst
+   * (CII oder UBL, XRechnung oder EN 16931). Ob ueberhaupt eines passte, steht
+   * im Bericht (`noScenarioMatched`).
+   */
+  validateIncomingXml(xml: string): Promise<ValidationResult>;
   /** veraPDF gegen das ZUGFeRD-PDF (PDF/A-3b). */
   validatePdfA(pdf: Uint8Array): Promise<ValidationResult>;
   /** Ist das Werkzeug einsatzbereit? Fuer Healthcheck und klare Fehlermeldung. */

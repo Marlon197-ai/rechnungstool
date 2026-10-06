@@ -113,6 +113,27 @@ export class LocalProcessValidator implements Validator {
     const { ok, detail } = await this.health();
     if (!ok) throw new ValidatorUnavailableError(detail);
 
+    return this.runKosit(xml, EXPECTED_SCENARIO[profile]);
+  }
+
+  /**
+   * Eingangsbeleg (Spec 18): KoSIT waehlt das Szenario selbst, es gibt kein
+   * erwartetes. Geprueft wird nur, ob die KoSIT-Werkzeuge da sind — veraPDF
+   * braucht dieser Weg nicht, und ein fehlendes veraPDF darf die Pruefung
+   * eingehender XML nicht als „nicht verfuegbar" melden.
+   */
+  async validateIncomingXml(xml: string): Promise<ValidationResult> {
+    const missing = [KOSIT_JAR, join(KOSIT_CFG, "scenarios.xml")].filter((path) => !existsSync(path));
+    if (missing.length > 0) {
+      throw new ValidatorUnavailableError(
+        `Nicht gefunden: ${missing.join(", ")}. tools/setup-validators.sh ausführen.`,
+      );
+    }
+
+    return this.runKosit(xml, undefined);
+  }
+
+  private async runKosit(xml: string, expected: string | undefined): Promise<ValidationResult> {
     const dir = await mkdtemp(join(tmpdir(), "kosit-"));
 
     try {
@@ -151,8 +172,7 @@ export class LocalProcessValidator implements Validator {
       // Ein gueltiges Dokument, das im falschen Szenario geprueft wurde, ist
       // nicht das, was der Aufrufer wollte: dann haette z. B. eine XRechnung
       // nur die EN-16931-Regeln gesehen, nicht die BR-DE-*.
-      const expected = EXPECTED_SCENARIO[profile];
-      if (valid && scenario && scenario !== expected) {
+      if (valid && expected && scenario && scenario !== expected) {
         return {
           valid: false,
           engine: "kosit",

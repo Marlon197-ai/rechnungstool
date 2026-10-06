@@ -197,6 +197,14 @@ export const REASON_TEXT: Record<ConfidenceReason, string> = {
   missing: "Im Dokument nicht gefunden.",
   totals_mismatch:
     "Die Summe der Positionen weicht von der im Dokument ausgewiesenen Summe ab.",
+  foreign_currency: "Der Beleg ist nicht in Euro. Verarbeitet werden nur Rechnungen in EUR.",
+  ambiguous_number:
+    "Die Zahl ist mehrdeutig (z. B. 1.500 oder 1,500 — tausend fünfhundert oder eineinhalb).",
+  unknown_document_kind: "Die Belegart (Rechnung, Gutschrift, Korrektur) ließ sich nicht eindeutig bestimmen.",
+  unknown_tax_category:
+    "Die Steuerart dieser Gruppe ist nicht eindeutig (z. B. steuerfrei oder Reverse Charge).",
+  invalid_iban: "Die IBAN hat eine ungültige Prüfziffer oder Länge.",
+  invalid_vat_id: "Die USt-IdNr. hat nicht die erwartete Form.",
 };
 
 export function reasonText(entry: Pick<FieldConfidenceEntry, "reasons">): string {

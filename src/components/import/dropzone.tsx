@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
 import { CircleAlert, Upload } from "lucide-react";
@@ -10,30 +11,71 @@ import { MAX_UPLOAD_BYTES } from "@/lib/import/source";
 import { TEMPLATE_PATH } from "@/lib/import/markdown/template";
 
 /**
- * Upload-Einstieg mit Dropzone (Spec 11).
+ * Upload-Einstieg mit Dropzone (Spec 11), seit Spec 18 fuer beide Richtungen.
  *
  * Der `accept`-Filter und die Endungsprüfung hier sind **Bequemlichkeit, keine
  * Sicherheit**: Sie ersparen dem Nutzer einen Upload, der ohnehin abgelehnt
  * würde. Verbindlich ist allein die Allowlist am Dateiinhalt in der Route
- * (`rules/security.md`, Spec 10) — sie prüft Magic Bytes, nicht den Namen. Ein
- * als `.pdf` benanntes Programm kommt hier durch und wird dort abgewiesen, und
- * genau so ist die Aufteilung gemeint.
+ * (`rules/security.md`, Spec 10/18) — sie prüft Magic Bytes bzw. das
+ * XML-Wurzelelement, nicht den Namen.
+ *
+ * - `outgoing`: Ausgangs-Import (PDF/Markdown → Entwurf, Spec 10/11).
+ * - `incoming`: Rechnungseingang (XRechnung/ZUGFeRD → Eingangsbeleg, Spec 18).
+ *   Nach dem Upload stößt die Komponente die Stufen an, bis keine mehr
+ *   aussteht (guidelines 003), und öffnet dann den Beleg.
  */
 
-const ACCEPT = ".pdf,.md,application/pdf,text/markdown,text/plain";
+type Variant = "outgoing" | "incoming";
 
-/** Nur für die Vorab-Meldung — der Inhalt entscheidet, nicht die Endung. */
-const PLAUSIBLE_NAME = /\.(pdf|md|markdown|txt)$/i;
+const CONFIG: Record<
+  Variant,
+  { endpoint: string; accept: string; plausible: RegExp; plausibleError: string; hint: string }
+> = {
+  outgoing: {
+    endpoint: "/api/imports",
+    accept: ".pdf,.md,application/pdf,text/markdown,text/plain",
+    plausible: /\.(pdf|md|markdown|txt)$/i,
+    plausibleError: "Erlaubt sind nur PDF- und Markdown-Dateien.",
+    hint: "PDF oder ausgefüllte Markdown-Vorlage",
+  },
+  incoming: {
+    endpoint: "/api/incoming",
+    accept: ".xml,.pdf,application/xml,text/xml,application/pdf",
+    plausible: /\.(xml|pdf)$/i,
+    plausibleError: "Erlaubt sind nur XRechnung (XML) und ZUGFeRD/Factur-X (PDF).",
+    hint: "XRechnung (XML) oder ZUGFeRD-/Factur-X-PDF",
+  },
+};
 
-export function Dropzone() {
+/** Mehr Stufen gibt es nicht; die Grenze schuetzt nur vor einer Schleife. */
+const MAX_INCOMING_STAGES = 3;
+
+type UploadPayload = {
+  error?: string;
+  id?: string;
+  fileType?: string;
+  invoiceId?: string | null;
+};
+
+type AdvancePayload = {
+  status?: string;
+  invoiceId?: string | null;
+  next?: string | null;
+  error?: string | null;
+};
+
+export function Dropzone({ variant = "outgoing" }: { variant?: Variant }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<string | null>(null);
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [existing, setExisting] = useState<string | null>(null);
+  const config = CONFIG[variant];
 
   async function upload(file: File): Promise<void> {
     setError(null);
+    setExisting(null);
 
     if (file.size > MAX_UPLOAD_BYTES) {
       setError(
@@ -42,26 +84,29 @@ export function Dropzone() {
       return;
     }
 
-    if (!PLAUSIBLE_NAME.test(file.name)) {
-      setError("Erlaubt sind nur PDF- und Markdown-Dateien.");
+    if (!config.plausible.test(file.name)) {
+      setError(config.plausibleError);
       return;
     }
 
-    setPending(true);
+    setPending("Wird hochgeladen …");
 
     try {
       const body = new FormData();
       body.append("file", file);
 
-      const response = await fetch("/api/imports", { method: "POST", body });
-      const payload = (await response.json().catch(() => null)) as {
-        error?: string;
-        id?: string;
-        fileType?: "pdf" | "markdown";
-      } | null;
+      const response = await fetch(config.endpoint, { method: "POST", body });
+      const payload = (await response.json().catch(() => null)) as UploadPayload | null;
 
       if (!response.ok) {
         setError(payload?.error ?? "Der Upload ist fehlgeschlagen.");
+        // 409: dieselbe Datei gibt es schon — der Weg dorthin statt eines zweiten Belegs.
+        if (response.status === 409 && payload?.invoiceId) setExisting(payload.invoiceId);
+        return;
+      }
+
+      if (variant === "incoming") {
+        await advanceIncoming(payload?.id ?? null);
         return;
       }
 
@@ -81,9 +126,37 @@ export function Dropzone() {
     } catch {
       setError("Der Upload ist fehlgeschlagen. Besteht noch eine Verbindung?");
     } finally {
-      setPending(false);
+      setPending(null);
       if (inputRef.current) inputRef.current.value = "";
     }
+  }
+
+  async function advanceIncoming(jobId: string | null): Promise<void> {
+    if (!jobId) {
+      router.refresh();
+      return;
+    }
+
+    let last: AdvancePayload | null = null;
+
+    for (let stage = 0; stage < MAX_INCOMING_STAGES; stage += 1) {
+      setPending(stage === 0 ? "Wird eingelesen …" : "Wird geprüft (KoSIT) …");
+
+      const response = await fetch(`/api/incoming/${jobId}/advance`, { method: "POST" });
+      last = (await response.json().catch(() => null)) as AdvancePayload | null;
+
+      if (!response.ok || last?.status === "failed") {
+        setError(last?.error ?? "Der Beleg konnte nicht eingelesen werden.");
+        if (last?.invoiceId) setExisting(last.invoiceId);
+        router.refresh();
+        return;
+      }
+
+      if (!last?.next) break;
+    }
+
+    if (last?.invoiceId) router.push(`/eingang/${last.invoiceId}`);
+    else router.refresh();
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>): void {
@@ -121,15 +194,14 @@ export function Dropzone() {
             Datei hierher ziehen oder auswählen
           </p>
           <p className="text-muted-foreground text-sm">
-            PDF oder ausgefüllte Markdown-Vorlage, bis{" "}
-            {Math.floor(MAX_UPLOAD_BYTES / (1024 * 1024))} MB
+            {config.hint}, bis {Math.floor(MAX_UPLOAD_BYTES / (1024 * 1024))} MB
           </p>
         </div>
 
         <input
           ref={inputRef}
           type="file"
-          accept={ACCEPT}
+          accept={config.accept}
           className="sr-only"
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -138,22 +210,32 @@ export function Dropzone() {
         />
 
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <Button type="button" disabled={pending} onClick={() => inputRef.current?.click()}>
-            {pending ? "Wird hochgeladen …" : "Datei auswählen"}
+          <Button type="button" disabled={pending !== null} onClick={() => inputRef.current?.click()}>
+            {pending ?? "Datei auswählen"}
           </Button>
-          <a
-            href={TEMPLATE_PATH}
-            className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-2 transition-colors duration-100 hover:no-underline"
-          >
-            Markdown-Vorlage
-          </a>
+          {variant === "outgoing" && (
+            <a
+              href={TEMPLATE_PATH}
+              className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-2 transition-colors duration-100 hover:no-underline"
+            >
+              Markdown-Vorlage
+            </a>
+          )}
         </div>
       </div>
 
       {error && (
-        <p role="alert" className="text-destructive flex items-start gap-1.5 text-sm">
+        <p role="alert" className="text-destructive flex flex-wrap items-start gap-1.5 text-sm">
           <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           {error}
+          {existing && (
+            <Link
+              href={`/eingang/${existing}`}
+              className="text-foreground underline underline-offset-2 transition-colors duration-100 hover:no-underline focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              Zum vorhandenen Beleg
+            </Link>
+          )}
         </p>
       )}
     </div>

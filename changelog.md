@@ -13,6 +13,114 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-05 — Offene Review-Befunde Eingangsseite: N1–N3, D4, D5, G2, H4 (Spec 17, 18, 20, 21)
+- **Gebaut:**
+  - D5: vordefinierte XML-Entities und Zeichenreferenzen werden aufgelöst (`xml/parse.ts`); DTD-Entities bleiben gesperrt.
+  - H4: Lieferantenvergleich im Bestellabgleich über gemeinsame Merkmale (`compareSupplier`), neue Warnung `po_supplier_unverified`.
+  - G2: Duplikat-Verdacht über Lieferantengrenzen (Ebene 3b, `duplicate_suspected_cross_supplier`).
+  - N1–N3: Migration `20261005120000_spec17_review_n1_n3.sql` — Zeitstempel/Hash am Beleg erzwungen und unveränderbar, jsonb-Grenzen, kein TRUNCATE auf zehn GoBD-Tabellen; Index für G2.
+  - D4: PDF-Analyse mit Objekt-Obergrenze, kooperativem Parsen und Zeitgrenze (`pdf_too_complex`, `pdf_timeout`).
+  - Testkorrektur `22e` (Storage-Löschsperre wie über die Storage-API aufgehoben); Zeitgrenze für den 400-Positionen-Test.
+- **Verifiziert:**
+  - Lokaler Stack von Null: 55/55 Migrationen, 26/26 SQL-Tests (neu: `17d`, in der CI).
+  - `npm test` 507 grün (+32); typecheck, lint, build (nach `rm -rf .next`) grün; PII-Inventar deckungsgleich.
+  - Gegenproben je Befund rot.
+- **Entscheidung:** H4 weicht von der Berichtsempfehlung ab — ein abweichender Name allein sperrt nicht (Warnung statt Fehler). N3 als Trigger statt Rechteentzug, damit die Grants mit der gehosteten Instanz deckungsgleich bleiben.
+- **Offen:** E7 und Teil 2 (Spec 19), A1 (Spec 22, DATEV-Format und Steuerschlüssel).
+
+## 2026-10-04 — Aussteller-Snapshot am Eingangsbeleg (Review Spec 17, S1)
+- **Gebaut:**
+  - Migration `20261005090000_spec17_supplier_snapshot.sql`: Ausstellerangaben als unveränderbarer Snapshot am Beleg, geschrieben beim Einlesen und im Abgleich Datei ↔ DB geprüft.
+  - `supplier_key` unveränderbar.
+  - Befundart `supplier_mismatch` mit der Warnung `supplier_iban_changed`.
+  - Anzeige und DATEV-Buchungstext lesen den Snapshot.
+- **Verifiziert:**
+  - SQL-Test 17c (in der CI) mit sechs Gegenproben.
+  - `npm test` 475 grün (+4).
+  - Durchlauf mit echten UBL-Dateien gegen PostgREST.
+  - typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Entscheidung:** Kein Nachtragen für Altbelege aus dem Stammsatz; ohne Snapshot zeigt die Detailseite den Stammsatz mit Hinweis.
+- **Nebenbei gefunden:** D5 zu Spec 18 — vordefinierte XML-Entities (`&amp;`) werden nicht aufgelöst; offen.
+
+## 2026-10-04 — Reviews Spec 17–22: Sicherheitsbefunde behoben
+- **Gebaut:** Behebungen aus sechs Reviews, je Review eine Migration und ein SQL-Test in der CI. Die Schritte im Einzelnen stehen in `Umsetzung.md` (Teil 2), Proben und Gegenproben in `references/review-spec17…22-2026-10-04.md`.
+  - Spec 17: S2–S5
+  - Spec 18: D1–D3
+  - Spec 19: E1–E6
+  - Spec 20: G1, G3, A1
+  - Spec 21: H1–H3, H5
+  - Spec 22: K1–K4, L1–L4 — darunter der Vermerk „außerhalb des Exports gebucht“, das Änderungsprotokoll für Kontierung/Einstellungen und die Paket-Reservierung mit Aufräumen verwaister ZIPs
+- **Verifiziert:**
+  - 24 SQL-Tests grün, jeder Fix mit Gegenproben (einzeln entfernt → rot).
+  - `npm test` 471 grün.
+  - Durchläufe mit App-Code gegen PostgREST und Storage-Attrappe.
+  - typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Entscheidungen:** guidelines 029 (Prüfstufe), 031 (Vermerk statt Status), 032 (Ablage nur mit Reservierung, erste eng begrenzte DELETE-Policy im Storage).
+- **Offen:**
+  - Spec 17: S1, N1–N3
+  - Spec 18: D4
+  - Spec 19: Teil 2, E7
+  - Spec 20: G2
+  - Spec 21: H4
+  - Spec 22: A1 (Formatquelle)
+
+## 2026-10-04 — Eingang: DATEV-Export, formatunabhängiger Teil (Spec 22) 🚧
+- **Gebaut:**
+  - Migration `20261004090000_spec22_datev_export.sql`: Einstellungen, Kontierung je Lieferant/Rechnung, Beleg-ID, Exportläufe append-only, Storage-Pfad, RPC `export_incoming_invoices` (Gate, Paket muss liegen, vergleicht Betrag/Konten/Prüfwert, alles oder nichts).
+  - `exported` ist nur noch über den Lauf erreichbar (neuer Trigger; vorher per UPDATE möglich).
+  - `src/lib/incoming/datev/`: Buchungszeilen mit Decimal, Vorschau, Paket, Lauf.
+  - Seiten `/stammdaten/datev` und `/eingang/export`, Kontierung auf `/eingang/[id]`, Routen mit Rate-Limit.
+- **Nicht gebaut, Export deshalb gesperrt:** Schreiber für den Buchungsstapel und die Steuerschlüssel-Tabelle. Die offizielle DATEV-Quelle war von der Egress-Policy gesperrt, und Formatdetails aus dem Gedächtnis verbietet die Spec (guidelines 030).
+- **Verifiziert:**
+  - `npm test` 423 grün (+37).
+  - 18 SQL-Tests grün (neu: 22, in der CI; 17/20 an den neuen Riegel angepasst), mit Gegenproben.
+  - End-to-End mit App-Code gegen PostgREST und Storage-Attrappe: Sperren, Vorschau, Atomarität, Lauf mit byte-gleichen Originalen und stimmendem SHA-256, kein Doppel-Export, Unveränderbarkeit, Storage-Ausfall ohne Festschreibung.
+  - typecheck, lint und build grün; PII-Inventar deckungsgleich.
+- **Offen:** Formatquelle, Steuerschlüssel mit dem Steuerberater, Import-Probe, Visual Loop.
+
+## 2026-10-03 — Eingang: Bestellungen & Abgleich (Spec 21) 🚧
+- **Gebaut:** Migration `20261003120000_spec21_purchase_orders.sql` (Bestellungen, Positionen, Zuordnungen, Toleranzen mit Protokoll, Sync-Läufe, `upsert_purchase_order`, `apply_po_match`, abgeleiteter Bestellstatus), `PurchaseOrderSource` mit CSV-Quelle (`csv-parse` 7.0.3, MIT) und Sync, `match.ts` (Decimal, inklusive Toleranzkanten, Überfakturierung über Teilrechnungen), Einhängen vor `apply_incoming_checks`, Seite `/eingang/bestellungen`, Abgleich-Abschnitt und manuelle Zuordnung auf `/eingang/[id]`. BT-155/BT-132 in den Adaptern. Doku `references/erp-adapter.md`.
+- **Entscheidung:** Eine fehlerhafte CSV-Zeile verwirft die ganze Bestellung (kein Kopf mit unvollständigen Positionen). `upsert_purchase_order` ist SECURITY DEFINER mit expliziter Mitgliedschaftsprüfung.
+- **Verifiziert:** `npm test` 386 grün (+52); 17 SQL-Tests grün (neu: 21, in der CI); alle Validation-Szenarien der Spec gegen PostgREST durchgespielt (Doppelimport unverändert, `matched`, Preisabweichung, Überfakturierung `error`, Bestellung `partially_invoiced` → `closed`, `no_po`); typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Offen:** Visual Loop und Browser-E2E (Supabase-Stack nötig).
+
+## 2026-10-03 — Eingang: Prüfstufe gespeichert, Freigabe & Ablehnung (Spec 20) 🚧
+- **Gebaut:** `checks/apply.ts` (Kontext laden, `apply_incoming_checks`), Einhängen nach der KoSIT-Stufe aus Spec 18, Server Actions Freigeben/Ablehnen/Quittieren, Entscheidungs-Panel und quittierbare Befunde auf `/eingang/[id]`, Listenfilter nach Status und Fehlerbefunden.
+- **Entscheidung:** Geprüft wird der aus der Quelldatei gelesene Beleg, nicht die DB-Zeile — der Lieferanten-Stammsatz wird nicht überschrieben und spiegelt nicht zwingend das Dokument.
+- **Verifiziert:** `npm test` 333 grün (+11); 16 SQL-Tests grün; Prüfszenarien der Spec (korrekt → `checked`, Summe manipuliert → `calc_*`, Steuermerkmale fehlen → Pflichtangabe, ZUGFeRD derselben Rechnung → Duplikat Ebene 2, gleiche Summe/andere Nummer → Verdacht, Freigabe mit Fehler → vom Guard abgewiesen, Ablehnung mit Grund) mit Ausgabe im Debrief; typecheck, lint, build grün.
+- **Offen:** Visual Loop und Browser-E2E (Supabase-Stack nötig).
+
+## 2026-10-02 — Eingang: Adapter, Upload, Stufen, KoSIT, UI (Spec 18, Teil 2) 🚧
+- **Gebaut:** Adapter CII/UBL/ZUGFeRD (`src/lib/incoming/adapters/`) und `read.ts`, `persist_incoming_invoice` (atomar, idempotent), `apply_incoming_validation` (Gate `incoming_checks`), Upload `POST /api/incoming`, Stufen `POST /api/incoming/[id]/advance`, Quelldatei-Route, Seiten `/eingang` und `/eingang/[id]`, Dropzone für beide Richtungen. Neue Pflicht-Variable `INCOMING_CHECKS_GATE_SECRET`.
+- **Review-Befund B1 behoben:** Die Storage-Policy für Quelldateien fehlte seit dem 04.08.2026 — jeder Upload über die Nutzersitzung (auch Spec 10) scheiterte an der RLS. Neue Policy `invoice_import_sources_insert`, eng wie die für Artefakte.
+- **Review-Befunde N5/N6 behoben:** SQL-Test 20 läuft jetzt in der CI; die Ausgangsseite filtert `import_jobs` auf `kind = 'outgoing_draft'`.
+- **Verifiziert:** `npm test` 322 grün (+43); 16 SQL-Tests grün auf lokalem PostgreSQL 16 mit Supabase-Attrappe (`supabase start` von der Egress-Policy blockiert), Gegenproben für Test 18 rot; Pipeline-Durchlauf mit lokalem KoSIT für CII, UBL, ZUGFeRD und ZUGFeRD ohne Positionen — Beträge in der DB = Strings der Quelle, Stufen idempotent; typecheck, lint, build grün; PII-Inventar deckungsgleich.
+- **Offen:** Visual Verification Loop und Browser-E2E (Supabase-Stack nötig). Details im Debrief von Spec 18.
+
+## 2026-09-20 — Eingang: XML-Härtung, Parser und Doku-Grundlage (Spec 18, Teil 1) 🚧
+- **Task 1 ohne Context7 erledigt.** Der MCP war erneut nicht erreichbar (dritter Tag in Folge). Statt aus dem Gedächtnis abzuleiten, ist die Grundlage aus **lokal vorliegenden normativen Quellen** gezogen und als §7 „Dokumentstruktur UBL" in `references/format-research.md` festgeschrieben: Namensräume und Elementfolge aus den UBL-2.1-XSDs der KoSIT-Konfiguration, `cbc:BuyerReference` aus `XRechnung-UBL-validation.xsl`, der CII-Namensraum aus `CrossIndustryInvoice_100pD16B.xsd` (`targetNamespace`). Jede Zeile ist mit ihrer Quelle benannt.
+- **Die offene Frage aus Task 1 ist beantwortet:** Der KoSIT-Container hat die **UBL-Szenarien bereits geladen** (`EN16931-UBL-validation.xsl`, `UBL-Invoice-2`, `UBL-CreditNote-2` in `scenarios.xml`). Die in der Spec vorgesehene Konfigurationsergänzung entfällt ersatzlos. Lizenz Apache-2.0, damit unbedenklich.
+- **ZUGFeRD-Profil wird strukturell erkannt, nicht per URN-Allowlist** (§7.1). Der Profil-URN wird gelesen und unverändert aufbewahrt; ob ein Beleg Positionen hat, entscheidet das Dokument (`IncludedSupplyChainTradeLineItem` vorhanden oder nicht). Grund: Die URNs für MINIMUM und BASIC WL ließen sich ohne Context7 nicht normativ belegen, und eine geratene Liste wäre genau die Fehlerklasse aus guidelines 016. Die strukturelle Prüfung ist ohnehin schärfer — sie greift auch bei einem Profil, das wir nicht kennen.
+- **`src/lib/incoming/xml/detect.ts` — die Härtung läuft vor jedem Parser.** `<!DOCTYPE` und `<!ENTITY` werden **textuell** abgewiesen, unabhängig von Parser-Optionen: XXE und Entity-Expansion („Billion Laughs") sind damit ausgeschlossen, auch wenn sich das Verhalten der Bibliothek einmal ändert. Zusätzlich abgewiesen wird **UTF-16** — dort stünde `<!DOCTYPE` byteweise als `<\0!\0D\0…` und wäre textuell nicht auffindbar. Die Syntax entscheidet **Namensraum + lokaler Name**, nie das Präfix: `rsm:` ist Konvention, nicht Vorschrift.
+- **`src/lib/incoming/xml/parse.ts` — `parseTagValue: false` ist die wichtigste Zeile.** Der Default von `fast-xml-parser` 5.10.1 macht aus `119.00` ein `number`; der exakte Wert wäre weg, bevor Decimal ihn sieht. Ebenso `processEntities: false` als zweiter Riegel. Optionen sind in `node_modules/fast-xml-parser/src/xmlparser/OptionsBuilder.js` nachgelesen, nicht angenommen. `XMLValidator` läuft **vor** dem Parser, weil dieser tolerant ist und für kaputte Dokumente klaglos Teilbäume liefert — ein halb gelesener Beleg ist schlimmer als ein abgelehnter (guidelines 016).
+- **`supplierKey()` auf USt-IdNr. → Steuernummer (nur Ziffern) → IBAN → Firmierung erweitert** (Nutzerentscheidung). Die Spec verlangte ursprünglich `null` als letztes Glied — nicht speicherbar, weil `suppliers.supplier_key` `not null` ist und den Unique-Index trägt. Spec-Text entsprechend korrigiert.
+- **Zwei Annahmen der Spec haben sich am Code als falsch erwiesen:** (1) Der Pfad-Guard aus Spec 10 prüft das Präfix `{organization_id}/imports/{id}/` und sieht den Dateinamen gar nicht — eine neue Endung ist ihm gleichgültig, der Spec-10-SQL-Test bleibt ohne Zutun grün. (2) `scripts/check-pii-inventar.ts` liest die `insert`-Tupel der Migrationen und vergleicht den Begründungstext **wortgleich**; ein `update` in einer Folgemigration wäre für den Drift-Test unsichtbar gewesen.
+- **Ein DSGVO-Prüfhook hat zweimal blockiert, beide Male zu Recht** — siehe `guidelines.md` **028**. Die IBAN-Stufe bringt eine Bankverbindung in eine **zweite** Spalte (`supplier_key`), deren Inventareintrag etwas anderes behauptete; der Drift-Test kann das nicht merken, weil er Spalten prüft und nicht deren Bedeutung. Korrigiert ist der Text an der Quelle (Spec-17-Migration, die nachweislich nirgends persistent gelaufen ist), und die **Betroffeneninformation nach Art. 13/14 steht jetzt als Vorbedingung in `specs/16-deployment.md`** — vor dem ersten echten Beleg, nicht danach.
+- **Migration `20260920120000_spec18_incoming_xml.sql`:** `import_file_type` lernt `xml`. Mehr nicht — siehe die beiden widerlegten Annahmen oben.
+- **Verifiziert (mit Ausgabe):** `npm test` **212 Tests in 14 Dateien** grün (vorher 184; +28 neu). PII-Drift-Test „Dokument und Inventar sind deckungsgleich", 250 Zeilen beidseitig. `npm run typecheck` grün, `npm run lint` grün (Exit 0, keine Meldung), `npm run build` grün. **Zwei Gegenproben rot gefahren:** ohne die DOCTYPE-Sperre fallen 3 Tests (XXE, Billion Laughs, Schreibweisen); mit `parseTagValue: true` fallen genau die beiden Geldregel-Tests.
+- **Offen in Spec 18:** Adapter (CII/UBL/ZUGFeRD), Upload-Route, Advance-Stage, KoSIT-Anbindung für eingehende XML, UI `/eingang` und `/eingang/[id]`, SQL-Test 18, Fixtures. Der Enum-Wert `xml` ist angelegt, aber noch nirgends benutzt — `src/lib/supabase/types.ts` ist deshalb bewusst **nicht** neu erzeugt (dafür müsste der lokale Stack laufen).
+
+## 2026-09-19 — Eingangsrechnungen: Fundament (Spec 17) ✅
+- **Eigenes Modell statt einer zweiten Richtung in `invoices`** (guidelines 027). Neu: `src/lib/incoming/schema.ts` mit `incomingInvoiceSchema` (zod v4) als einziger normalisierter Zwischenform der Eingangsseite — Lieferant (BT-27/31/32/84), externe Nummer (BT-1), Rechnungsdatum (BT-2), Leistungsdatum **oder** -zeitraum, Käuferreferenz (BT-10), Bestellnummer (BT-13), Belegart 380/381/384, Währung nur EUR, Positionen, Steueraufschlüsselung und die **gelieferten** Summen. Beträge sind Dezimal-Strings über dieselbe Quelle wie die Ausgangsseite (`src/lib/invoice/money.ts`); ein Float kommt nicht durch.
+- **Gelieferte Summen heißen `documentTotals` und `document_*`.** `InvoiceDraft` führt bewusst gar keine Summen, damit kein Adapter eine mitliefern kann. Auf der Eingangsseite gehören sie zum Beleg und müssen aufbewahrt werden — geglaubt werden sie trotzdem nicht: Spec 20 rechnet nach und legt die Abweichung als Befund ab.
+- **Migration `20260918200000_spec17_incoming_invoices.sql`:** vier Enums, `suppliers`, `incoming_invoices`, `incoming_invoice_lines`, `incoming_invoice_findings`, RLS über `private.is_member` (schließt stillgelegte Mandanten ein, Spec 03 S1), Transition-Guard, Unveränderbarkeit ab `exported`, `import_jobs.kind` (`outgoing_draft` Default) + `incoming_invoice_id`, Claim-Filter und 61 Zeilen PII-Inventar.
+- **Die Mandantengrenze hält strukturell, nicht per Policy.** Positionen und Befunde tragen `organization_id` redundant und hängen über einen zusammengesetzten Fremdschlüssel an `incoming_invoices (id, organization_id)`. Eine Position kann damit gar nicht an die Rechnung eines fremden Mandanten geraten — ein `exists`-Unterselect wie bei `invoice_items` hält nur, solange er in jeder Policy steht, und nicht gegen `service_role`.
+- **Prüfungsreihenfolge im Trigger ist die Lehre aus Spec 10 (S5):** `organization_id` und die Unveränderbarkeit ab `exported` stehen **vor** dem Kurzschluss auf gleichen Status. Sonst wäre ein exportierter Beleg ohne Statuswechsel frei editierbar.
+- **Befunde tragen keinen Dokumentinhalt.** `code` ist per CHECK ein Kleinbuchstaben-Bezeichner (`^[a-z][a-z0-9_]{0,63}$`) — weder ein Betrag noch ein Freitext passt hinein (`rules/security.md`).
+- **Der bestehende Worker bleibt unberührt und claimt keine Eingangs-Jobs.** `claim_import_job` filtert zusätzlich auf `kind = 'outgoing_draft'`, `kind` ist unveränderbar, und `worker/index.ts` fragt erst gar nicht danach. Den Dispatch baut Spec 19.
+- **Verifiziert (mit Ausgabe):** lokaler Stack von Null (`npx supabase start`, CI-Ausschlüsse) — alle 41 Migrationen angewandt; **alle 14 SQL-Skripte grün**, darunter `10-import-pipeline` und der PII-Drift-Test. Gegenprobe: ohne `incoming_invoices_guard` bricht das neue Skript bei `FAIL 3a: received -> approved war erlaubt` ab, ohne die Kind-Trigger bei `FAIL 5e: Position eines exportierten Belegs war editierbar`. `scripts/check-pii-inventar.ts` 250/250 deckungsgleich. `npm test` 184 (20 neu), `typecheck`, `lint`, `build` grün.
+- **Offen:** Der Supabase-MCP war während der gesamten Umsetzung nicht erreichbar (Timeout). Die Migration ist deshalb **nicht** auf der Entwicklungsinstanz angewandt und `get_advisors` steht aus — beides vor dem Merge nachzuholen. Die Statusmaschine ist streng linear (`checked → needs_review → approved`); Spec 20 muss entscheiden, ob sie so benutzt oder der direkte Übergang nachgezogen wird. `src/lib/supabase/types.ts` war seit dem Initial-Commit nicht neu erzeugt und ist jetzt vollständig regeneriert — der Diff ist dadurch größer als dieses Paket.
+
 ## 2026-09-06 — Alle SQL-Prüfskripte in der CI (CI/Tests, Spec 13 S3)
 - **Anlass war ein Befund aus dem Inventar:** Fünf der 13 Skripte unter `supabase/tests/` liefen in keiner Pipeline — 04, 05, 07, 09 und 13. Der Backlog führte 04 und 09 als „rot seit der Spec-05-Härtung", über die anderen drei sagte niemand etwas. Ein Skript, das niemand startet, ist rot, ohne dass es jemand merkt: derselbe Befund wie B6 (Spec 08), S1 (Spec 10), S4 (Spec 12) und S1 (Spec 14) — das sechste Mal.
 - **Erst gemessen, dann repariert.** Ein temporärer Schritt in der CI ließ alle fünf in einem Lauf durchlaufen und protokollierte je Skript grün/rot, statt beim ersten Fehler abzubrechen. Ergebnis: **05, 07 und 13 waren grün** — nicht defekt, nur ungeschützt; die unterstellten Remote-Voraussetzungen (pg_cron, Storage) braucht keins von ihnen. **04 und 09 waren rot**, seit dem 03.08.2026: `private.assert_invoice_totals` verlangt seither beim Festschreiben mindestens eine Position und eine dazu passende Steueraufschlüsselung, beide Fixtures stammen von davor.
