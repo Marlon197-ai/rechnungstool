@@ -13,6 +13,11 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 
 ---
 
+## 2026-10-06 — Gleiche Migrationen, verschiedene Rechte
+**Erwartet:** Dieselben Migrationsdateien ergeben lokal und auf der Instanz dieselben Rechte; die CI prüft also, was gehostet gilt.
+**Tatsächlich:** `pg_default_acl` der Rolle `postgres` ist verschieden. Gehostet bekommen `anon`/`authenticated` auf jeder neuen Tabelle alle Rechte, lokal nur `Dxtm`. Jede Migration, die nur `grant` schreibt statt erst `revoke all`, hinterlässt deshalb auf der Instanz mehr Rechte als in der CI — 39 Einzelrechte auf der Eingangsseite, darunter zwei, die die RLS nicht abfing. Aufgefallen ist es erst beim Prüfsummen-Abgleich nach dem Einspielen. Nebenbei: `apply_migration` über den MCP scheiterte nach jedem Erfolg einmal mit `Invalid or expired requestState`; eine Leseabfrage dazwischen half. Und Migrationsdateien mit CRLF ergeben lokal andere Funktionstexte als per MCP übertragene.
+**Konsequenz:** Neue Tabellen beginnen mit `revoke all on … from anon, authenticated` und vergeben dann ausdrücklich; jede neue Tabelle bekommt eine Zeile in `17e-rechte-eingang` bzw. einem entsprechenden Test. Nach dem Einspielen auf der Instanz den Prüfsummen-Abgleich gegen den lokalen Stack fahren, nicht nur `list_migrations`.
+
 ## 2026-10-05 — Zwei Tests, die das Falsche gemessen haben
 **Erwartet:** Ein grünes Prüfskript belegt die Zusicherung, für die es geschrieben wurde.
 **Tatsächlich:**
