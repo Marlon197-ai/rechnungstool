@@ -11,7 +11,7 @@ import { DATEV_EXCLUSION_TEXT } from "@/lib/incoming/labels";
 import { EXTF_WRITER } from "@/lib/incoming/datev/extf";
 import { previewExport } from "@/lib/incoming/datev/preview";
 import { getDatevSettings, listDatevExports, loadExportCandidates, MAX_EXPORT_INVOICES } from "@/lib/incoming/datev/queries";
-import { FORMAT_UNAVAILABLE_MESSAGE } from "@/lib/incoming/datev/run";
+import { exportReleased, FORMAT_UNAVAILABLE_MESSAGE } from "@/lib/incoming/datev/run";
 import { TAX_KEY_TABLE } from "@/lib/incoming/datev/tax-keys";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
 
@@ -47,7 +47,7 @@ export default async function DatevExportPage() {
   };
   const deferred = Math.max(0, all.exportable.length - MAX_EXPORT_INVOICES);
 
-  const formatMissing = EXTF_WRITER === null || TAX_KEY_TABLE.version === null;
+  const formatMissing = !exportReleased(EXTF_WRITER, TAX_KEY_TABLE);
   const blocked = !settings
     ? "Gesperrt: DATEV-Einstellungen fehlen."
     : formatMissing

@@ -10,13 +10,14 @@ import { accountNumberSchema, datevSettingsSchema, type BookingInput, type TaxKe
  * gerechnet und stehen als Literale da.
  *
  * Die Steuerschluessel unten (`T19`, `T7`, …) sind **Testwerte**, keine
- * DATEV-Schluessel: Die echte Tabelle ist leer, bis die Formatquelle vorliegt
- * und der Steuerberater sie abgestimmt hat.
+ * DATEV-Schluessel. Die ausgelieferte Tabelle (`tax-keys.ts`) prueft ein
+ * eigener Test unten.
  */
 
 const TEST_KEYS: TaxKeyTable = {
   version: "test-1",
   source: "Testfixture, keine DATEV-Werte",
+  reconciled: true,
   entries: [
     { chart: "SKR03", category: "S", rate: "19", key: "T19" },
     { chart: "SKR03", category: "S", rate: "7", key: "T7" },
@@ -217,13 +218,15 @@ describe("buildBookings — Ausschluss statt Raten", () => {
     });
   });
 
-  test("die ausgelieferte Tabelle ist leer: jeder Beleg ist ausgeschlossen", () => {
-    expect(TAX_KEY_TABLE.version).toBeNull();
-    expect(TAX_KEY_TABLE.entries).toHaveLength(0);
-    expect(buildBookings(input(), { chart: "SKR03", taxKeys: TAX_KEY_TABLE })).toEqual({
-      ok: false,
-      reason: "tax_key_unknown",
-    });
+  test("die ausgelieferte Tabelle: 401/402 aus DATEV Dok. 0907048, nicht abgestimmt", () => {
+    expect(TAX_KEY_TABLE.version).toBe("0907048-2026");
+    expect(TAX_KEY_TABLE.reconciled).toBe(false);
+    for (const chart of ["SKR03", "SKR04"] as const) {
+      expect(taxKeyFor(TAX_KEY_TABLE, chart, "S", "19.00")).toBe("401");
+      expect(taxKeyFor(TAX_KEY_TABLE, chart, "S", "7")).toBe("402");
+      expect(taxKeyFor(TAX_KEY_TABLE, chart, "AE", "0")).toBeNull();
+      expect(taxKeyFor(TAX_KEY_TABLE, chart, "Z", "0")).toBeNull();
+    }
   });
 
   test("taxKeyFor normalisiert den Satz (19.00 = 19)", () => {

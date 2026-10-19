@@ -4,23 +4,33 @@ import type { ChartOfAccounts, TaxKeyTable } from "@/lib/incoming/datev/types";
 /**
  * Steuerkategorie/-satz → DATEV-Steuerschluessel je Kontenrahmen (Spec 22).
  *
- * ## Warum die Tabelle leer ist
+ * Quelle: DATEV Wissensplattform, Dok.-Nr. 0907048 „SKR03 / SKR04:
+ * Steuerschluessel-Tabelle 2026“, Stand 29.12.2025 (Excel-Anlage). Dort:
+ *   401  Vorsteuer 19 %  (BU bisher 9)
+ *   402  Vorsteuer 7 %   (BU bisher 8)
+ * gleich fuer SKR03 und SKR04. DATEV empfiehlt die drei-/vierstelligen
+ * Schluessel (Kapitel 6 des Dokuments). Steuerschluessel wirken nur mit
+ * Konten ohne Automatik-Funktion — das Aufwandskonto muss das erfuellen.
  *
- * Die Schluesselwerte muessen aus der offiziellen DATEV-Dokumentation stammen
- * und vor dem ersten produktiven Export mit dem Steuerberater abgestimmt sein.
- * Beides lag bei der Umsetzung (04.10.2026) nicht vor: Die DATEV-Seiten waren
- * von der Egress-Policy gesperrt, und Werte aus dem Gedaechtnis verbietet die
- * Spec. Eine leere Tabelle ist die sichere Fassung: Jeder Beleg wird mit
- * `tax_key_unknown` ausgeschlossen — nichts wird geraten.
+ * Bewusst **ohne** Eintrag (Beleg bleibt mit `tax_key_unknown` draussen):
+ *   AE (§ 13b) und K (innergem. Erwerb): Die Rechnung weist 0 % aus; welcher
+ *   Satz (19/7) gilt, steht nicht auf dem Beleg.
+ *   Z, E, O (0 %, keine Vorsteuer): Buchung ohne Schluessel ist eine Frage an
+ *   den Steuerberater (Automatikkonten).
  *
- * Beim Befuellen: `version` hochzaehlen, `source` mit Dokument und Stand
- * nennen, je Kontenrahmen eine Zeile je (Kategorie, Satz). Fehlt eine
- * Kombination (z. B. AE ohne Zuordnung), bleibt der Beleg ausgeschlossen.
+ * `reconciled: false` — nicht mit dem Steuerberater abgestimmt. Die Vorschau
+ * rechnet damit, der Export bleibt gesperrt (guidelines 030).
  */
+const ENTRIES = (["SKR03", "SKR04"] as const).flatMap((chart) => [
+  { chart, category: "S", rate: "19", key: "401" },
+  { chart, category: "S", rate: "7", key: "402" },
+]);
+
 export const TAX_KEY_TABLE: TaxKeyTable = {
-  version: null,
-  source: null,
-  entries: [],
+  version: "0907048-2026",
+  source: "DATEV Dok.-Nr. 0907048, Stand 29.12.2025",
+  reconciled: false,
+  entries: ENTRIES,
 };
 
 export function taxKeyFor(

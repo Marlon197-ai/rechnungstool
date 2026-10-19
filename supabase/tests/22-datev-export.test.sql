@@ -118,6 +118,28 @@ begin
   exception when check_violation or unique_violation then blockiert := true; end;
   if not blockiert then raise exception 'FAIL 1d: Kontonummer mit Buchstaben angenommen'; end if;
 
+  -- Grenzen des DATEV-Headers (Felder 11, 12, 14), Migration 20261016090000.
+  blockiert := false;
+  begin
+    insert into public.datev_settings (organization_id, consultant_number, client_number, fiscal_year_start, gl_account_length, chart_of_accounts)
+    values (org_a, 1000, 10001, '2026-01-01', 4, 'SKR03');
+  exception when check_violation then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 1e: Beraternummer unter 1001 angenommen'; end if;
+
+  blockiert := false;
+  begin
+    insert into public.datev_settings (organization_id, consultant_number, client_number, fiscal_year_start, gl_account_length, chart_of_accounts)
+    values (org_a, 1234567, 100000, '2026-01-01', 4, 'SKR03');
+  exception when check_violation then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 1f: Mandantennummer ueber 99999 angenommen'; end if;
+
+  blockiert := false;
+  begin
+    insert into public.datev_settings (organization_id, consultant_number, client_number, fiscal_year_start, gl_account_length, chart_of_accounts)
+    values (org_a, 1234567, 10001, '2026-01-01', 9, 'SKR03');
+  exception when check_violation then blockiert := true; end;
+  if not blockiert then raise exception 'FAIL 1g: Sachkontenlaenge 9 angenommen'; end if;
+
   insert into public.datev_settings (organization_id, consultant_number, client_number, fiscal_year_start, gl_account_length, chart_of_accounts)
   values (org_a, 1234567, 10001, '2026-01-01', 4, 'SKR03');
 

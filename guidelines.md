@@ -490,17 +490,22 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 **Entscheidung:**
 
 1. **Das Dateiformat steckt hinter einer Schnittstelle** (`BookingBatchWriter`, `src/lib/incoming/datev/types.ts`). Alles davor und danach — Kontierung, Buchungszeilen mit Decimal, Vorschau, Paket, Ablage, Exportlauf, RPC — kennt nur fachliche Begriffe (Buchung, Seite, Steuerschlüssel als Wert) und ist ohne Formatquelle baubar und testbar.
-2. **Solange kein Schreiber nach der Quelle gebaut ist, ist der Export gesperrt** (`EXTF_WRITER = null`). Ebenso bei leerer Steuerschlüssel-Tabelle (`TAX_KEY_TABLE.version = null`): Jeder Beleg fällt mit `tax_key_unknown` heraus. Gesperrt heißt: Die Seite sagt es, die Route antwortet 503, und kein Beleg ändert seinen Status.
+2. **Solange kein Schreiber nach der Quelle gebaut ist, ist der Export gesperrt** (`EXTF_WRITER = null`; seit 16.10. `importVerified: false`, siehe Nachtrag). Ebenso bei leerer Steuerschlüssel-Tabelle (`TAX_KEY_TABLE.version = null`): Jeder Beleg fällt mit `tax_key_unknown` heraus. Gesperrt heißt: Die Seite sagt es, die Route antwortet 503, und kein Beleg ändert seinen Status.
 3. **Sekundärquellen genügen nicht**, auch nicht als „vorläufig". Ein Buchungsstapel, der beim Steuerberater an einer Feldposition scheitert oder — schlimmer — still falsch übernommen wird, kostet mehr als ein späterer Export.
 4. **`exported` setzt nur der Exportlauf.** Die RPC `export_incoming_invoices` verlangt das Gate-Secret (`incoming_checks`) und ein bereits abgelegtes Paket; ein Trigger weist jeden anderen Weg nach `exported` ab. Die RPC **vergleicht** Betrag, Konten und Prüfwert mit der Datenbank, statt den Werten des Codes zu glauben.
 
 **Warum:** Die Formatfrage ist ein klar abgegrenzter Rest. Wer sie mit dem Rest vermischt, baut entweder auf geratenen Feldpositionen oder wartet mit allem. Die Schnittstelle trennt beides, und die Sperre verhindert, dass der Rest vor dem Format produktiv wird.
 
+**Nachtrag 16.10.2026 — Schreiber gebaut, Export weiter gesperrt:** Die offizielle Quelle war ab 06.10. über den Browser lesbar (developer.datev.de → Dateiformate → DATEV-Format; Musterdaten `EXTF_Buchungsstapel.csv`, Stand 18.06.2025; Wissensplattform Dok.-Nr. 0907048, Stand 29.12.2025). Auf Nutzerentscheidung (05.10.): „bis vor die Freigabe“.
+- `extf.ts`: EXTF 700, Formatkategorie 21, Buchungsstapel 13. Header mit 31 Feldern, 125 Spalten, Spaltenzeile wörtlich aus den Musterdaten, CP1252 ohne BOM, CR/LF, eine Datei je Kalendermonat. Rechnung: Konto = Kreditor, S/H = „H“, Gegenkonto = Aufwand; Gutschrift „S“. Festschreibung 0. Quelle und Feldabbildung stehen im Kopfkommentar.
+- `tax-keys.ts`: 401 (Vorsteuer 19 %) und 402 (7 %) für SKR03 und SKR04. AE, K, Z, E und O bleiben ohne Eintrag und damit ausgeschlossen.
+- Wertebereiche nach Header: Berater 1001–9 999 999, Mandant 1–99 999, Sachkontenlänge 4–8 (Migration `20261016090000`, Formular).
+- **Punkt 2 gilt jetzt über zwei Flags statt `null`:** `BookingBatchWriter.importVerified` und `TaxKeyTable.reconciled`, beide `false`. `exportReleased()` in `run.ts` verlangt beide; Seite und Route sperren wie bisher. Die Vorschau rechnet schon mit der nicht abgestimmten Tabelle.
+
 **Offen (Vorbedingung für den ersten produktiven Export):**
-- `extf.ts` nach der offiziellen Formatbeschreibung bauen, mit Quelle und Formatversion im Kommentar; Formatprüfung Feld für Feld und Byte-Prüfung der Kodierung.
-- Steuerschlüssel-Tabelle je Kontenrahmen aus der DATEV-Dokumentation befüllen und **mit dem Steuerberater abstimmen**.
-- Genaue Wertebereiche von Berater-/Mandantennummer und Sachkontenlänge aus der Quelle nachziehen (heute Plausibilitätsgrenzen).
-- Import-Probe in einer DATEV-Testumgebung oder beim Steuerberater.
+- Steuerschlüssel **mit dem Steuerberater abstimmen**, danach `reconciled: true`. Dabei klären: Belege mit AE, K und 0 %; Aufwandskonten ohne Automatik-Funktion.
+- **Import-Probe** in DATEV (Testumgebung oder beim Steuerberater), danach `importVerified: true`. Dabei klären: (a) BU-Schlüssel ohne Füllnull („401“, wie in den Musterdaten) oder vierstellig, wie es der Ausdruck auf der Feldseite verlangt; (b) CP1252, obwohl die Musterdatei selbst UTF-8 ohne BOM ist.
+- **Belegverknüpfung:** Das DATEV-Format kennt keinen Verweis auf Dateien im ZIP. Feld 20 „Beleglink“ verweist nur per GUID auf Belege, die schon in DATEV liegen. Heute steht die Rechnungsnummer in Belegfeld 1, der Pfad im Paket in Zusatzinformation 1 („Belegdatei“), die Originale liegen unter `Belege/`. Reicht das dem Steuerberater nicht, braucht es die DATEV-XML-Schnittstelle online als eigenes Format (eigene Entscheidung).
 
 **Alternativen:** Format nach Sekundärquellen bauen und später korrigieren — verworfen (Punkt 3). Spec 22 komplett zurückstellen — verworfen, der formatfreie Teil (Kontierung, Atomarität, Unveränderbarkeit) trägt das meiste Risiko und ist ohne Quelle prüfbar.
 
