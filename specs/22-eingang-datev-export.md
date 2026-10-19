@@ -1,6 +1,6 @@
 # 22 — Eingang: DATEV-Export
 
-**Status:** 🚧 Formatunabhängiger Teil fertig und verifiziert (Unit, SQL, End-to-End-Durchlauf mit App-Code gegen PostgREST). **Export gesperrt**, bis Schreiber (`extf.ts`) und Steuerschlüssel-Tabelle nach der offiziellen DATEV-Quelle gebaut und mit dem Steuerberater abgestimmt sind; die Quelle war von der Egress-Policy gesperrt (guidelines 030). Offen außerdem: Import-Probe, Visual Loop.
+**Status:** 🚧 Bis vor die Freigabe gebaut (16.10.2026). Schreiber `extf.ts` und Steuerschlüssel-Tabelle folgen der offiziellen DATEV-Quelle. **Der Export bleibt gesperrt** (`importVerified`/`reconciled` = `false`), bis der Steuerberater die Steuerschlüssel abgestimmt hat und eine Import-Probe ohne Nacharbeit durchgelaufen ist (guidelines 030, Nachtrag). Offen außerdem: Belegverknüpfung (Entscheidung des Steuerberaters), Visual Loop.
 
 ## Ziel
 Nach diesem Paket kann der Nutzer freigegebene Eingangsrechnungen als **DATEV-Paket** exportieren: ein Buchungsstapel im DATEV-Format (CSV) plus die Belegdateien, verknüpft über Beleg-IDs, als ZIP. Ein Export ist ein protokollierter Lauf. Die enthaltenen Belege wechseln atomar auf `exported` und sind danach unveränderbar. Der Steuerberater bzw. DATEV Unternehmen online übernimmt das Paket ohne Nacharbeit.
@@ -19,12 +19,12 @@ Nach diesem Paket kann der Nutzer freigegebene Eingangsrechnungen als **DATEV-Pa
 - **Andere Buchhaltungssysteme** (lexoffice, sevDesk) → über denselben Export-Mechanismus später.
 
 ## Akzeptanzkriterien
-- [ ] **Formatquelle belegt:** *(offen: DATEV-Seiten von der Egress-Policy gesperrt, 04.10.2026 — guidelines 030)* Header-Aufbau, Feldreihenfolge, Pflichtfelder, Zeichenkodierung, Trenn- und Dezimalzeichen, Datumsformat des Buchungsstapels sowie der Weg zur Belegverknüpfung (Beleglink/Beleg-GUID, ggf. `document.xml`) stammen aus der **offiziellen DATEV-Entwicklerdokumentation**. Quelle und Formatversion stehen im Code-Kommentar und in guidelines. Nichts davon aus dem Gedächtnis.
+- [x] **Formatquelle belegt:** *(06./07.10.2026 per Browser gelesen, Kopfkommentar `extf.ts`, guidelines 030 Nachtrag; Belegverknüpfung: das Format kennt keinen Verweis ins ZIP, offen beim Steuerberater)* Header-Aufbau, Feldreihenfolge, Pflichtfelder, Zeichenkodierung, Trenn- und Dezimalzeichen, Datumsformat des Buchungsstapels sowie der Weg zur Belegverknüpfung (Beleglink/Beleg-GUID, ggf. `document.xml`) stammen aus der **offiziellen DATEV-Entwicklerdokumentation**. Quelle und Formatversion stehen im Code-Kommentar und in guidelines. Nichts davon aus dem Gedächtnis.
 - [x] **Einstellungen** `/stammdaten/datev`: Beraternummer, Mandantennummer, Wirtschaftsjahresbeginn, Sachkontenlänge, Kontenrahmen (SKR03/SKR04). Validiert, RLS, PII-Inventar. Ohne vollständige Einstellungen ist der Export gesperrt, mit klarem Hinweis.
 - [x] **Kontierung** je Lieferant: Kreditorenkonto und Standard-Aufwandskonto. Je Eingangsrechnung überschreibbar, solange vor `exported`. Fehlt eine Kontierung, kommt der Beleg nicht in den Export und wird mit Grund gelistet.
-- [ ] **Steuerschlüssel:** *(Mechanik fertig — versionierte Tabelle, unbekannt → ausgeschlossen; Inhalt leer, bis Quelle und Abstimmung vorliegen)* Zuordnung Steuerkategorie/-satz → DATEV-BU-/Steuerschlüssel je Kontenrahmen als **versionierte Tabelle im Code** mit Quelle. Unbekannte Kombination (z. B. Reverse Charge ohne Zuordnung) → Beleg ausgeschlossen, nicht geraten. Die Tabelle ist vor dem ersten produktiven Export mit dem Steuerberater abzustimmen (offener Punkt im Debrief).
+- [ ] **Steuerschlüssel:** *(Tabelle nach Dok.-Nr. 0907048 befüllt: 401/402 für S 19/7 %, SKR03+04; `reconciled: false` — Abstimmung mit dem Steuerberater offen)* Zuordnung Steuerkategorie/-satz → DATEV-BU-/Steuerschlüssel je Kontenrahmen als **versionierte Tabelle im Code** mit Quelle. Unbekannte Kombination (z. B. Reverse Charge ohne Zuordnung) → Beleg ausgeschlossen, nicht geraten. Die Tabelle ist vor dem ersten produktiven Export mit dem Steuerberater abzustimmen (offener Punkt im Debrief).
 - [x] **Buchungssätze** `src/lib/incoming/datev/booking.ts`: eine Zeile je Steuersatz einer Rechnung, Beträge mit `decimal.js` aus den **nachgerechneten** Werten (Spec 20), nicht aus den gelieferten Strings. Soll/Haben-Kennzeichen für Gutschrift (381) korrekt. Summe aller Zeilen = Bruttobetrag der Rechnung (Test).
-- [ ] **CSV-Erzeugung** `datev/extf.ts`: *(offen, Schnittstelle `BookingBatchWriter` steht)* exakt nach Formatquelle. Texte aus Lieferantendaten (Buchungstext, Belegfeld) werden auf die zulässige Länge und den Zeichensatz gebracht. Nicht darstellbare Zeichen führen zu einem klaren Fehler je Beleg (guidelines 024: vollständig oder gar nicht). Zellen mit Formel-Präfix werden entschärft, falls jemand die CSV in einer Tabellenkalkulation öffnet.
+- [x] **CSV-Erzeugung** `datev/extf.ts`: *(16.10.2026; Import-Probe offen, bis dahin `importVerified: false`)* exakt nach Formatquelle. Texte aus Lieferantendaten (Buchungstext, Belegfeld) werden auf die zulässige Länge und den Zeichensatz gebracht. Nicht darstellbare Zeichen führen zu einem klaren Fehler je Beleg (guidelines 024: vollständig oder gar nicht). Zellen mit Formel-Präfix werden entschärft, falls jemand die CSV in einer Tabellenkalkulation öffnet.
 - [x] **Paket** als ZIP: Buchungsstapel + Belegdateien (Originaldatei aus Storage, unverändert) + ggf. Belegverzeichnis nach Formatquelle. Beleg-ID je Rechnung stabil und im Datensatz gespeichert.
 - [x] **Export-Lauf** über eine RPC `export_incoming_invoices(ids uuid[])`: prüft in **einer Transaktion**, dass alle IDs zum Mandanten gehören und `approved` sind, legt `datev_exports` (Zeitpunkt, Nutzer, Anzahl, Formatversion, Summen-Prüfwert) und `datev_export_items` an und setzt die Belege auf `exported`. Schlägt ein Beleg fehl, wird **nichts** exportiert.
 - [x] Die ZIP-Datei eines Laufs wird im Storage abgelegt (GoBD, 10 Jahre) und kann erneut heruntergeladen werden. Ein zweiter Export derselben Belege ist ausgeschlossen (DB), eine erneute Übertragung läuft über den gespeicherten Lauf.
@@ -126,9 +126,9 @@ Spec 22 verlangt Header, Felder, Kodierung, Belegverknüpfung und Steuerschlüss
 - PII-Inventar deckungsgleich (379 Zeilen).
 
 ### Offen
-1. **Formatquelle** (DATEV-Entwicklerportal) erreichbar machen: Domain in der Umgebung freischalten oder die Formatbeschreibung unter `references/` ablegen. Dann `extf.ts` bauen, mit Formatprüfung Feld für Feld und Byte-Prüfung der Kodierung.
-2. **Steuerschlüssel-Tabelle** aus der Quelle befüllen und **mit dem Steuerberater abstimmen**.
-3. Genaue Wertebereiche von Berater-/Mandantennummer und Sachkontenlänge nachziehen.
-4. **Import-Probe** in einer DATEV-Testumgebung oder beim Steuerberater.
+1. ~~Formatquelle~~ — erledigt 16.10.2026 (siehe Nachtrag A1).
+2. **Steuerschlüssel-Tabelle** ist befüllt, die **Abstimmung mit dem Steuerberater** steht aus. Danach `reconciled: true`.
+3. ~~Wertebereiche~~ — erledigt 16.10.2026 (Migration `20261016090000`).
+4. **Import-Probe** in einer DATEV-Testumgebung oder beim Steuerberater. Danach `importVerified: true`. Zu klären: BU-Schlüssel dreistellig oder vierstellig, CP1252 oder UTF-8.
 5. **Visual Verification Loop** (Einstellungen, Vorschau leer und mit Ausschlüssen, Laufliste, Light/Dark). Wie bei 18, 20 und 21 ohne Supabase-Stack nicht ausgeführt.
 6. Nebenbefund: `checks/calc.ts` und `checks/mandatory.ts` verweisen auf „guidelines 029“, den Eintrag gibt es nicht. DATEV steht deshalb als 030.

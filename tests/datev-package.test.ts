@@ -6,9 +6,8 @@ import { buildDatevPackage, type PackageDocument } from "@/lib/incoming/datev/pa
 import type { Booking, BookingBatchWriter, DatevSettings } from "@/lib/incoming/datev/types";
 
 /**
- * Das DATEV-Paket (Spec 22) mit einem **Test-Schreiber**. Der echte Schreiber
- * (`extf.ts`) existiert erst mit der Formatquelle; geprueft wird hier alles
- * um ihn herum: Originale unveraendert im ZIP, Verknuepfung Buchung ↔ Beleg,
+ * Das DATEV-Paket (Spec 22) mit einem **Test-Schreiber**. Den echten Schreiber
+ * prueft `datev-extf.test.ts`; hier geht es um alles um ihn herum: Originale unveraendert im ZIP, Verknuepfung Buchung ↔ Beleg,
  * Determinismus, vollstaendig oder gar nicht.
  */
 
@@ -22,7 +21,7 @@ const SETTINGS: DatevSettings = {
 
 const BOOKING: Booking = {
   invoiceId: "inv-1",
-  documentId: "doc-1",
+  documentId: "11111111-1111-4111-8111-111111111111",
   amount: "119.00",
   side: "expense_debit",
   basis: "100.00",
@@ -42,6 +41,7 @@ const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x00, 0xff, 0x10]);
 
 const testWriter: BookingBatchWriter = {
   formatVersion: "test",
+  importVerified: true,
   render: ({ bookings }) => ({
     ok: true,
     files: [{ path: "stapel.txt", bytes: new TextEncoder().encode(bookings.map((b) => `${b.documentId};${b.amount}`).join("\n")) }],
@@ -53,8 +53,8 @@ const CREATED_AT = "2026-10-04T09:00:00.000Z";
 
 function docs(): PackageDocument[] {
   return [
-    { invoiceId: "inv-1", documentId: "doc-1", extension: "xml", bytes: XML },
-    { invoiceId: "inv-2", documentId: "doc-2", extension: "pdf", bytes: PDF },
+    { invoiceId: "inv-1", documentId: "11111111-1111-4111-8111-111111111111", extension: "xml", bytes: XML },
+    { invoiceId: "inv-2", documentId: "22222222-2222-4222-8222-222222222222", extension: "pdf", bytes: PDF },
   ];
 }
 
@@ -62,7 +62,7 @@ describe("buildDatevPackage", () => {
   test("Stapel des Schreibers plus Originale, byte-gleich", async () => {
     const result = await buildDatevPackage(testWriter, {
       settings: SETTINGS,
-      bookings: [BOOKING, { ...BOOKING, invoiceId: "inv-2", documentId: "doc-2", amount: "53.50" }],
+      bookings: [BOOKING, { ...BOOKING, invoiceId: "inv-2", documentId: "22222222-2222-4222-8222-222222222222", amount: "53.50" }],
       documents: docs(),
       createdAt: CREATED_AT,
     });
@@ -71,10 +71,10 @@ describe("buildDatevPackage", () => {
     expect(result.sha256).toMatch(/^[0-9a-f]{64}$/);
 
     const zip = await JSZip.loadAsync(result.bytes);
-    expect(Object.keys(zip.files).sort()).toEqual(["belege/doc-1.xml", "belege/doc-2.pdf", "stapel.txt"]);
-    expect(await zip.file("belege/doc-1.xml")!.async("uint8array")).toEqual(XML);
-    expect(await zip.file("belege/doc-2.pdf")!.async("uint8array")).toEqual(PDF);
-    expect(await zip.file("stapel.txt")!.async("string")).toBe("doc-1;119.00\ndoc-2;53.50");
+    expect(Object.keys(zip.files).sort()).toEqual(["belege/11111111-1111-4111-8111-111111111111.xml", "belege/22222222-2222-4222-8222-222222222222.pdf", "stapel.txt"]);
+    expect(await zip.file("belege/11111111-1111-4111-8111-111111111111.xml")!.async("uint8array")).toEqual(XML);
+    expect(await zip.file("belege/22222222-2222-4222-8222-222222222222.pdf")!.async("uint8array")).toEqual(PDF);
+    expect(await zip.file("stapel.txt")!.async("string")).toBe("11111111-1111-4111-8111-111111111111;119.00\n22222222-2222-4222-8222-222222222222;53.50");
   });
 
   test("dieselbe Eingabe ergibt dasselbe Archiv (SHA-256)", async () => {
@@ -88,7 +88,7 @@ describe("buildDatevPackage", () => {
   test("Buchung ohne Belegdatei → kein Paket", async () => {
     const result = await buildDatevPackage(testWriter, {
       settings: SETTINGS,
-      bookings: [{ ...BOOKING, invoiceId: "inv-9", documentId: "doc-9" }],
+      bookings: [{ ...BOOKING, invoiceId: "inv-9", documentId: "99999999-9999-4999-8999-999999999999" }],
       documents: docs(),
       createdAt: CREATED_AT,
     });
@@ -120,9 +120,20 @@ describe("buildDatevPackage", () => {
     expect(result.ok).toBe(false);
   });
 
-  test("der DATEV-Schreiber ist bewusst noch nicht gebaut", () => {
-    // Formatquelle nicht erreichbar (Spec 22, Debrief). Wird hier ein Schreiber
-    // eingetragen, muss dieser Test mit der Quellenangabe ersetzt werden.
-    expect(EXTF_WRITER).toBeNull();
+  test("Beleg-ID ist keine UUID → kein Paket, kein Pfad aus dem Belegordner", async () => {
+    const result = await buildDatevPackage(testWriter, {
+      settings: SETTINGS,
+      bookings: [{ ...BOOKING, documentId: "../../etc/passwd" }],
+      documents: [{ invoiceId: "inv-1", documentId: "../../etc/passwd", extension: "xml", bytes: XML }],
+      createdAt: CREATED_AT,
+    });
+    expect(result).toEqual({ ok: false, failures: [{ invoiceId: "inv-1", code: "document_id_invalid" }] });
+  });
+
+  test("der DATEV-Schreiber ist gebaut, aber nicht freigegeben", () => {
+    // Import-Probe in DATEV steht aus (guidelines 030). Wird sie bestanden,
+    // wird `importVerified` gesetzt und dieser Test angepasst.
+    expect(EXTF_WRITER.importVerified).toBe(false);
+    expect(EXTF_WRITER.formatVersion).toBe("EXTF 700 / Buchungsstapel 13");
   });
 });

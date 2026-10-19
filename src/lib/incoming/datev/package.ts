@@ -14,6 +14,8 @@ import type { Booking, BookingBatchWriter, DatevSettings, PackageFile } from "@/
  * Lauf (`datev_exports.zip_sha256`).
  */
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export type PackageDocument = {
   invoiceId: string;
   documentId: string;
@@ -40,17 +42,26 @@ export async function buildDatevPackage(
   const orphan = input.bookings.find((b) => !documentIds.has(b.documentId));
   if (orphan) return { ok: false, failures: [{ invoiceId: orphan.invoiceId, code: "document_missing" }] };
 
+  // Die Beleg-ID wird Teil eines Pfads im Archiv — nur UUIDs, nie `../`.
+  const badId = input.documents.find((d) => !UUID.test(d.documentId));
+  if (badId) return { ok: false, failures: [{ invoiceId: badId.invoiceId, code: "document_id_invalid" }] };
+
+  const documentPaths = new Map(
+    input.documents.map((doc) => [doc.documentId, writer.documentPath(doc.documentId, doc.extension)]),
+  );
+
   const rendered = writer.render({
     settings: input.settings,
     bookings: input.bookings,
     createdAt: input.createdAt,
+    documentPaths,
   });
   if (!rendered.ok) return { ok: false, failures: rendered.failures };
 
   const files: PackageFile[] = [
     ...rendered.files,
     ...input.documents.map((doc) => ({
-      path: writer.documentPath(doc.documentId, doc.extension),
+      path: documentPaths.get(doc.documentId) as string,
       bytes: doc.bytes,
     })),
   ];

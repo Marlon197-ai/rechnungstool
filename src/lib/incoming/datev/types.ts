@@ -5,29 +5,28 @@ import { z } from "zod";
  *
  * Diese Datei ist bewusst **formatfrei**: Sie beschreibt, was ein Export
  * fachlich enthaelt (Buchung, Beleg, Einstellungen), nicht wie die Datei
- * aussieht. Das Dateiformat kapselt `BookingBatchWriter` — und den gibt es erst,
- * wenn die offizielle Formatquelle vorliegt (siehe `extf.ts`).
+ * aussieht. Das Dateiformat kapselt `BookingBatchWriter` (`extf.ts`).
  */
 
 export const CHARTS_OF_ACCOUNTS = ["SKR03", "SKR04"] as const;
 export type ChartOfAccounts = (typeof CHARTS_OF_ACCOUNTS)[number];
 
 /**
- * Formular der Einstellungen. Die Grenzen spiegeln die CHECKs der Migration und
- * sind **Plausibilitaetsgrenzen** — die genauen Wertebereiche des Formats
- * folgen mit der Formatquelle.
+ * Formular der Einstellungen. Die Grenzen sind die des Headers im
+ * DATEV-Format (developer.datev.de, DATEV-Format > Header, Felder 11, 12, 14)
+ * und spiegeln die CHECKs der Migration.
  */
 export const datevSettingsSchema = z.object({
   consultantNumber: z.coerce
     .number("Beraternummer muss eine Zahl sein")
     .int("Beraternummer muss eine ganze Zahl sein")
-    .min(1, "Beraternummer fehlt")
-    .max(99999999, "Beraternummer ist zu lang"),
+    .min(1001, "Beraternummer liegt zwischen 1001 und 9999999")
+    .max(9999999, "Beraternummer liegt zwischen 1001 und 9999999"),
   clientNumber: z.coerce
     .number("Mandantennummer muss eine Zahl sein")
     .int("Mandantennummer muss eine ganze Zahl sein")
     .min(1, "Mandantennummer fehlt")
-    .max(99999999, "Mandantennummer ist zu lang"),
+    .max(99999, "Mandantennummer liegt zwischen 1 und 99999"),
   fiscalYearStart: z
     .string()
     .regex(/^\d{4}-\d{2}-01$/, "Das Wirtschaftsjahr beginnt an einem Monatsersten"),
@@ -35,7 +34,7 @@ export const datevSettingsSchema = z.object({
     .number("Sachkontenlänge muss eine Zahl sein")
     .int()
     .min(4, "Sachkontenlänge mindestens 4")
-    .max(9, "Sachkontenlänge höchstens 9"),
+    .max(8, "Sachkontenlänge höchstens 8"),
   chartOfAccounts: z.enum(CHARTS_OF_ACCOUNTS, "Kontenrahmen SKR03 oder SKR04 wählen"),
 });
 
@@ -131,6 +130,8 @@ export type WriterInput = {
   bookings: readonly Booking[];
   /** Erzeugungszeitpunkt des Laufs (ISO). Der Schreiber nimmt ihn statt `new Date()`. */
   createdAt: string;
+  /** Beleg-ID → Pfad der Belegdatei im Paket (aus `documentPath`). */
+  documentPaths: ReadonlyMap<string, string>;
 };
 
 /**
@@ -143,6 +144,12 @@ export type WriterInput = {
  */
 export interface BookingBatchWriter {
   readonly formatVersion: string;
+  /**
+   * Ist eine Import-Probe mit einer Datei dieses Schreibers in DATEV (beim
+   * Steuerberater oder in einer Testumgebung) ohne Nacharbeit durchgelaufen?
+   * Bis dahin bleibt der Export gesperrt (guidelines 030).
+   */
+  readonly importVerified: boolean;
   render(input: WriterInput):
     | { ok: true; files: PackageFile[] }
     | { ok: false; failures: Array<{ invoiceId: string; code: string }> };
@@ -152,8 +159,13 @@ export interface BookingBatchWriter {
 
 /** Die Steuerschluessel-Tabelle, versioniert und mit Quelle. */
 export type TaxKeyTable = {
-  /** `null`: keine abgestimmte Tabelle — jeder Beleg ist ausgeschlossen. */
+  /** `null`: keine Tabelle — jeder Beleg ist ausgeschlossen. */
   version: string | null;
   source: string | null;
+  /**
+   * Mit dem Steuerberater abgestimmt? Die Vorschau rechnet auch mit einer
+   * nicht abgestimmten Tabelle; exportiert wird erst nach der Abstimmung.
+   */
+  reconciled: boolean;
   entries: ReadonlyArray<{ chart: ChartOfAccounts; category: string; rate: string; key: string }>;
 };

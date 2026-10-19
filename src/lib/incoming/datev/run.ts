@@ -80,7 +80,16 @@ const TOO_LARGE_MESSAGE =
   "Das DATEV-Paket wäre zu groß (höchstens 20 MB Belegdateien je Lauf). Bitte weniger Belege auswählen; der Rest folgt im nächsten Lauf. Es wurde nichts exportiert.";
 
 export const FORMAT_UNAVAILABLE_MESSAGE =
-  "Der DATEV-Export ist noch gesperrt: Das Dateiformat wird erst nach der offiziellen DATEV-Formatbeschreibung gebaut, und die Steuerschlüssel sind mit dem Steuerberater abzustimmen.";
+  "Der DATEV-Export ist noch gesperrt: Das Dateiformat ist nach der offiziellen DATEV-Formatbeschreibung gebaut, aber noch nicht freigegeben. Erst müssen die Steuerschlüssel mit dem Steuerberater abgestimmt sein und eine Import-Probe in DATEV ohne Nacharbeit durchlaufen.";
+
+/**
+ * Darf exportiert werden? Erst wenn ein Schreiber da ist, seine Import-Probe
+ * bestanden hat und die Steuerschluessel-Tabelle mit dem Steuerberater
+ * abgestimmt ist (guidelines 030). Die Vorschau rechnet unabhaengig davon.
+ */
+export function exportReleased(writer: BookingBatchWriter | null, taxKeys: TaxKeyTable): boolean {
+  return writer !== null && writer.importVerified && taxKeys.version !== null && taxKeys.reconciled;
+}
 
 export async function runDatevExport(
   supabase: Supabase,
@@ -100,7 +109,7 @@ export async function runDatevExport(
   if (!settings) {
     return fail(409, "settings_missing", "Bitte zuerst die DATEV-Einstellungen vollständig hinterlegen.");
   }
-  if (!deps.writer || deps.taxKeys.version === null) {
+  if (!deps.writer || deps.taxKeys.version === null || !exportReleased(deps.writer, deps.taxKeys)) {
     return fail(503, "format_unavailable", FORMAT_UNAVAILABLE_MESSAGE);
   }
 
