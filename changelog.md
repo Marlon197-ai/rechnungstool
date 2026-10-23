@@ -13,6 +13,18 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-21 — Eingang: Fundament für Extraktion und Review (Spec 19, Teil von Task 5)
+- **Gebaut:** Migration `20261019120000_spec19_review_fundament.sql`
+  - `incoming_invoices.source_snapshot` (was beim Einlesen ankam: supplier, invoice, lines) und `field_confidence`; beide schreibt `persist_incoming_invoice` (Signatur unverändert, Bewertung kommt als Schlüssel in `p_invoice`), danach sperrt `guard_incoming_invoice_provenance` sie. Altbestand bewusst ohne Nachtrag.
+  - `incoming_invoice_edits`: Protokoll jeder Korrektur (wer, wann, alt/neu je Feld und je Position), nur fortschreibbar, lesbar für Mitglieder, geht nur mit einem vor der ersten Prüfung verworfenen Beleg.
+  - `save_incoming_review`: einziger Weg zur Korrektur — Gate `incoming_checks`, angemeldetes Mitglied, nur `pdf_llm`, nur vor der Freigabe, Positivliste der Felder, Positionen nach Positionsnummer abgeglichen (unveränderte behalten ihre ID und damit den Bestellabgleich). `checks_stale` setzt der Guard aus Spec 20.
+  - SQL-Test `19-incoming-extraction` (in der CI), `17e` um die neue Tabelle ergänzt, PII-Inventar, `types.ts`.
+- **Verifiziert:**
+  - Lokal von Null (`supabase db reset`): 57/57 Migrationen, 28/28 SQL-Tests.
+  - Gegenproben: Schnappschuss-Sperre im Guard, Statusprüfung und Mandantenprüfung der RPC einzeln ausgebaut → Test 19 jeweils rot (1e, 4k, 4h).
+  - `npm run typecheck`, `npm run lint`, `npm test` (525), PII-Abgleich (416 ↔ 416), `npm run build`.
+- **Offen:** `supplier_key`/`supplier_id` im Review nicht änderbar (Spec 19 Teil 2). Spec 19 bleibt offen: Claim-Filter, Worker-Dispatch, Review-Seite, Worker-E2E aus Spec 10.
+
 ## 2026-10-06 — Eingangsseite auf der Entwicklungsinstanz, Tabellenrechte angeglichen (Spec 17–22)
 - **Eingespielt:** die 16 Migrationen der Eingangsseite (`20260918200000` bis `20261005120000`) auf der gehosteten Entwicklungsinstanz, nach dem Merge von PR #18 (CI grün).
 - **Abgleich Instanz ↔ lokaler Stack von Null** über Prüfsummen: Spalten, Constraints, Indizes, Enums, Policies, Trigger und PII-Inventar identisch; Funktionen bis auf Zeilenenden und Kommentare identisch.

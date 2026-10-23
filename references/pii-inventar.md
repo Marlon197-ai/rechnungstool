@@ -212,6 +212,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `exported_at` | aufbewahren | Zeitpunkt der Uebergabe an die Buchhaltung, GoBD. |
 | `external_number` | aufbewahren | Rechnungsnummer des Ausstellers, § 14 Abs. 4 Nr. 4 UStG. |
 | `external_number_normalized` | aufbewahren | Normalisierte Fassung derselben Nummer; teilt deren Schicksal. |
+| `field_confidence` | aufbewahren | Bewertung der Extraktion je Feld; das Feld alternative kann Dokumentinhalt tragen. Teil der Aufzeichnung zur Erfassung, GoBD. |
 | `file_sha256` | aufbewahren | Fingerabdruck der Belegdatei; Nachweis der Unveraendertheit (GoBD). |
 | `id` | aufbewahren | § 147 Abs. 1 Nr. 4 AO i. V. m. § 14b Abs. 1 UStG: empfangene Rechnungen 10 Jahre. |
 | `issue_date` | aufbewahren | Rechnungsdatum, § 14 Abs. 4 Nr. 3 UStG. |
@@ -230,6 +231,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `service_period_end` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
 | `service_period_start` | aufbewahren | Leistungszeitraum, § 14 Abs. 4 Nr. 6 UStG. |
 | `source` | aufbewahren | Herkunft des Belegs, GoBD-Nachvollziehbarkeit der Erfassung. |
+| `source_snapshot` | aufbewahren | Beleginhalt, wie er beim Einlesen ankam (Aussteller, Empfaenger, Positionen); Nachvollziehbarkeit jeder Korrektur, GoBD. |
 | `status` | aufbewahren | Belegzustand, Teil der aufbewahrungspflichtigen Aufzeichnung. |
 | `supplier_id` | aufbewahren | Zuordnung zum Rechnungsaussteller. |
 | `supplier_key` | aufbewahren | Abgeleitet aus den Steuermerkmalen, der IBAN oder der Firmierung des Ausstellers; teilt deren Schicksal. Redundante Kopie von suppliers.supplier_key. |
@@ -458,6 +460,17 @@ Spec 21 (Bestellungen & Abgleich). Bestellungen sind Wiedergaben abgesandter Ges
 | `organization_id` | keine pii | Technischer Schluessel. |
 | `subject` | keine pii | Geaenderte Tabelle aus fester Liste. |
 | `subject_id` | keine pii | Technischer Schluessel (Mandant, Lieferant oder Beleg). |
+
+## `public.incoming_invoice_edits`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `changes` | aufbewahren | Alte und neue Werte des Belegs (auch Namen, Anschriften, IBAN); Protokoll der Korrektur, GoBD. |
+| `edited_at` | keine pii | Zeitpunkt der Korrektur. |
+| `edited_by` | aufbewahren | Nutzerkennung der korrigierenden Person; pseudonym. GoBD-Nachvollziehbarkeit. |
+| `id` | keine pii | Technischer Schluessel. |
+| `incoming_invoice_id` | aufbewahren | Zuordnung zum aufbewahrten Beleg, GoBD-Nachvollziehbarkeit der Korrektur. |
+| `organization_id` | keine pii | Technischer Schluessel. |
 
 ## `public.datev_export_uploads`
 
