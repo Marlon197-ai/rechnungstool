@@ -33,7 +33,8 @@ declare
     'datev_export_items',               '["SELECT"]'::jsonb,
     'datev_accounting_log',             '["SELECT"]'::jsonb,
     'incoming_invoice_manual_bookings', '["SELECT","INSERT"]'::jsonb,
-    'datev_export_uploads',             '["SELECT"]'::jsonb
+    'datev_export_uploads',             '["SELECT"]'::jsonb,
+    'incoming_invoice_edits',           '["SELECT"]'::jsonb
   );
   t text;
   p text;

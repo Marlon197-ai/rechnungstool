@@ -374,6 +374,15 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/18-incoming-xml.test.sql
 
+      # Spec 19 (Fundament). Schnappschuss und Bewertung unveraenderbar,
+      # Korrektur im Review nur ueber `save_incoming_review` (Gate, Mandant,
+      # nur pdf_llm, nur vor der Freigabe), Protokoll nur fortschreibbar.
+      # Setzt sein Gate-Secret (`incoming_checks`) selbst, ROLLBACK.
+      - name: SQL-Test 19 — Eingang, Extraktion & Review
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/19-incoming-extraction.test.sql
+
       # Spec 20. Stand bis zum Review 02.10.2026 (Befund N5) in keiner Pipeline,
       # obwohl der Kommentar oben genau das verlangt. Freigabe-Guard,
       # Unique-Index des fachlichen Duplikats, Quittieren und Mandantengrenze.

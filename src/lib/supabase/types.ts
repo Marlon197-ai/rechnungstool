@@ -462,6 +462,41 @@ export type Database = {
           },
         ]
       }
+      incoming_invoice_edits: {
+        Row: {
+          changes: NonNullable<Json>
+          edited_at: string
+          edited_by: string
+          id: string
+          incoming_invoice_id: string
+          organization_id: string
+        }
+        Insert: {
+          changes: NonNullable<Json>
+          edited_at?: string
+          edited_by: string
+          id?: string
+          incoming_invoice_id: string
+          organization_id: string
+        }
+        Update: {
+          changes?: NonNullable<Json>
+          edited_at?: string
+          edited_by?: string
+          id?: string
+          incoming_invoice_id?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incoming_invoice_edits_incoming_invoice_id_organization_id_fkey"
+            columns: ["incoming_invoice_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "incoming_invoices"
+            referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
       incoming_invoice_findings: {
         Row: {
           acknowledged_at: string | null
@@ -724,6 +759,7 @@ export type Database = {
           exported_at: string | null
           external_number: string | null
           external_number_normalized: string | null
+          field_confidence: Json | null
           file_sha256: string | null
           id: string
           issue_date: string | null
@@ -744,6 +780,7 @@ export type Database = {
           service_period_end: string | null
           service_period_start: string | null
           source: Database["public"]["Enums"]["incoming_invoice_source"]
+          source_snapshot: Json | null
           status: Database["public"]["Enums"]["incoming_invoice_status"]
           supplier_address_line1: string | null
           supplier_address_line2: string | null
@@ -788,6 +825,7 @@ export type Database = {
           exported_at?: string | null
           external_number?: string | null
           external_number_normalized?: string | null
+          field_confidence?: Json | null
           file_sha256?: string | null
           id?: string
           issue_date?: string | null
@@ -810,6 +848,7 @@ export type Database = {
           service_period_end?: string | null
           service_period_start?: string | null
           source: Database["public"]["Enums"]["incoming_invoice_source"]
+          source_snapshot?: Json | null
           status?: Database["public"]["Enums"]["incoming_invoice_status"]
           supplier_address_line1?: string | null
           supplier_address_line2?: string | null
@@ -854,6 +893,7 @@ export type Database = {
           exported_at?: string | null
           external_number?: string | null
           external_number_normalized?: string | null
+          field_confidence?: Json | null
           file_sha256?: string | null
           id?: string
           issue_date?: string | null
@@ -876,6 +916,7 @@ export type Database = {
           service_period_end?: string | null
           service_period_start?: string | null
           source?: Database["public"]["Enums"]["incoming_invoice_source"]
+          source_snapshot?: Json | null
           status?: Database["public"]["Enums"]["incoming_invoice_status"]
           supplier_address_line1?: string | null
           supplier_address_line2?: string | null
@@ -1784,6 +1825,15 @@ export type Database = {
           net: number
           tax: number
         }[]
+      }
+      save_incoming_review: {
+        Args: {
+          p_gate_token: string
+          p_invoice: Json
+          p_invoice_id: string
+          p_lines: Json
+        }
+        Returns: Json
       }
       upsert_purchase_order: {
         Args: {
