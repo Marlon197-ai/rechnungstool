@@ -555,6 +555,12 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 
 **Warum:** Punkt 1 schließt den Wettlauf durch Datenbankzustand statt durch Timing. Punkt 2 hält die Zahl der Orte klein, an denen ein Secret liegt, und bindet das Schreiben an die Lease — ein abgelöster Worker überschreibt nicht das Ergebnis des neuen. Punkt 4: Ohne Review prüfte Spec 20 die Lesefehler des Modells und legte sie als Befunde ab, die nach der Korrektur ohnehin neu entstehen.
 
-**Offen:** ZUGFeRD MINIMUM/BASIC WL (nur Positionen per LLM) — dort existiert der Beleg schon aus der XML, und LLM-Positionen widersprächen dem Abgleich Datei ↔ Datenbank (D1). Braucht eine eigene Entscheidung, `worker_route` ist dafür erweiterbar.
+**Zurückgestellt: ZUGFeRD MINIMUM/BASIC WL** (*Nutzerentscheidung 26.10.2026*). Bis zur vollständigen Entscheidung gilt **Variante A — so lassen**: Kopf, Summen und Steuer kommen aus der XML, der Beleg wird **ohne Positionen** gespeichert, mit den Warnungen `zugferd_profile_without_lines` und `missing_lines`. Warnungen sperren die Freigabe nicht (029), der DATEV-Export bucht aus den Summen. Es fehlt der Bestellabgleich auf Positionsebene (Spec 21).
+- **Warum nicht gleich mehr:** LLM-Positionen stehen nicht in der XML und widersprächen dem Abgleich Datei ↔ Datenbank (Review Spec 18, D1b). Beide Profile gelten nach dem Hinweistext in `labels.ts` nicht als Rechnung im Sinne des § 14 UStG — der richtige Weg ist eine vollständige Rechnung vom Lieferanten.
+- **Für die spätere Entscheidung vorbereitet:**
+  - **B — Positionen als getrennte Lesehilfe:** Das Modell liest nur die Positionen; sie liegen markiert und korrigierbar **neben** dem XML-Teil, der Abgleich Datei ↔ Datenbank prüft weiter nur den XML-Teil. Bringt den Bestellabgleich je Position. Aufwand: Route `lines_only` (`worker_route` ist dafür erweiterbar), Abgleich, Review-Variante, Tests.
+  - **C — wie normale Positionen speichern:** verworfen, hebelt D1b aus.
+  - Optional zu A: Hinweistext schärfen („beim Lieferanten eine vollständige E-Rechnung anfordern“).
+- **Wieder aufnehmen,** wenn solche Belege regelmäßig ankommen oder der Bestellabgleich je Position für sie gebraucht wird; die steuerliche Einordnung bestätigt der Steuerberater.
 
 **Alternativen:** Gate-Secret auch im Worker — verworfen (zweiter Aufbewahrungsort, Nutzerentscheidung). Route schon im Upload setzen — verworfen: Der Upload-Handler liest die Datei nicht bis zur XML, und die Entscheidung gehört in die Stufe, die sie auch begründen kann.

@@ -21,7 +21,8 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
   - `scripts/e2e-incoming-worker.ts`, SQL-Test `19b-worker-route` (in der CI), Unit-Tests für Adapter, Review und Worker.
   - Entscheidungen: guidelines 033.
 - **Verifiziert:** Stack von Null 59/59 Migrationen, 29/29 SQL-Tests; `e2e-incoming-worker.ts` 45/45 gegen `qwen2.5vl:3b` (erster Lauf 44/45 — Prüfpunkt im Skript fehlerhaft, siehe `learning.md`); `e2e-worker.ts` 50/50; `npm test` 559, typecheck, lint, build, PII-Abgleich 417 ↔ 417; Visual Loop Light/Dark.
-- **Offen:** ZUGFeRD MINIMUM/BASIC WL (Entscheidung, guidelines 033); Test für den Eingangszweig bis `retries_exhausted`; Split-View in voller Breite nicht visuell geprüft. Details im Debrief von Spec 19.
+- **Offen:** Test für den Eingangszweig bis `retries_exhausted`; Split-View in voller Breite nicht visuell geprüft. Details im Debrief von Spec 19.
+- **Nachtrag (nach dem Merge):** Migrationen `20261016090000`, `20261019120000`, `20261025090000` auf der Entwicklungsinstanz, Prüfsummen gegen den lokalen Stack von Null gleich bis auf EXECUTE für `service_role` an zwei Funktionen (gehostete Standardrechte). ZUGFeRD MINIMUM/BASIC WL ⏸️ zurückgestellt, bis dahin Variante A — Nutzerentscheidung, guidelines 033; Spec 19 damit ✅.
 
 ## 2026-10-25 — Worker-E2E am Stück grün (Spec 10 abgeschlossen)
 - **Gebaut/behoben:**
