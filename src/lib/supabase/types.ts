@@ -355,6 +355,7 @@ export type Database = {
           retry_count: number
           source_path: string | null
           status: Database["public"]["Enums"]["import_job_status"]
+          worker_route: string | null
         }
         Insert: {
           claimed_at?: string | null
@@ -375,6 +376,7 @@ export type Database = {
           retry_count?: number
           source_path?: string | null
           status?: Database["public"]["Enums"]["import_job_status"]
+          worker_route?: string | null
         }
         Update: {
           claimed_at?: string | null
@@ -395,6 +397,7 @@ export type Database = {
           retry_count?: number
           source_path?: string | null
           status?: Database["public"]["Enums"]["import_job_status"]
+          worker_route?: string | null
         }
         Relationships: [
           {
@@ -1736,6 +1739,7 @@ export type Database = {
           retry_count: number
           source_path: string | null
           status: Database["public"]["Enums"]["import_job_status"]
+          worker_route: string | null
         }
         SetofOptions: {
           from: "*"
@@ -1777,6 +1781,17 @@ export type Database = {
       list_datev_orphan_uploads: {
         Args: { p_organization_id: string }
         Returns: string[]
+      }
+      persist_incoming_extraction: {
+        Args: {
+          p_file_sha256: string
+          p_invoice: Json
+          p_job_id: string
+          p_lines: Json
+          p_supplier: Json
+          p_worker: string
+        }
+        Returns: Json
       }
       persist_incoming_invoice: {
         Args: {
@@ -1825,6 +1840,10 @@ export type Database = {
           net: number
           tax: number
         }[]
+      }
+      route_incoming_job_to_worker: {
+        Args: { p_gate_token: string; p_job_id: string }
+        Returns: undefined
       }
       save_incoming_review: {
         Args: {

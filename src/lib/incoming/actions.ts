@@ -10,6 +10,8 @@ import { toDecimal } from "@/lib/invoice/money";
 import { numeric } from "@/lib/supabase/numeric";
 import { checkRateLimit, INCOMING_VALIDATE_LIMIT } from "@/lib/rate-limit";
 import { REJECTION_REASONS, type RejectionReason } from "@/lib/incoming/labels";
+import { reviewPayload, reviewToInvoice, reviewValuesSchema, type ReviewErrors } from "@/lib/incoming/review";
+import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
 
 export type IncomingActionState = { status: "idle" | "success" | "error"; message: string | null };
 
@@ -299,4 +301,91 @@ export async function updatePurchaseOrderTolerances(
 
   refresh();
   return { status: "success", message: "Toleranzen gespeichert. Sie gelten ab der nächsten Prüfung." };
+}
+
+// ---------------------------------------------------------------------------
+// Review (Spec 19)
+// ---------------------------------------------------------------------------
+
+export type IncomingReviewState = IncomingActionState & { errors?: ReviewErrors };
+
+/**
+ * Korrektur eines geschaetzten Belegs speichern und danach pruefen.
+ *
+ * Kein FormData: Das Formular hat Positionen und Steuergruppen, deren Zahl
+ * der Nutzer veraendert. Die Werte kommen als Objekt — und sind bis
+ * `reviewValuesSchema` trotzdem `unknown`.
+ *
+ * Die Regeln, *ob* gespeichert werden darf (nur `pdf_llm`, nur vor der
+ * Freigabe, nur Mitglied, Positivliste der Felder), stehen in
+ * `save_incoming_review` und gelten auch fuer einen direkten Aufruf. Hier wird
+ * nur der Inhalt geprueft und die Abweisung uebersetzt.
+ *
+ * Danach laeuft die Pruefstufe (Spec 20) gegen den gespeicherten Stand — beim
+ * ersten Speichern samt dem Vermerk „keine KoSIT-Pruefung moeglich". Erst
+ * damit wird der Beleg freigebbar.
+ */
+export async function saveIncomingReview(invoiceId: string, rawValues: unknown): Promise<IncomingReviewState> {
+  const user = await getSessionUser();
+  const activeOrg = await getActiveOrg();
+  if (!user || !activeOrg) {
+    return { status: "error", message: "Nicht angemeldet. Bitte neu anmelden und erneut versuchen." };
+  }
+  if (!UUID.test(invoiceId)) return { status: "error", message: "Kein Beleg ausgewählt." };
+
+  const limit = checkRateLimit(`incoming-validate:${user.id}`, INCOMING_VALIDATE_LIMIT);
+  if (!limit.allowed) {
+    return {
+      status: "error",
+      message: `Zu viele Speichervorgänge in kurzer Folge. Bitte in ${limit.retryAfterSeconds} Sekunden erneut versuchen.`,
+    };
+  }
+
+  const values = reviewValuesSchema.safeParse(rawValues);
+  if (!values.success) return { status: "error", message: "Die Eingaben haben nicht die erwartete Form." };
+
+  const converted = reviewToInvoice(values.data);
+  if (!converted.ok) {
+    return { status: "error", message: "Bitte die markierten Eingaben korrigieren.", errors: converted.errors };
+  }
+
+  let token: string;
+  try {
+    token = incomingChecksGateToken();
+  } catch (error: unknown) {
+    if (error instanceof GateSecretMissingError) return { status: "error", message: error.message };
+    throw error;
+  }
+
+  const supabase = await createClient();
+  const payload = reviewPayload(converted.invoice);
+  const { error } = await supabase.rpc("save_incoming_review", {
+    p_invoice_id: invoiceId,
+    p_invoice: payload.invoice,
+    p_lines: payload.lines,
+    p_gate_token: token,
+  });
+
+  if (error) return { status: "error", message: reviewMessage(error.message) };
+
+  const checked = await recheckIncomingInvoice(supabase, invoiceId, activeOrg.id);
+
+  refresh();
+  if (checked.error) {
+    return { status: "error", message: `Gespeichert, aber die Prüfung ist gescheitert: ${checked.error}` };
+  }
+  return { status: "success", message: "Gespeichert und geprüft." };
+}
+
+/** Die Abweisungen von `save_incoming_review`, uebersetzt. */
+function reviewMessage(message: string | undefined): string {
+  if (!message) return "Die Korrektur wurde von der Datenbank abgewiesen.";
+  if (message.includes("Korrektur nur vor der Freigabe")) {
+    return "Der Beleg ist bereits freigegeben oder abgelehnt und lässt sich nicht mehr korrigieren.";
+  }
+  if (message.includes("nur aus PDF extrahierte Belege")) {
+    return "Dieser Beleg stammt aus einer strukturierten Rechnung (XML) und ist nicht korrigierbar.";
+  }
+  if (message.includes("Beleg nicht gefunden")) return "Dieser Beleg existiert nicht.";
+  return "Die Korrektur wurde von der Datenbank abgewiesen.";
 }

@@ -60,6 +60,8 @@ const FINDING_TEXT: Record<string, string> = {
     "Neben dem Leistungsdatum war ein Leistungszeitraum angegeben; übernommen wurde das Leistungsdatum.",
   kosit_no_scenario: "Der Prüfdienst kennt dieses Dokumentformat nicht.",
   kosit_rejected: "Der Prüfdienst hat das Dokument abgelehnt.",
+  llm_source_not_validated:
+    "Der Beleg enthält keine strukturierten Rechnungsdaten. Die Werte wurden vom lokalen Modell aus dem PDF gelesen und im Review bestätigt; eine Formatprüfung (KoSIT) gibt es dafür nicht.",
   kosit_schema_error: "Das Dokument verletzt das XML-Schema.",
 
   // Spec 20 — Pflichtangaben (§ 14 Abs. 4 UStG, § 33 UStDV)

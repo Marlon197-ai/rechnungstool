@@ -13,6 +13,24 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-26 — Eingang: PDF-Belege über den Worker bis ins Review (Spec 19 Teil 2)
+- **Gebaut:**
+  - Migration `20261025090000_spec19_worker_route.sql`: `import_jobs.worker_route`, gesetzt nur vom Serverpfad (`route_incoming_job_to_worker`, Gate `incoming_checks`) und nur bei `no_embedded_xml`; `claim_import_job` nimmt Eingangs-Jobs nur mit Route; `persist_incoming_extraction` für den Worker (nur `service_role`, nur mit eigener Lease, nur `pdf_llm`, idempotent); `persist_incoming_invoice` nimmt kein `pdf_llm` mehr an.
+  - Worker: Dispatch nach `kind`, Eingangszweig mit erneuter XML-Prüfung, Adapter `incoming/adapters/llm.ts` (Unlesbares wird `null` und markiert).
+  - Review `/eingang/[id]/pruefen` mit `incoming-review-form.tsx`, Mapper `incoming/review.ts`, Diff zum Schnappschuss; Prüfung erst nach dem Speichern (`rows.ts`, `advance` meldet `awaiting_review`).
+  - `scripts/e2e-incoming-worker.ts`, SQL-Test `19b-worker-route` (in der CI), Unit-Tests für Adapter, Review und Worker.
+  - Entscheidungen: guidelines 033.
+- **Verifiziert:** Stack von Null 59/59 Migrationen, 29/29 SQL-Tests; `e2e-incoming-worker.ts` 45/45 gegen `qwen2.5vl:3b` (erster Lauf 44/45 — Prüfpunkt im Skript fehlerhaft, siehe `learning.md`); `e2e-worker.ts` 50/50; `npm test` 559, typecheck, lint, build, PII-Abgleich 417 ↔ 417; Visual Loop Light/Dark.
+- **Offen:** ZUGFeRD MINIMUM/BASIC WL (Entscheidung, guidelines 033); Test für den Eingangszweig bis `retries_exhausted`; Split-View in voller Breite nicht visuell geprüft. Details im Debrief von Spec 19.
+
+## 2026-10-25 — Worker-E2E am Stück grün (Spec 10 abgeschlossen)
+- **Gebaut/behoben:**
+  - `jsonSchemaOf` (`src/lib/llm/ollama-client.ts`) entfernt `maxLength` aus dem Schema für Ollamas `format`. Seit Ollama 0.34 endete damit jede Extraktion mit HTTP 400 (Grammatik `char{0,2000}`). Die Längengrenze prüft weiter zod an der Antwort. Test `tests/llm-json-schema.test.ts`.
+  - `scripts/e2e-worker.ts`: Service-Role-Key wahlweise als Prozessvariable (lokaler Stack, keine Datei); Prüfpunkt „Bewertung nicht leer" ersetzt durch „Job lief durch beide Pässe" (an den Ereignissen).
+  - `scripts/setup-local-e2e.ts`: legt die E2E-Konten auf dem lokalen Stack an; verweigert jede nicht-lokale URL.
+- **Verifiziert:** lokaler Stack von Null (57 Migrationen), `scripts/e2e-worker.ts` gegen `qwen2.5vl:3b` — 50/50 grün (24.10. und erneut 25.10.). `npm test` (528), typecheck, lint, build.
+- **Entscheidungen:** keine neuen.
+
 ## 2026-10-21 — Eingang: Fundament für Extraktion und Review (Spec 19, Teil von Task 5)
 - **Gebaut:** Migration `20261019120000_spec19_review_fundament.sql`
   - `incoming_invoices.source_snapshot` (was beim Einlesen ankam: supplier, invoice, lines) und `field_confidence`; beide schreibt `persist_incoming_invoice` (Signatur unverändert, Bewertung kommt als Schlüssel in `p_invoice`), danach sperrt `guard_incoming_invoice_provenance` sie. Altbestand bewusst ohne Nachtrag.

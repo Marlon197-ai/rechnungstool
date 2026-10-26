@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
-import { CircleAlert, Upload } from "lucide-react";
+import { CircleAlert, Info, Upload } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,8 @@ import { TEMPLATE_PATH } from "@/lib/import/markdown/template";
  * XML-Wurzelelement, nicht den Namen.
  *
  * - `outgoing`: Ausgangs-Import (PDF/Markdown → Entwurf, Spec 10/11).
- * - `incoming`: Rechnungseingang (XRechnung/ZUGFeRD → Eingangsbeleg, Spec 18).
+ * - `incoming`: Rechnungseingang (XRechnung/ZUGFeRD → Eingangsbeleg, Spec 18;
+ *   PDF ohne E-Rechnung → lokaler Worker, Spec 19).
  *   Nach dem Upload stößt die Komponente die Stufen an, bis keine mehr
  *   aussteht (guidelines 003), und öffnet dann den Beleg.
  */
@@ -42,8 +43,8 @@ const CONFIG: Record<
     endpoint: "/api/incoming",
     accept: ".xml,.pdf,application/xml,text/xml,application/pdf",
     plausible: /\.(xml|pdf)$/i,
-    plausibleError: "Erlaubt sind nur XRechnung (XML) und ZUGFeRD/Factur-X (PDF).",
-    hint: "XRechnung (XML) oder ZUGFeRD-/Factur-X-PDF",
+    plausibleError: "Erlaubt sind nur XRechnung (XML) und PDF-Rechnungen.",
+    hint: "XRechnung (XML), ZUGFeRD-/Factur-X-PDF oder PDF-Rechnung",
   },
 };
 
@@ -61,6 +62,7 @@ type AdvancePayload = {
   status?: string;
   invoiceId?: string | null;
   next?: string | null;
+  code?: string | null;
   error?: string | null;
 };
 
@@ -71,11 +73,13 @@ export function Dropzone({ variant = "outgoing" }: { variant?: Variant }) {
   const [over, setOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const config = CONFIG[variant];
 
   async function upload(file: File): Promise<void> {
     setError(null);
     setExisting(null);
+    setNotice(null);
 
     if (file.size > MAX_UPLOAD_BYTES) {
       setError(
@@ -155,6 +159,14 @@ export function Dropzone({ variant = "outgoing" }: { variant?: Variant }) {
       if (!last?.next) break;
     }
 
+    // Spec 19: Keine E-Rechnung in der PDF — der lokale Worker liest sie. Das
+    // dauert Minuten, nicht Sekunden; die Liste unten zeigt den Fortschritt.
+    if (last?.code === "awaiting_worker") {
+      setNotice("Keine E-Rechnung eingebettet. Das lokale Modell liest die PDF; der Beleg erscheint unten, sobald er bereit ist.");
+      router.refresh();
+      return;
+    }
+
     if (last?.invoiceId) router.push(`/eingang/${last.invoiceId}`);
     else router.refresh();
   }
@@ -223,6 +235,13 @@ export function Dropzone({ variant = "outgoing" }: { variant?: Variant }) {
           )}
         </div>
       </div>
+
+      {notice && (
+        <p role="status" className="text-muted-foreground flex items-start gap-1.5 text-sm">
+          <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {notice}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="text-destructive flex flex-wrap items-start gap-1.5 text-sm">

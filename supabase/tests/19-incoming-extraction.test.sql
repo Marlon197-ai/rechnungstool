@@ -61,12 +61,22 @@ begin
          (j2, org_a, 'incoming_invoice', 'xml', hash2),
          (j3, org_a, 'incoming_invoice', 'pdf', hash3),
          (j4, org_a, 'incoming_invoice', 'pdf', hash4);
-  update public.import_jobs set status = 'parsing' where id in (j1, j2, j3, j4);
+  -- Seit Spec 19 Teil 2 entstehen `pdf_llm`-Belege nur ueber den Worker:
+  -- Route (Serverpfad), Claim und Speichern (service_role). Der XML-Beleg j2
+  -- geht wie bisher ueber `parsing`. Die Regeln des Worker-Wegs selbst prueft
+  -- 19b-worker-route.
+  update public.import_jobs set status = 'parsing' where id = j2;
+  perform public.route_incoming_job_to_worker(j1, tok);
+  perform public.route_incoming_job_to_worker(j3, tok);
+  perform public.route_incoming_job_to_worker(j4, tok);
 
   -- ==========================================================================
   -- 1 — Einlesen
   -- ==========================================================================
-  inv1 := (public.persist_incoming_invoice(j1, hash1, sup, head, lines, tok) ->> 'invoiceId')::uuid;
+  set local role service_role;
+  perform public.claim_import_job(j1, 'w19', 600);
+  inv1 := (public.persist_incoming_extraction(j1, 'w19', hash1, sup, head, lines) ->> 'invoiceId')::uuid;
+  set local role authenticated;
 
   select * into r from public.incoming_invoices where id = inv1;
   if r.source_snapshot is null
@@ -248,8 +258,11 @@ begin
 
   -- Abgelehnt: Den Inhalt schuetzt hier nur die RPC, der Guard aus Spec 20
   -- haelt bei `rejected` allein den Grund fest.
-  inv4 := (public.persist_incoming_invoice(j4, hash4, sup,
-    head || '{"external_number":"PS-92","external_number_normalized":"PS92"}', lines, tok) ->> 'invoiceId')::uuid;
+  set local role service_role;
+  perform public.claim_import_job(j4, 'w19', 600);
+  inv4 := (public.persist_incoming_extraction(j4, 'w19', hash4, sup,
+    head || '{"external_number":"PS-92","external_number_normalized":"PS92"}', lines) ->> 'invoiceId')::uuid;
+  set local role authenticated;
   update public.incoming_invoices set status = 'rejected', rejection_reason = 'incorrect_content' where id = inv4;
   blockiert := false;
   begin perform public.save_incoming_review(inv4, '{"supplier_iban":"DE00"}', '[]', tok);
@@ -282,8 +295,11 @@ begin
 
   -- Ein Beleg, der vor der ersten Pruefung verworfen wird, nimmt sein
   -- Protokoll mit.
-  inv3 := (public.persist_incoming_invoice(j3, hash3, sup,
-    head || '{"external_number":"PS-91","external_number_normalized":"PS91"}', lines, tok) ->> 'invoiceId')::uuid;
+  set local role service_role;
+  perform public.claim_import_job(j3, 'w19', 600);
+  inv3 := (public.persist_incoming_extraction(j3, 'w19', hash3, sup,
+    head || '{"external_number":"PS-91","external_number_normalized":"PS91"}', lines) ->> 'invoiceId')::uuid;
+  set local role authenticated;
   perform public.save_incoming_review(inv3, '{"supplier_iban":"DE89370400440532013001"}', lines, tok);
   delete from public.incoming_invoices where id = inv3;
   get diagnostics cnt = row_count;

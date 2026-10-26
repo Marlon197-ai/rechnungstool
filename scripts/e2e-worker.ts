@@ -29,7 +29,9 @@
  *   1. `npm run dev` laeuft auf Port 3000.
  *   2. `ollama serve` laeuft mit dem Modell aus `OLLAMA_MODEL` (Default siehe
  *      `ollama-client.ts`; auf der Dev-Hardware `qwen2.5vl:3b`).
- *   3. `.env.worker` traegt `SUPABASE_SERVICE_ROLE_KEY`.
+ *   3. `.env.worker` traegt `SUPABASE_SERVICE_ROLE_KEY` — oder, gegen den
+ *      lokalen Stack, ist er als Prozessvariable gesetzt (dann reicht dieses
+ *      Skript ihn an das Kind durch und haelt ihn damit selbst in der Umgebung).
  *   4. `E2E_PASSWORD` ist gesetzt und `import-a@example.test` existiert.
  *   5. Die Fixture-PDFs liegen in `out/` (`npx tsx scripts/generate-fixtures.ts`
  *      und `npx tsx scripts/check-extraction.ts` erzeugen sie).
@@ -312,14 +314,19 @@ async function main(): Promise<void> {
   check(`Fixture ${EINFACH_PDF} vorhanden`, existsSync(EINFACH_PDF));
   check(`Fixture ${INJECTION_PDF} vorhanden`, existsSync(INJECTION_PDF));
 
-  if (!existsSync(".env.worker")) {
+  // Lokaler Stack: Der Schluessel kommt als Prozessvariable aus
+  // `npx supabase status -o env` und erreicht den Worker ueber `...process.env`
+  // — er soll dort in keiner Datei liegen. Geprueft wird nur, *ob* er gesetzt
+  // ist, nie sein Wert.
+  const keyInEnv = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim());
+  if (!existsSync(".env.worker") && !keyInEnv) {
     // Nennt die Datei, nie einen Wert.
     throw new Error(
-      ".env.worker fehlt. Der Worker startet ohne SUPABASE_SERVICE_ROLE_KEY nicht — " +
-        "siehe worker/env.ts.",
+      ".env.worker fehlt und SUPABASE_SERVICE_ROLE_KEY ist nicht gesetzt. Der Worker " +
+        "startet ohne den Schluessel nicht — siehe worker/env.ts.",
     );
   }
-  check(".env.worker vorhanden", true);
+  check("Worker-Schluessel verfuegbar", true, keyInEnv ? "Prozessvariable" : ".env.worker");
 
   if (failures > 0) {
     throw new Error("Voraussetzungen nicht erfuellt — der Lauf wuerde nichts belegen.");
@@ -457,11 +464,12 @@ async function main(): Promise<void> {
       const unsicher = Object.entries(confidenceA.data).filter(
         ([, entry]) => entry.level === "unsure",
       );
+      // Kein Pruefpunkt „Map ist nicht leer": Die Map traegt nur **unsichere**
+      // Felder, leer heisst „beide Paesse deckungsgleich, keine Regel schlug
+      // an". Bis 24.10.2026 stand hier genau diese Annahme — sie hielt nur,
+      // solange das Modell die Summen vertauschte. Dass der Zwei-Pass lief,
+      // belegt Abschnitt 5 an den Ereignissen.
       console.log(`      ${unsicher.length} Feld(er) als unsicher markiert`);
-      check(
-        "die Bewertung deckt Felder ab (Zwei-Pass bzw. Regel-Confidence lief)",
-        Object.keys(confidenceA.data).length > 0,
-      );
     }
 
     // =======================================================================
@@ -535,6 +543,14 @@ async function main(): Promise<void> {
     check(
       "Ereignis `stage_succeeded` fuer Job 1",
       fuerA.some((event) => event.event === "stage_succeeded"),
+    );
+    const paesseA = new Set(
+      fuerA.filter((event) => event.event === "extraction_pass").map((event) => event.attempt),
+    );
+    check(
+      "Job 1 lief durch beide Paesse (Grundlage der Confidence)",
+      paesseA.has(1) && paesseA.has(2),
+      [...paesseA].join(", "),
     );
     check("Ereignis `claimed` fuer Job 2", fuerB.some((event) => event.event === "claimed"));
     check(

@@ -67,6 +67,24 @@ export function unavailableFinding(): ValidationFinding {
   };
 }
 
+/**
+ * Spec 19: Ein `pdf_llm`-Beleg hat keine XML, die KoSIT pruefen koennte. Der
+ * Hinweis haelt am Beleg fest, dass hier kein Formatvalidator gelaufen ist —
+ * `info`, nicht `warning`: Es ist kein Mangel des Belegs, sondern eine
+ * Eigenschaft des Wegs, auf dem er gelesen wurde. Ob ein Beleg ohne
+ * strukturierte Daten fuer den Vorsteuerabzug genuegt, ist eine eigene Frage
+ * und nicht Sache dieses Hinweises.
+ */
+export function llmSourceFinding(): ValidationFinding {
+  return {
+    type: "validation",
+    severity: "info",
+    code: "llm_source_not_validated",
+    fieldPath: null,
+    legalBasis: null,
+  };
+}
+
 export function kositFindings(result: ValidationResult): ValidationFinding[] {
   if (kositNoScenarioMatched(result.report)) {
     return [{ type: "validation", severity: "error", code: "kosit_no_scenario", fieldPath: null, legalBasis: null }];

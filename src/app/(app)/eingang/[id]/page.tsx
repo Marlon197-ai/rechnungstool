@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, ScanSearch } from "lucide-react";
 
 import { PageHeader } from "@/components/page-header";
 import { FindingsList } from "@/components/incoming/findings-list";
@@ -92,13 +92,30 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         title={`${DOCUMENT_TYPE_LABEL[invoice.document_type] ?? "Beleg"} ${invoice.external_number ?? ""}`.trim()}
         description={issuer?.name ?? "Unbekannter Lieferant"}
         action={
-          <a
-            href={`/api/incoming/invoices/${invoice.id}/source`}
-            className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            <Download className="size-4" aria-hidden />
-            Quelldatei
-          </a>
+          <div className="flex flex-wrap gap-2">
+            {/* Spec 19: Nur ein geschaetzter Beleg ist korrigierbar — bei XML
+                ist die Datei das Original. */}
+            {invoice.source === "pdf_llm" && (
+              <Link
+                href={`/eingang/${invoice.id}/pruefen`}
+                className={
+                  invoice.validated_at
+                    ? "border-border hover:border-border-hover bg-surface-1 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+                    : "bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+                }
+              >
+                <ScanSearch className="size-4" aria-hidden />
+                {invoice.validated_at ? "Daten prüfen" : "Daten prüfen und bestätigen"}
+              </Link>
+            )}
+            <a
+              href={`/api/incoming/invoices/${invoice.id}/source`}
+              className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <Download className="size-4" aria-hidden />
+              Quelldatei
+            </a>
+          </div>
         }
       />
 
@@ -136,9 +153,17 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         </Field>
         <Field label="Bankverbindung">{issuer?.iban ?? "—"}</Field>
         <Field label="Empfänger">{invoice.buyer_name ?? "—"}</Field>
-        <Field label="KoSIT-Prüfung">
-          {invoice.validated_at ? formatDateTime(invoice.validated_at) : "steht aus"}
-        </Field>
+        {invoice.source === "pdf_llm" ? (
+          <Field label="Erfassung">
+            {invoice.validated_at
+              ? `im Review bestätigt, geprüft ${formatDateTime(invoice.validated_at)}`
+              : "vom Modell gelesen — Bestätigung im Review steht aus"}
+          </Field>
+        ) : (
+          <Field label="KoSIT-Prüfung">
+            {invoice.validated_at ? formatDateTime(invoice.validated_at) : "steht aus"}
+          </Field>
+        )}
       </section>
 
       <section className="flex flex-col gap-2" aria-labelledby="lines-heading">

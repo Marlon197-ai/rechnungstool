@@ -383,6 +383,15 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/19-incoming-extraction.test.sql
 
+      # Spec 19 Teil 2: Route zum Worker nur ueber den Serverpfad, Claim nur
+      # mit Route, Speichern nur service_role mit eigener Lease und nur
+      # pdf_llm; der Serverpfad nimmt kein pdf_llm mehr an. Setzt sein
+      # Gate-Secret selbst, ROLLBACK.
+      - name: SQL-Test 19b — Eingang ueber den Worker
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/19b-worker-route.test.sql
+
       # Spec 20. Stand bis zum Review 02.10.2026 (Befund N5) in keiner Pipeline,
       # obwohl der Kommentar oben genau das verlangt. Freigabe-Guard,
       # Unique-Index des fachlichen Duplikats, Quittieren und Mandantengrenze.
