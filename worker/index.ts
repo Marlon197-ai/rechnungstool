@@ -100,10 +100,10 @@ function enqueue(jobId: string): void {
  * entscheidet sie, *wonach gesucht* wird, dort entscheidet sie **atomar**, wer
  * den Job bekommt. Ein Treffer hier ist eine Vermutung, kein Anspruch.
  *
- * Seit Spec 17 gehoert `kind = 'outgoing_draft'` dazu (guidelines 027). Der
- * Claim weist einen Eingangs-Job ohnehin ab — ohne den Filter hier fragte der
- * Worker aber bei jedem Durchlauf erneut nach Jobs, die er nie bekommt. Den
- * Dispatch fuer `incoming_invoice` baut Spec 19.
+ * Seit Spec 19 gehoeren beide Arten dazu (guidelines 027) — die Eingangsseite
+ * aber nur mit `worker_route = 'full'`. Ohne Route weist der Claim den Job
+ * ohnehin ab; ohne den Filter hier fragte der Worker bei jedem Durchlauf
+ * erneut nach Jobs, die er nie bekommt (darunter jede XRechnung).
  */
 async function sweep(): Promise<void> {
   // Abgelaufene Sperrfristen wegraeumen. `isCoolingDown` tut das nur fuer Jobs,
@@ -120,7 +120,8 @@ async function sweep(): Promise<void> {
     .from("import_jobs")
     .select("id")
     .eq("file_type", "pdf")
-    .eq("kind", "outgoing_draft")
+    // Zwei `or`-Filter verknuepft PostgREST mit UND.
+    .or("kind.eq.outgoing_draft,and(kind.eq.incoming_invoice,worker_route.eq.full)")
     .or(`status.eq.uploaded,and(status.eq.extracting,claimed_at.lt.${staleBefore})`)
     .order("created_at", { ascending: true })
     .limit(20);
@@ -130,6 +131,23 @@ async function sweep(): Promise<void> {
   for (const job of data) {
     enqueue(job.id);
   }
+}
+
+type JobEvent = {
+  id?: string;
+  status?: string;
+  file_type?: string | null;
+  kind?: string | null;
+  worker_route?: string | null;
+};
+
+/** Dieselbe Menge wie in `sweep` und `claim_import_job`, fuer ein Realtime-Ereignis. */
+function isWorkerJob(job: JobEvent): boolean {
+  if (job.file_type !== "pdf") return false;
+  return (
+    job.kind === "outgoing_draft" ||
+    (job.kind === "incoming_invoice" && job.worker_route === "full")
+  );
 }
 
 async function main(): Promise<void> {
@@ -153,12 +171,10 @@ async function main(): Promise<void> {
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "import_jobs" },
       (payload) => {
-        const job = payload.new as {
-          id?: string;
-          file_type?: string | null;
-          kind?: string | null;
-        };
-        if (job.file_type === "pdf" && job.kind === "outgoing_draft" && job.id) {
+        // Ein neuer Eingangs-Job hat nie eine Route (der Guard verbietet sie
+        // beim Anlegen) — er kommt ueber das UPDATE, das sie setzt.
+        const job = payload.new as JobEvent;
+        if (isWorkerJob(job) && job.id) {
           enqueue(job.id);
         }
       },
@@ -167,21 +183,11 @@ async function main(): Promise<void> {
       "postgres_changes",
       { event: "UPDATE", schema: "public", table: "import_jobs" },
       (payload) => {
-        // Nur der Ruecksprung auf `uploaded` ist interessant — das ist ein
-        // Retry oder ein freigegebener Job. Auf jedes UPDATE zu reagieren
-        // hiesse, auf die eigenen Schreibzugriffe zu reagieren.
-        const job = payload.new as {
-          id?: string;
-          status?: string;
-          file_type?: string | null;
-          kind?: string | null;
-        };
-        if (
-          job.file_type === "pdf" &&
-          job.kind === "outgoing_draft" &&
-          job.status === "uploaded" &&
-          job.id
-        ) {
+        // Nur `uploaded` ist interessant — ein Retry, ein freigegebener Job
+        // oder (Eingangsseite) die gerade gesetzte Route. Auf jedes UPDATE zu
+        // reagieren hiesse, auf die eigenen Schreibzugriffe zu reagieren.
+        const job = payload.new as JobEvent;
+        if (isWorkerJob(job) && job.status === "uploaded" && job.id) {
           enqueue(job.id);
         }
       },

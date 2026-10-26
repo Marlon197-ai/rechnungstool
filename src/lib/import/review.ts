@@ -205,6 +205,8 @@ export const REASON_TEXT: Record<ConfidenceReason, string> = {
     "Die Steuerart dieser Gruppe ist nicht eindeutig (z. B. steuerfrei oder Reverse Charge).",
   invalid_iban: "Die IBAN hat eine ungültige Prüfziffer oder Länge.",
   invalid_vat_id: "Die USt-IdNr. hat nicht die erwartete Form.",
+  unrecognized_value:
+    "Der Wert wurde gelesen, passt aber in keine bekannte Form (z. B. Einheit, Ländercode oder zu lang).",
 };
 
 export function reasonText(entry: Pick<FieldConfidenceEntry, "reasons">): string {

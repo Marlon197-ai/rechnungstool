@@ -539,3 +539,22 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 **Warum:** Ein reiner Aufräumjob hätte das Symptom behandelt; die Ursache war die offene Insert-Policy. Die Fristen (15 min ablegen, 30 min festschreiben, 1 h löschbar) schließen den Wettlauf zwischen Löschen und Festschreiben ohne Sperre über zwei Systeme hinweg.
 
 **Alternativen:** Paket mit `service_role` ablegen — verworfen, das bricht „Session statt Service-Role“ (Spec 07). Nur ein Aufräumjob im Admin-Pfad — verworfen, er lässt die offene Ablage bestehen.
+
+## 033 — PDF-Eingangsbelege ohne XML: Route durch den Serverpfad, Speichern nur mit eigener Lease, Prüfung erst nach dem Review
+
+*Entscheidung vom 25.10.2026 während Spec 19 Teil 2 (Nutzerentscheidung zu Punkt 2 und 4). Ergänzt 008 (Worker), 027 (eigenes Modell) und 029 (Prüfstufe).*
+
+**Kontext:** Ab Spec 19 liest der lokale Worker auch Eingangsrechnungen — aber nur PDFs **ohne** eingebettete E-Rechnung. Ob eine PDF eine XML trägt, weiß erst, wer sie geöffnet hat. Realtime meldet den Upload dem Worker in derselben Sekunde, in der die Web-Stufe die Datei erst lädt. Ein ZUGFeRD-Beleg, den das Modell schätzt, wäre als `pdf_llm` im Review frei bearbeitbar — das XML-Original wäre umgangen (Review Spec 18, D1b).
+
+**Entscheidung:**
+
+1. **Die Route zum Worker setzt nur der Serverpfad** (`import_jobs.worker_route`, RPC `route_incoming_job_to_worker` mit Gate `incoming_checks`), einmal, und nur wenn `extractIncomingXml` genau `no_embedded_xml` meldet. Eine PDF mit kaputter oder fremder XML wird nicht geschätzt, sie scheitert mit ihrem Code. `claim_import_job` nimmt Eingangs-Jobs nur mit Route; der Worker prüft vor dem Modelllauf selbst noch einmal auf XML.
+2. **Der Worker speichert über eine eigene RPC, die nur `service_role` ausführen darf** (`persist_incoming_extraction`, Muster `claim_import_job`): nur `pdf_llm`, nur mit Status `extracting` und `claimed_by` = aufrufender Worker, idempotent über `incoming_invoice_id`. Kein Gate-Secret in der Worker-Umgebung. Umgekehrt nimmt `persist_incoming_invoice` (Serverpfad) kein `pdf_llm` mehr an. Beide teilen den Einfügeteil (`private.persist_incoming_rows`).
+3. **Unlesbares wird `null` und markiert, nicht geraten** (`adapters/llm.ts`). Hart scheitert der Adapter nur an fremder Währung, fehlendem Lieferanten oder einem Ergebnis, das zod nicht annimmt. Verwirft er eine Steuergruppe, wandern die Markierungen mit (`taxBreakdownDropped.<i>`), statt auf der nächsten Gruppe zu landen.
+4. **Geprüft wird erst nach dem Review, und zwar der gespeicherte Stand** (Spec 20 aus den DB-Zeilen, `rows.ts`). `advance` stößt bei `pdf_llm` keine Prüfung an (`awaiting_review`); das Speichern im Review tut es. KoSIT entfällt, das steht als `info`-Befund `llm_source_not_validated` am Beleg.
+
+**Warum:** Punkt 1 schließt den Wettlauf durch Datenbankzustand statt durch Timing. Punkt 2 hält die Zahl der Orte klein, an denen ein Secret liegt, und bindet das Schreiben an die Lease — ein abgelöster Worker überschreibt nicht das Ergebnis des neuen. Punkt 4: Ohne Review prüfte Spec 20 die Lesefehler des Modells und legte sie als Befunde ab, die nach der Korrektur ohnehin neu entstehen.
+
+**Offen:** ZUGFeRD MINIMUM/BASIC WL (nur Positionen per LLM) — dort existiert der Beleg schon aus der XML, und LLM-Positionen widersprächen dem Abgleich Datei ↔ Datenbank (D1). Braucht eine eigene Entscheidung, `worker_route` ist dafür erweiterbar.
+
+**Alternativen:** Gate-Secret auch im Worker — verworfen (zweiter Aufbewahrungsort, Nutzerentscheidung). Route schon im Upload setzen — verworfen: Der Upload-Handler liest die Datei nicht bis zur XML, und die Entscheidung gehört in die Stufe, die sie auch begründen kann.

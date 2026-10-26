@@ -3,9 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import { logImportEvent } from "@/lib/import/log";
 import { isExpectedSourcePath } from "@/lib/import/source";
-import { extractInvoice, extractOptionsFromEnv } from "@/lib/llm/extract";
+import { adaptLlmExtraction } from "@/lib/incoming/adapters/llm";
+import { extractIncomingXml } from "@/lib/incoming/adapters/zugferd";
+import { INCOMING_PROFILE } from "@/lib/incoming/extraction-profile";
+import { toPersistPayload } from "@/lib/incoming/persist";
+import { sha256Hex } from "@/lib/incoming/upload";
+import { extractInvoice, extractOptionsFromEnv, extractWithProfile } from "@/lib/llm/extract";
 import { OllamaUnreachableError, type OllamaConfig } from "@/lib/llm/ollama-client";
-import type { Database, Tables } from "@/lib/supabase/types";
+import type { Database, Json, Tables } from "@/lib/supabase/types";
 
 import { renderPdfPages, RenderError } from "./render";
 import type { WorkerEnv } from "./env";
@@ -18,6 +23,12 @@ import type { WorkerEnv } from "./env";
  * Deshalb traegt jeder Schreibzugriff in dieser Datei zusaetzlich zum
  * Primaerschluessel einen `organization_id`-Filter: Wenn irgendwo eine falsche
  * id durchrutscht, trifft das Update **null** Zeilen statt einer fremden.
+ *
+ * **Zwei Arten, ein Ablauf** (Spec 19, guidelines 027). Lease, Pfadpruefung,
+ * Download, Rendering und der Umgang mit einem fehlenden Ollama sind fuer
+ * beide Richtungen dieselben und stehen deshalb nur einmal hier. Verzweigt
+ * wird erst bei der Extraktion: eigenes Profil, eigener Adapter, eigener Weg
+ * in die Datenbank. Die Ausgangsseite ist dabei unveraendert geblieben.
  */
 
 type Job = Tables<"import_jobs">;
@@ -62,13 +73,14 @@ export async function claimAndProcess(
     fileType: "pdf",
   });
 
-  return processJob(supabase, ollama, job);
+  return processJob(supabase, ollama, job, env.workerId);
 }
 
 async function processJob(
   supabase: SupabaseClient<Database>,
   ollama: OllamaConfig,
   job: Job,
+  workerId: string,
 ): Promise<ProcessOutcome> {
   const startedAt = Date.now();
 
@@ -98,10 +110,31 @@ async function processJob(
     return fail(supabase, job, "Die Quelldatei ist nicht lesbar.", "storage_unreadable");
   }
 
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // **Vor** dem Rendering: pdf.js uebertraegt den Puffer an seinen Worker und
+  // laesst ihn leer zurueck (gemessen 25.10.2026: 32 638 → 0 Byte). Ein Hash
+  // danach waere der Hash von nichts — und die Datenbank wiese das Speichern
+  // als „Datei weicht vom Upload ab" ab.
+  const fileSha256 = sha256Hex(bytes);
+
+  // Spec 19: Die Route setzt der Serverpfad erst, nachdem er keine XML
+  // gefunden hat. Hier wird das trotzdem noch einmal angesehen — es kostet
+  // nichts gegen einen Modelllauf, und eine XML-Rechnung, die als `pdf_llm`
+  // geschaetzt wird, waere im Review bearbeitbar statt gelesen.
+  if (job.kind === "incoming_invoice" && (await extractIncomingXml(bytes)).ok) {
+    return fail(
+      supabase,
+      job,
+      "Diese Datei enthält eine strukturierte Rechnung und wird nicht geschätzt.",
+      "path_unexpected",
+      "embedded_xml_present",
+    );
+  }
+
   let images: string[];
 
   try {
-    images = await renderPdfPages(new Uint8Array(await file.arrayBuffer()));
+    images = await renderPdfPages(bytes);
   } catch (error) {
     if (!(error instanceof RenderError)) throw error;
     return fail(
@@ -121,6 +154,10 @@ async function processJob(
   });
 
   try {
+    if (job.kind === "incoming_invoice") {
+      return await extractIncoming(supabase, ollama, job, workerId, fileSha256, images, startedAt);
+    }
+
     const outcome = await extractInvoice(
       ollama,
       images,
@@ -211,6 +248,18 @@ async function processJob(
 }
 
 /**
+ * Abweisung von `persist_incoming_extraction` → Grund. Die Meldungen sind die
+ * festen Saetze der Migration `20261025090000`; eine unbekannte wird
+ * `persist_failed`. Exportiert fuer den Test.
+ */
+export function persistErrorReason(message: string | undefined): "lease_lost" | "file_mismatch" | "persist_failed" {
+  if (!message) return "persist_failed";
+  if (message.includes("Lease gehoert nicht diesem Worker")) return "lease_lost";
+  if (message.includes("Datei weicht vom Upload ab")) return "file_mismatch";
+  return "persist_failed";
+}
+
+/**
  * Job als gescheitert festhalten.
  *
  * Alle Texte, die hier ankommen, sind feste Saetze aus diesem Modul — der
@@ -225,22 +274,151 @@ async function fail(
   job: Job,
   text: string,
   reason: Parameters<typeof logImportEvent>[0]["reason"],
+  errorCode?: string,
 ): Promise<ProcessOutcome> {
+  const incoming = job.kind === "incoming_invoice";
+
   logImportEvent({
     event: "stage_failed",
+    ...(incoming ? { kind: "incoming_invoice" as const } : {}),
     organizationId: job.organization_id,
     jobId: job.id,
     fileType: "pdf",
     reason,
+    errorCode,
   });
 
+  // Die Eingangsseite zeigt den Grund ueber `error_code` (Spec 18,
+  // `labels.ts`); die Ausgangsseite liest die Spalte nicht und bleibt, wie
+  // sie war.
   await supabase
     .from("import_jobs")
-    .update({ status: "failed", error_text: text })
+    .update(
+      incoming
+        ? { status: "failed", error_text: text, error_code: errorCode ?? reason ?? "worker_failed" }
+        : { status: "failed", error_text: text },
+    )
     .eq("id", job.id)
     .eq("organization_id", job.organization_id);
 
   return "failed";
+}
+
+/**
+ * Der Zweig der Eingangsseite (Spec 19): Profil → Adapter → Persistenz.
+ *
+ * Gespeichert wird ueber `persist_incoming_extraction` — nur `service_role`,
+ * nur mit der eigenen Lease, nur `pdf_llm`. Die RPC ist idempotent: Ein Lauf
+ * nach Lease-Ablauf findet den Beleg des ersten, statt einen zweiten
+ * anzulegen. Der Hash wird an den geladenen Bytes gebildet und nicht aus der
+ * Zeile uebernommen (`file_sha256` kann der Nutzer schreiben, Spec 18).
+ */
+async function extractIncoming(
+  supabase: SupabaseClient<Database>,
+  ollama: OllamaConfig,
+  job: Job,
+  workerId: string,
+  fileSha256: string,
+  images: string[],
+  startedAt: number,
+): Promise<ProcessOutcome> {
+  const outcome = await extractWithProfile(
+    ollama,
+    INCOMING_PROFILE,
+    images,
+    extractOptionsFromEnv(),
+    ({ pass, attempt }) =>
+      logImportEvent({
+        event: attempt === 0 ? "extraction_pass" : "extraction_retry",
+        kind: "incoming_invoice",
+        organizationId: job.organization_id,
+        jobId: job.id,
+        model: ollama.model,
+        attempt: pass,
+      }),
+  );
+
+  if (!outcome.ok) {
+    logImportEvent({
+      event: "stage_failed",
+      kind: "incoming_invoice",
+      organizationId: job.organization_id,
+      jobId: job.id,
+      model: ollama.model,
+      reason: outcome.reason === "schema_invalid" ? "schema_invalid" : "retries_exhausted",
+      durationMs: Date.now() - startedAt,
+      promptTokens: outcome.metrics.promptTokens,
+      responseTokens: outcome.metrics.responseTokens,
+    });
+    return fail(
+      supabase,
+      job,
+      "Aus diesem Dokument ließen sich keine verwertbaren Rechnungsdaten lesen.",
+      "retries_exhausted",
+    );
+  }
+
+  const adapted = adaptLlmExtraction(outcome.result, outcome.confidence);
+  if (!adapted.ok) {
+    // `reason` ist ein fester Satz des Adapters bzw. eine zod-Meldung mit
+    // Pfad — er zitiert das Dokument nicht.
+    return fail(supabase, job, adapted.reason, "schema_invalid", adapted.code);
+  }
+
+  const payload = toPersistPayload(adapted.invoice, null);
+  const { data, error } = await supabase.rpc("persist_incoming_extraction", {
+    p_job_id: job.id,
+    p_worker: workerId,
+    p_file_sha256: fileSha256,
+    p_supplier: payload.supplier,
+    p_invoice: { ...payload.invoice, field_confidence: adapted.confidence as unknown as Json },
+    p_lines: payload.lines,
+  });
+
+  if (error) {
+    // Nach der Meldung unterschieden, nicht nach dem Code: Die RPC wirft fuer
+    // mehrere Gruende 42501 (Befund 25.10.2026 — eine abweichende Datei lief
+    // als „Lease verloren" in eine Schleife aus Claim und Modelllauf).
+    const reason = persistErrorReason(error.message);
+    logImportEvent({
+      event: "stage_failed",
+      kind: "incoming_invoice",
+      organizationId: job.organization_id,
+      jobId: job.id,
+      errorCode: reason,
+    });
+    // Ein anderer Worker hat den Job nach Ablauf uebernommen: der Wettlauf,
+    // kein Mangel am Dokument.
+    if (reason === "lease_lost") return "skipped";
+    // Die gespeicherte Datei ist nicht die hochgeladene: Ein zweiter Lauf
+    // traefe dieselbe Datei. Endzustand, mit Code.
+    if (reason === "file_mismatch") {
+      return fail(supabase, job, "Die gespeicherte Datei weicht vom Upload ab.", undefined, reason);
+    }
+    // Alles andere (Verbindung, unbekannt): Die Lease laeuft ab, ein spaeterer
+    // Lauf versucht es erneut.
+    return "deferred";
+  }
+
+  const result = data as { status?: string; invoiceId?: string } | null;
+
+  if (result?.status === "duplicate") {
+    return fail(supabase, job, "Diese Datei ist bereits als Beleg erfasst.", undefined, "duplicate_file");
+  }
+
+  logImportEvent({
+    event: "stage_succeeded",
+    kind: "incoming_invoice",
+    organizationId: job.organization_id,
+    jobId: job.id,
+    fileType: "pdf",
+    model: ollama.model,
+    durationMs: Date.now() - startedAt,
+    promptTokens: outcome.metrics.promptTokens,
+    responseTokens: outcome.metrics.responseTokens,
+  });
+
+  return "extracted";
 }
 
 /** Lease sofort zurueckgeben, statt sie ablaufen zu lassen. */

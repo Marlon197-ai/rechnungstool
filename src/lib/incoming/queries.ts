@@ -65,7 +65,7 @@ export async function listOpenIncomingUploads(organizationId: string) {
 
   const { data, error } = await supabase
     .from("import_jobs")
-    .select("id, status, original_filename, error_text, error_code, created_at")
+    .select("id, status, original_filename, error_text, error_code, created_at, worker_route")
     .eq("organization_id", organizationId)
     .eq("kind", "incoming_invoice")
     .is("incoming_invoice_id", null)

@@ -4,12 +4,15 @@ import { Inbox } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { Dropzone } from "@/components/import/dropzone";
+import { JobUpdates } from "@/components/import/job-updates";
+import { RetryButton } from "@/components/import/retry-button";
 import { IncomingStatus } from "@/components/incoming/incoming-status";
 import { formatDate, formatDateTime, formatEuro } from "@/lib/invoice/format";
 import { parseIncomingFilter } from "@/lib/incoming/filter";
 import { listIncomingInvoices, listOpenIncomingUploads } from "@/lib/incoming/queries";
 import { INCOMING_STATUS_LABEL } from "@/lib/incoming/labels";
 import { INCOMING_STATUSES } from "@/lib/incoming/schema";
+import { getRealtimeAccessToken } from "@/lib/supabase/access-token";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
 
 /**
@@ -42,7 +45,7 @@ export default async function EingangPage({
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Eingang"
-        description="Eingehende E-Rechnungen (XRechnung, ZUGFeRD) einlesen und prüfen. Die Datei wird ohne KI gelesen und gegen den KoSIT-Prüfdienst validiert."
+        description="Eingehende Rechnungen einlesen und prüfen. E-Rechnungen (XRechnung, ZUGFeRD) werden ohne KI gelesen und gegen den KoSIT-Prüfdienst validiert; eine PDF ohne eingebettete E-Rechnung liest ein lokales Modell, und Sie bestätigen die Werte im Review."
         action={
           <div className="flex flex-wrap gap-2">
             <Link
@@ -63,6 +66,15 @@ export default async function EingangPage({
 
       <Dropzone variant="incoming" />
 
+      {/* Spec 19: Der Worker arbeitet ausserhalb dieses Requests — die Liste
+          aktualisiert sich, sobald sich ein Job bewegt (Realtime, mit ruhigem
+          Fallback-Takt solange einer laeuft). */}
+      <JobUpdates
+        accessToken={await getRealtimeAccessToken()}
+        organizationId={activeOrg.id}
+        active={uploads.some((upload) => upload.status === "uploaded" || upload.status === "extracting" || upload.status === "parsing")}
+      />
+
       {uploads.length > 0 && (
         <section className="flex flex-col gap-2" aria-labelledby="uploads-heading">
           <h2 id="uploads-heading" className="text-sm font-medium">
@@ -80,11 +92,22 @@ export default async function EingangPage({
                         <code className="text-muted-foreground ml-1.5 font-mono">{upload.error_code}</code>
                       ) : null}
                     </span>
+                  ) : upload.worker_route === "full" ? (
+                    <span className="text-muted-foreground text-xs">
+                      {upload.status === "extracting"
+                        ? "Das lokale Modell liest die PDF …"
+                        : "Keine E-Rechnung eingebettet — wartet auf das lokale Modell …"}
+                    </span>
                   ) : (
                     <span className="text-muted-foreground text-xs">Wird verarbeitet …</span>
                   )}
                 </div>
-                <span className="text-muted-foreground tabular-nums">{formatDateTime(upload.created_at)}</span>
+                <div className="flex items-center gap-3">
+                  {upload.status === "failed" && upload.worker_route === "full" && (
+                    <RetryButton jobId={upload.id} endpoint="/api/incoming" />
+                  )}
+                  <span className="text-muted-foreground tabular-nums">{formatDateTime(upload.created_at)}</span>
+                </div>
               </li>
             ))}
           </ul>

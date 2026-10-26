@@ -161,6 +161,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `retry_count` | keine pii | Zaehler der Extraktionsversuche. |
 | `source_path` | hart loeschen | Zeigt auf die Quelldatei; Job und Datei werden geloescht. Ausnahme: gehoert der Job zu einer aufbewahrten Rechnung, bleibt beides 10 Jahre (guidelines 014). |
 | `status` | keine pii | Zustand der Pipeline. |
+| `worker_route` | keine pii | Technische Route des Jobs (fester Wert). |
 
 ## `public.suppliers`
 

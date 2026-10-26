@@ -167,6 +167,9 @@ export const CONFIDENCE_REASONS = [
   "unknown_tax_category",
   "invalid_iban",
   "invalid_vat_id",
+  // LLM-Adapter der Eingangsseite (Spec 19, Teil 2): gelesen, aber in keine
+  // bekannte Form zu bringen (Einheit, Laendercode, Feldlaenge)
+  "unrecognized_value",
 ] as const;
 
 export type ConfidenceReason = (typeof CONFIDENCE_REASONS)[number];

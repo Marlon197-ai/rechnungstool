@@ -13,6 +13,16 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 
 ---
 
+## 2026-10-26 — Exit-Code `null` heißt unter Windows nicht „hängt“
+**Erwartet:** Ein Kindprozess, der sich nach `kill("SIGTERM")` beendet, liefert einen Exit-Code; `null` bedeutet, dass er nicht reagiert hat.
+**Tatsächlich:** Unter Windows endet ein per Signal beendeter Prozess mit `code = null` (das Signal steht im zweiten Argument von `exit`). `scripts/e2e-incoming-worker.ts` meldete deshalb „Worker beendet sich: FEHL“, obwohl der Worker weg war — der einzige rote Punkt in 45. Das ältere `e2e-worker.ts` hatte es richtig, weil es nur prüft, *ob* `exit` kam.
+**Konsequenz:** Beim Beenden von Kindprozessen das Ereignis belegen, nicht den Code. Ein neues Skript nach dem Muster eines alten baut man am besten aus dessen geprüften Hilfsfunktionen, statt sie nachzuschreiben.
+
+## 2026-10-24 — Ein Schema-Constraint, der jede Anfrage bricht
+**Erwartet:** `maxLength` im JSON-Schema für Ollamas `format` ist eine harmlose Zusatzgrenze — im schlimmsten Fall ignoriert.
+**Tatsächlich:** Ollama 0.34 übersetzt das Schema in eine llama.cpp-Grammatik; `maxLength: 2000` wird `char{0,2000}`, die Grammatik scheitert, **jede** Anfrage endet mit HTTP 400. Der Worker meldete `model_unreachable`, der eigentliche Grund stand nur in `%LOCALAPPDATA%\Ollama\server.log`. Zugleich zeigte sich, dass ein Prüfpunkt im E2E-Skript („Bewertung nicht leer“) nur wegen eines Modellfehlers grün gewesen wäre.
+**Konsequenz:** Bei 4xx von Ollama zuerst das Server-Log nach „grammar“ durchsuchen. Neue Schema-Constraints (`pattern`, lange Wiederholungen) vorher gegen Ollama proben; Grenzen gehören in die zod-Prüfung der Antwort, nicht in die Grammatik. Prüfpunkte belegen den Mechanismus (beide Pässe gelaufen), nicht eine Eigenschaft des Modellergebnisses.
+
 ## 2026-10-06 — Gleiche Migrationen, verschiedene Rechte
 **Erwartet:** Dieselben Migrationsdateien ergeben lokal und auf der Instanz dieselben Rechte; die CI prüft also, was gehostet gilt.
 **Tatsächlich:** `pg_default_acl` der Rolle `postgres` ist verschieden. Gehostet bekommen `anon`/`authenticated` auf jeder neuen Tabelle alle Rechte, lokal nur `Dxtm`. Jede Migration, die nur `grant` schreibt statt erst `revoke all`, hinterlässt deshalb auf der Instanz mehr Rechte als in der CI — 39 Einzelrechte auf der Eingangsseite, darunter zwei, die die RLS nicht abfing. Aufgefallen ist es erst beim Prüfsummen-Abgleich nach dem Einspielen. Nebenbei: `apply_migration` über den MCP scheiterte nach jedem Erfolg einmal mit `Invalid or expired requestState`; eine Leseabfrage dazwischen half. Und Migrationsdateien mit CRLF ergeben lokal andere Funktionstexte als per MCP übertragene.

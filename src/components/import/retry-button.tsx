@@ -13,7 +13,14 @@ import { Button } from "@/components/ui/button";
  * Beim PDF-Pfad setzt `advance` den Job nur wieder auf `uploaded`; ziehen muss
  * ihn danach der Worker (008).
  */
-export function RetryButton({ jobId }: { jobId: string }) {
+export function RetryButton({
+  jobId,
+  endpoint = "/api/imports",
+}: {
+  jobId: string;
+  /** Spec 19: Eingangs-Jobs laufen ueber `/api/incoming/[id]/advance`. */
+  endpoint?: "/api/imports" | "/api/incoming";
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -25,7 +32,7 @@ export function RetryButton({ jobId }: { jobId: string }) {
       disabled={pending}
       onClick={async () => {
         setPending(true);
-        await fetch(`/api/imports/${jobId}/advance`, { method: "POST" }).catch(() => null);
+        await fetch(`${endpoint}/${jobId}/advance`, { method: "POST" }).catch(() => null);
         setPending(false);
         router.refresh();
       }}

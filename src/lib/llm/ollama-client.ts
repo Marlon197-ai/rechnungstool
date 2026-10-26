@@ -62,11 +62,29 @@ export function ollamaConfigFromEnv(env: NodeJS.ProcessEnv = process.env): Ollam
  *
  * `$schema` wird entfernt: Ollama uebersetzt das Schema in eine Grammatik und
  * hat fuer das Meta-Feld keine Verwendung.
+ *
+ * `maxLength` ebenso (Befund 24.10.2026): Seit Ollama 0.34 wird daraus in der
+ * llama.cpp-Grammatik `char{0,2000}`, die Grammatik ueberschreitet deren
+ * Wiederholungsgrenze und **jede** Anfrage endet mit HTTP 400. Die Grenze
+ * entfaellt damit nicht — `MAX_FIELD_LENGTH` prueft zod an der Antwort, und
+ * nur diese Pruefung ist die Grenze (CLAUDE.md, Kernprinzip 3). Die Grammatik
+ * ist Formhilfe fuer das Modell, keine Sicherheitsgrenze.
  */
 export function jsonSchemaOf(schema: z.ZodType): Record<string, unknown> {
-  const json = z.toJSONSchema(schema, { io: "output" }) as Record<string, unknown>;
+  const json = withoutMaxLength(z.toJSONSchema(schema, { io: "output" })) as Record<string, unknown>;
   delete json.$schema;
   return json;
+}
+
+function withoutMaxLength(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutMaxLength);
+  if (node === null || typeof node !== "object") return node;
+
+  return Object.fromEntries(
+    Object.entries(node)
+      .filter(([key]) => key !== "maxLength")
+      .map(([key, value]) => [key, withoutMaxLength(value)]),
+  );
 }
 
 /**
