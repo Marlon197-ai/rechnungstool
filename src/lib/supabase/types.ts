@@ -969,6 +969,51 @@ export type Database = {
           },
         ]
       }
+      invoice_artifact_uploads: {
+        Row: {
+          id: number
+          invoice_id: string
+          kind: string
+          organization_id: string
+          reserved_at: string
+          reserved_by: string
+          sha256: string
+        }
+        Insert: {
+          id?: never
+          invoice_id: string
+          kind: string
+          organization_id: string
+          reserved_at?: string
+          reserved_by: string
+          sha256: string
+        }
+        Update: {
+          id?: never
+          invoice_id?: string
+          kind?: string
+          organization_id?: string
+          reserved_at?: string
+          reserved_by?: string
+          sha256?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_artifact_uploads_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_artifact_uploads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_counters: {
         Row: {
           last_value: number
@@ -1817,6 +1862,15 @@ export type Database = {
           p_export_id: string
           p_gate_token: string
           p_organization_id: string
+        }
+        Returns: undefined
+      }
+      reserve_invoice_artifact_upload: {
+        Args: {
+          p_gate_token: string
+          p_invoice_id: string
+          p_kind: string
+          p_sha256: string
         }
         Returns: undefined
       }

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { gateToken } from "@/lib/invoice/gate";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -209,6 +210,22 @@ export async function archiveArtifacts({
 
   for (const target of targets) {
     const path = artifactPath(organizationId, invoiceId, target.kind);
+
+    // Review B4: Die Storage-Policy nimmt ein Artefakt nur mit frischer
+    // Reservierung derselben Person an, und die setzt allein dieser Serverpfad
+    // (Gate). Vorher konnte jedes Mitglied den Archivpfad einer
+    // festgeschriebenen Rechnung belegen, solange dort noch nichts lag. Der
+    // erwartete Hash geht mit, damit ein untergeschobenes Objekt nachweisbar
+    // bleibt.
+    const { error: reserveError } = await supabase.rpc("reserve_invoice_artifact_upload", {
+      p_invoice_id: invoiceId,
+      p_kind: target.kind,
+      p_sha256: digest(target.body),
+      p_gate_token: gateToken(),
+    });
+    if (reserveError) {
+      throw new Error(`Artefakt ${path} konnte nicht reserviert werden: ${reserveError.message}`);
+    }
 
     const { error } = await supabase.storage.from(ARTIFACT_BUCKET).upload(path, target.body, {
       contentType: target.contentType,

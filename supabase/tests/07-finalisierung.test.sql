@@ -224,6 +224,16 @@ begin
   -- ==========================================================================
   -- 4 — Storage: mandantengetrennt, Artefakte unveraenderbar, Pfad verengt
   -- ==========================================================================
+  -- Seit Review B4 nur mit Reservierung durch den Serverpfad (Gate). Ohne sie
+  -- belegt auch der Eigentuemer den Archivpfad nicht.
+  begin
+    insert into storage.objects (bucket_id, name, owner, metadata)
+    values ('invoices', org_a::text || '/' || inv::text || '/zugferd.pdf', ua, '{}'::jsonb);
+    raise exception 'FAIL 4k: Archivpfad ohne Reservierung belegt';
+  exception when insufficient_privilege then null;
+  end;
+
+  perform public.reserve_invoice_artifact_upload(inv, 'zugferd_pdf', repeat('a', 64), v_token);
   insert into storage.objects (bucket_id, name, owner, metadata)
   values ('invoices', org_a::text || '/' || inv::text || '/zugferd.pdf', ua, '{}'::jsonb);
 

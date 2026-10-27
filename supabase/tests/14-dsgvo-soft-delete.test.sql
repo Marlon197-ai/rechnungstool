@@ -131,6 +131,10 @@ begin
   job_lose := gen_random_uuid();
   job_beleg := gen_random_uuid();
 
+  -- Ohne Rolle angelegt: Ein Job, der schon `extracted`/`confirmed` ist,
+  -- entsteht fuer Nutzer seit Review B3 nur ueber Worker und Stufen, nicht per
+  -- Insert. Hier ist er Ausgangsbestand, nicht Pruefgegenstand.
+  reset role;
   insert into public.import_jobs (id, organization_id, status, file_type, source_path, original_filename)
   values (job_lose, org_a, 'extracted', 'pdf',
           org_a::text || '/imports/' || job_lose::text || '/quelle.pdf', 'kundenrechnung.pdf');
@@ -138,6 +142,7 @@ begin
   insert into public.import_jobs (id, organization_id, status, file_type, source_path, original_filename, invoice_id)
   values (job_beleg, org_a, 'confirmed', 'pdf',
           org_a::text || '/imports/' || job_beleg::text || '/quelle.pdf', 'beleg.pdf', inv);
+  set local role authenticated;
 
   -- Kontrollgruppe: derselbe Bestand in Kleinformat bei Mandant B.
   reset role;

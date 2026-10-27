@@ -235,6 +235,15 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/07-finalisierung.test.sql
 
+      # Review 02.10.2026, Befunde B4 und N2: Archiv-Artefakte nur mit
+      # Reservierung durch den Serverpfad (Gate), nur mit Pfad in der
+      # Rechnungszeile; waehrend der Karenz kein Gate-Vorgang und kein
+      # Archiv-Upload. Braucht das Gate-Secret, ROLLBACK.
+      - name: SQL-Test 07b — Archiv-Reservierung
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/07b-archiv-reservierung.test.sql
+
       - name: SQL-Test 08 — Storno
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
