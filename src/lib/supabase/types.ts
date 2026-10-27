@@ -352,6 +352,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename: string | null
+          restart_count: number
           retry_count: number
           source_path: string | null
           status: Database["public"]["Enums"]["import_job_status"]
@@ -373,6 +374,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename?: string | null
+          restart_count?: number
           retry_count?: number
           source_path?: string | null
           status?: Database["public"]["Enums"]["import_job_status"]
@@ -394,6 +396,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id?: string
           original_filename?: string | null
+          restart_count?: number
           retry_count?: number
           source_path?: string | null
           status?: Database["public"]["Enums"]["import_job_status"]
@@ -1736,6 +1739,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename: string | null
+          restart_count: number
           retry_count: number
           source_path: string | null
           status: Database["public"]["Enums"]["import_job_status"]
@@ -1816,6 +1820,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      restart_import_job: { Args: { p_job_id: string }; Returns: string }
       revenue_series: {
         Args: { p_bucket: string; p_from: string; p_org: string; p_to: string }
         Returns: {

@@ -218,10 +218,19 @@ begin
   if not blockiert then raise exception 'FAIL 4c: uploaded -> confirmed war erlaubt'; end if;
 
   -- Der Retry-Weg dagegen ist offen (die Pipeline ist idempotent):
-  -- extracting -> failed -> uploaded.
+  -- extracting -> failed -> uploaded. Die ersten beiden Schritte gehoeren dem
+  -- Worker, der Rueckweg nach `uploaded` fuehrt fuer Nutzer seit Review B3 nur
+  -- ueber `restart_import_job` (Test 10c prueft die Sperren im Einzelnen).
+  reset role;
+  set local role service_role;
   update public.import_jobs set status = 'extracting' where id = j_free;
   update public.import_jobs set status = 'failed', error_text = 'Template-Abweichung in Zeile 7' where id = j_free;
-  update public.import_jobs set status = 'uploaded' where id = j_free;
+  reset role;
+  set local role authenticated;
+
+  if public.restart_import_job(j_free) <> 'restarted' then
+    raise exception 'FAIL 4d: der Retry-Weg wurde abgewiesen';
+  end if;
 
   select status::text into v_status from public.import_jobs where id = j_free;
   if v_status <> 'uploaded' then raise exception 'FAIL 4d: der Retry-Weg endet auf %', v_status; end if;
