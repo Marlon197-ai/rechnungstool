@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { type NextRequest } from "next/server";
 import { z } from "zod";
 
+import { safeNext } from "@/lib/auth/safe-next";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -29,31 +30,9 @@ const emailOtpTypeSchema = z.enum([
   "email",
 ]);
 
-/**
- * Nur app-interne Ziele zulassen.
- *
- * `startsWith("/")` allein genuegt **nicht**: `//example.com` und `/\example.com`
- * beginnen ebenfalls mit `/`, sind aber protokollrelative URLs und schicken den
- * Nutzer auf eine fremde Domain. Dieselbe Luecke steckt im offiziellen
- * Supabase-Beispiel — deshalb hier ausdruecklich anders.
- */
-function safeNext(raw: string | null): string {
-  const value = raw ?? "/";
-
-  if (
-    !value.startsWith("/") ||
-    value.startsWith("//") ||
-    value.startsWith("/\\")
-  ) {
-    return "/";
-  }
-
-  return value;
-}
-
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const next = safeNext(searchParams.get("next"));
+  const { searchParams, origin } = new URL(request.url);
+  const next = safeNext(searchParams.get("next"), origin);
 
   const tokenHash = searchParams.get("token_hash");
   // Externe Eingabe wird geprueft, nicht gecastet (rules/code-conventions.md).

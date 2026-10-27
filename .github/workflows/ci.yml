@@ -215,6 +215,14 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/05-invoicedraft.test.sql
 
+      # Review 02.10.2026, Befund B5: Kopf und Positionen eines Entwurfs werden
+      # in einer Transaktion gespeichert (`update_invoice_draft`), das Loeschen
+      # nimmt die Positionen per Kaskade mit. Kein Gate-Secret, ROLLBACK.
+      - name: SQL-Test 05b — Entwurf atomar
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/05b-draft-atomar.test.sql
+
       # Spec 07, DB-Anteil. Der Flow selbst (Gate -> Preflight -> Commit ->
       # Archivierung) startet KoSIT und veraPDF und ist aus SQL nicht pruefbar;
       # dieses Skript deckt ab, worauf er aufsitzt: atomare Nummernvergabe mit

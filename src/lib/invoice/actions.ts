@@ -14,6 +14,7 @@ import { invoiceDraftSchema, type InvoiceDraft } from "@/lib/invoice/draft/schem
 import { MAX_AMOUNT, isAmountInRange, toDecimal } from "@/lib/invoice/money";
 import { calculateTotals, type InvoiceTotals } from "@/lib/invoice/tax/engine";
 import { invoiceRow, itemRows } from "@/lib/invoice/rows";
+import { isUuid, selectedIds } from "@/lib/invoice/selection";
 import type { InvoiceFormState } from "@/lib/invoice/state";
 import type { Tables } from "@/lib/supabase/types";
 
@@ -81,19 +82,6 @@ async function resolveContext(): Promise<Resolved | InvoiceFormState> {
 
 function isFormState(value: Resolved | InvoiceFormState): value is InvoiceFormState {
   return "status" in value;
-}
-
-/**
- * Ids kommen aus dem Netz, nicht aus der Tabelle.
- *
- * Ohne diese Pruefung landet ein beliebiger String in `.eq("id", …)` und Postgres
- * antwortet mit `22P02 invalid input syntax for type uuid` — beim Nutzer als
- * "Bitte erneut versuchen", was hier schlicht falsch waere.
- */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-function isUuid(value: unknown): value is string {
-  return typeof value === "string" && UUID.test(value);
 }
 
 /**
@@ -258,16 +246,20 @@ export async function updateDraft(
 
   const { draft, totals } = built;
 
-  const { data: updated, error } = await context.supabase
-    .from("invoices")
-    .update(invoiceRow(draft, totals))
-    .eq("id", invoiceId)
-    .eq("organization_id", context.organizationId)
-    // Nur Entwuerfe. Die Unveraenderbarkeit haelt ohnehin der DB-Trigger, aber
-    // ein 42501 aus dem Trigger ist keine Fehlermeldung fuer den Nutzer.
-    .eq("status", "draft")
-    .select("id")
-    .maybeSingle();
+  // Kopf und Positionen in *einer* Transaktion (Review 02.10.2026, B5). Vorher
+  // zwei Requests: Scheiterte der zweite, standen neue Kopfsummen neben alten
+  // Positionen. Die Positionen werden komplett ersetzt statt zeilenweise
+  // abgeglichen — der Editor erlaubt Umsortieren und Entfernen, ein Diff waere
+  // aufwendiger und fehleranfaelliger als ein Neuaufbau. Die Funktion filtert
+  // auf Mandant und `status = 'draft'`: Die Unveraenderbarkeit haelt ohnehin
+  // der DB-Trigger, aber ein 42501 aus dem Trigger ist keine Fehlermeldung
+  // fuer den Nutzer.
+  const { data: updated, error } = await context.supabase.rpc("update_invoice_draft", {
+    p_invoice_id: invoiceId,
+    p_organization_id: context.organizationId,
+    p_head: invoiceRow(draft, totals),
+    p_items: itemRows(invoiceId, draft, totals),
+  });
 
   if (error) {
     return {
@@ -282,19 +274,6 @@ export async function updateDraft(
       status: "error",
       message:
         "Dieser Entwurf existiert nicht mehr oder ist bereits finalisiert. Finalisierte Rechnungen sind unveränderbar.",
-      values: input,
-    };
-  }
-
-  // Positionen komplett ersetzen statt zeilenweise abzugleichen: der Editor
-  // erlaubt Umsortieren und Entfernen, ein Diff waere aufwendiger und
-  // fehleranfaelliger als ein Neuaufbau. Loeschen und Neuanlegen liegen in
-  // *einer* Transaktion (`replace_invoice_items`) — sonst kann ein Fehlschlag
-  // auf halbem Weg einen Entwurf ohne Positionen hinterlassen.
-  if (!(await replaceItems(context.supabase, invoiceId, draft, totals))) {
-    return {
-      status: "error",
-      message: "Die Positionen konnten nicht gespeichert werden. Bitte erneut versuchen.",
       values: input,
     };
   }
@@ -471,11 +450,12 @@ export type DeleteDraftsResult = {
  * beiden sorgen dafuer, dass ein Fehlgriff eine Meldung ergibt und nicht ein
  * stilles Nichts.
  *
- * **Erst aufloesen, dann loeschen.** Die ids kommen aus der Auswahl im
- * Browser. Wuerde diese Funktion die Positionen ungefiltert loeschen, traefe
- * sie bei einer untergeschobenen finalisierten id den Immutability-Trigger —
- * und der wirft, statt nichts zu tun. Es werden deshalb zuerst die Zeilen
- * ermittelt, die wirklich Entwuerfe dieses Mandanten sind.
+ * **Eine Anweisung.** Geloescht werden nur die Koepfe, gefiltert auf Mandant
+ * und `status = 'draft'`; die Positionen gehen ueber `on delete cascade` in
+ * derselben Anweisung mit. Vorher wurden erst die Positionen und dann die
+ * Koepfe geloescht — scheiterte der zweite Schritt, blieben Entwuerfe ohne
+ * Positionen zurueck (Review 02.10.2026, B5). Eine untergeschobene
+ * finalisierte id trifft der Filter nicht, die Kaskade also auch nicht.
  */
 export async function deleteDrafts(ids: string[]): Promise<DeleteDraftsResult> {
   const context = await resolveContext();
@@ -487,48 +467,9 @@ export async function deleteDrafts(ids: string[]): Promise<DeleteDraftsResult> {
     };
   }
 
-  const requested = ids.filter(isUuid);
+  const requested = selectedIds(ids);
   if (requested.length === 0) {
     return { status: "error", deleted: 0, message: "Keine Entwürfe ausgewählt." };
-  }
-
-  const { data: drafts, error: lookupError } = await context.supabase
-    .from("invoices")
-    .select("id")
-    .eq("organization_id", context.organizationId)
-    .eq("status", "draft")
-    .in("id", requested);
-
-  if (lookupError) {
-    return {
-      status: "error",
-      deleted: 0,
-      message: "Die Auswahl konnte nicht geprüft werden. Bitte erneut versuchen.",
-    };
-  }
-
-  const deletable = (drafts ?? []).map((row) => row.id);
-
-  if (deletable.length === 0) {
-    return {
-      status: "error",
-      deleted: 0,
-      message:
-        "Kein Entwurf in der Auswahl. Finalisierte Rechnungen sind unveränderbar und lassen sich nicht löschen.",
-    };
-  }
-
-  const { error: itemsError } = await context.supabase
-    .from("invoice_items")
-    .delete()
-    .in("invoice_id", deletable);
-
-  if (itemsError) {
-    return {
-      status: "error",
-      deleted: 0,
-      message: "Die Positionen konnten nicht gelöscht werden. Bitte erneut versuchen.",
-    };
   }
 
   const { data: removed, error } = await context.supabase
@@ -536,7 +477,7 @@ export async function deleteDrafts(ids: string[]): Promise<DeleteDraftsResult> {
     .delete()
     .eq("organization_id", context.organizationId)
     .eq("status", "draft")
-    .in("id", deletable)
+    .in("id", requested)
     .select("id");
 
   if (error) {
@@ -544,6 +485,15 @@ export async function deleteDrafts(ids: string[]): Promise<DeleteDraftsResult> {
       status: "error",
       deleted: 0,
       message: "Die Entwürfe konnten nicht gelöscht werden. Bitte erneut versuchen.",
+    };
+  }
+
+  if (!removed || removed.length === 0) {
+    return {
+      status: "error",
+      deleted: 0,
+      message:
+        "Kein Entwurf in der Auswahl. Finalisierte Rechnungen sind unveränderbar und lassen sich nicht löschen.",
     };
   }
 

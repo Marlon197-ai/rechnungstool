@@ -1854,6 +1854,15 @@ export type Database = {
         }
         Returns: Json
       }
+      update_invoice_draft: {
+        Args: {
+          p_head: Json
+          p_invoice_id: string
+          p_items: Json
+          p_organization_id: string
+        }
+        Returns: boolean
+      }
       upsert_purchase_order: {
         Args: {
           p_external_id: string
