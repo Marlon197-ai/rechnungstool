@@ -18,7 +18,7 @@ Eine echte Supabase-Instanz ließ sich in dieser Umgebung nicht starten: Die Egr
 | # | Befund | Schwere | Status | Beleg |
 |---|---|---|---|---|
 | B1 | Import-Upload scheitert an der Storage-RLS | Hoch (Bug) | **bestätigt → behoben (Spec 18)** | SQL |
-| B2 | Präpariertes PDF: Speicher-DoS im Worker plus endlose Wiederholung | Hoch (DoS) | **bestätigt** | Reproduktion + SQL |
+| B2 | Präpariertes PDF: Speicher-DoS im Worker plus endlose Wiederholung | Hoch (DoS) | **bestätigt → behoben (27.10.)** | Reproduktion + SQL |
 | B3 | Rate-Limits umgehbar, Import-Schleife direkt per PostgREST | Mittel | **bestätigt** | SQL + Code |
 | B4 | Archivpfade festgeschriebener Rechnungen lassen sich belegen | Mittel (Innentäter, GoBD) | **bestätigt** | SQL |
 | B5 | `updateDraft`/`deleteDrafts` nicht atomar | Mittel (Bug) | bestätigt | Code |
@@ -160,4 +160,5 @@ Seit Spec 17 teilen sich beide Richtungen `import_jobs` (`kind`). `src/app/(app)
 - **B1** behoben mit Spec 18 (Migration `20261003090000_spec18_incoming_upload.sql`, Policy `invoice_import_sources_insert`; SQL-Test 18 prüft sie, Gegenprobe ohne Policy rot).
 - **N5** behoben: SQL-Tests 18 und 20 laufen in der CI.
 - **N6** behoben (siehe dort, inkl. Korrektur zum Worker).
-- Offen: B2, B3, B4, B5, N1, N2, N3, N4.
+- **B2** behoben am 27.10.2026: (a) `worker/render.ts` begrenzt jede Seite auf 8 MP und 8192 px Kantenlänge (Skalierung statt Abweisung), (b) jeder Fehler beim Rendern endet als `RenderError` → `failed`, (c) Migration `20261027090000_review_b2_claim_versuche.sql`: Der Claim zählt Übernahmen abgelaufener Leases in `retry_count` und beendet den Job ab dem dritten Abbruch als `failed` (`worker_attempts_exhausted`); `release` zählt nicht. Belege: `tests/worker-render.test.ts`, SQL-Test 10b (in der CI), Gegenproben je Teil rot.
+- Offen: B3, B4, B5, N1, N2, N3, N4.

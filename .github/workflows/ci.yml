@@ -257,6 +257,15 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10-import-pipeline.test.sql
 
+      # Review 02.10.2026, Befund B2b: Der Claim zaehlt Uebernahmen abgelaufener
+      # Leases und beendet einen Job, an dem der Worker wiederholt abstuerzt,
+      # als `failed` (Poison Job). `release` verbraucht keinen Versuch. Kein
+      # Gate-Secret, eine Transaktion mit ROLLBACK.
+      - name: SQL-Test 10b — Claim-Versuche
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10b-claim-versuche.test.sql
+
       # Spec 11 (Review 01.09.2026, S2). Die eine DB-Zusicherung, auf der
       # `confirmImport` aufsitzt: Der Uebergang `extracted -> confirmed` ist
       # genau einmal moeglich, der zweite gleichzeitige Versuch trifft keine
