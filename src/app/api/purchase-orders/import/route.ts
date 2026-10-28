@@ -3,7 +3,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { CsvPurchaseOrderSource, MAX_CSV_BYTES, readPurchaseOrderCsv } from "@/lib/incoming/po-source/csv";
 import { syncPurchaseOrders } from "@/lib/incoming/po-source/sync";
-import { checkRateLimit, PO_IMPORT_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
  * Bestellimport per CSV (Spec 21).
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
 
-  const limit = checkRateLimit(`po-import:${user.id}`, PO_IMPORT_LIMIT);
+  const limit = await checkRateLimit("po-import");
   if (!limit.allowed) {
     return Response.json(
       { error: "Zu viele Importe in kurzer Zeit. Bitte kurz warten." },

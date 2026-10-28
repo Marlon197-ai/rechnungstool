@@ -85,7 +85,7 @@ async function advancePdf(job: ImportJob, organizationId: string): Promise<Advan
   // Seit Review B3 der einzige Weg zurueck nach `uploaded`: Die RPC zaehlt den
   // Neustart und laesst hoechstens drei zu. Ein direktes UPDATE weist die
   // Datenbank fuer Nutzer ab — sonst liesse sich die Pipeline per PostgREST an
-  // `ADVANCE_LIMIT` vorbei beliebig oft anstossen.
+  // das Rate-Limit (`advance`) vorbei beliebig oft anstossen.
   const { data: result, error } = await supabase.rpc("restart_import_job", { p_job_id: job.id });
 
   if (error) {

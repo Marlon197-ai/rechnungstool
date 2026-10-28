@@ -11,8 +11,7 @@ import {
   type GateProblem,
   type ValidationSummary,
 } from "@/lib/invoice/finalize";
-import { checkRateLimit, PREFLIGHT_LIMIT } from "@/lib/rate-limit";
-import { getSessionUser } from "@/lib/auth/session";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { PageHeader } from "@/components/page-header";
 import { FinalizePanel } from "@/components/invoice/finalize-panel";
 import { Button } from "@/components/ui/button";
@@ -58,8 +57,7 @@ export default async function FinalisierenPage({
   // JVM-Prozesse. Ein Nachladen in Schleife waere sonst ein Lastwerkzeug
   // (`rules/security.md`, „Betrieb"). Die Seite antwortet dann mit einem
   // Hinweis statt mit einer Pruefung — der Entwurf bleibt unberuehrt.
-  const user = await getSessionUser();
-  const limit = checkRateLimit(`preflight:${user?.id ?? "anonym"}`, PREFLIGHT_LIMIT);
+  const limit = await checkRateLimit("preflight");
 
   if (!limit.allowed) {
     problems = [

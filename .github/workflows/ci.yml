@@ -292,6 +292,14 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10c-import-neustart.test.sql
 
+      # Review 02.10.2026, Befund B3a: Der Rate-Limiter zaehlt in Postgres statt
+      # im Prozessspeicher. Grenzen je Zweck stehen in der Datenbank, der
+      # Schluessel ist auth.uid(). Kein Gate-Secret, ROLLBACK.
+      - name: SQL-Test 10d — Rate-Limit
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10d-rate-limit.test.sql
+
       # Spec 11 (Review 01.09.2026, S2). Die eine DB-Zusicherung, auf der
       # `confirmImport` aufsitzt: Der Uebergang `extracted -> confirmed` ist
       # genau einmal moeglich, der zweite gleichzeitige Versuch trifft keine

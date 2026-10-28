@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-import { getSessionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { checkRateLimit, DATEV_EXPORT_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 import { MAX_EXPORT_INVOICES } from "@/lib/incoming/datev/queries";
 import { runDatevExport } from "@/lib/incoming/datev/run";
@@ -25,8 +24,7 @@ export async function POST(request: Request) {
   const activeOrg = org.org;
 
   // Vor dem Body (Muster Spec 09): Der Zaehler zieht sein Token ohnehin.
-  const user = await getSessionUser();
-  const limit = checkRateLimit(`datev-export:${user?.id ?? activeOrg.id}`, DATEV_EXPORT_LIMIT);
+  const limit = await checkRateLimit("datev-export");
   if (!limit.allowed) {
     return Response.json(
       { error: `Zu viele Exportläufe in kurzer Folge. Bitte in ${limit.retryAfterSeconds} Sekunden erneut versuchen.` },

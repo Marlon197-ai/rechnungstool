@@ -1797,6 +1797,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      consume_rate_limit: { Args: { p_scope: string }; Returns: Json }
       export_incoming_invoices: {
         Args: {
           p_export_id: string

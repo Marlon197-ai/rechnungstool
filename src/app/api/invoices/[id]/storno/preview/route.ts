@@ -6,7 +6,7 @@ import {
 } from "@/lib/invoice/finalize";
 import { parseStornoReason, StornoBuildError } from "@/lib/invoice/storno";
 import { stornoDraftFor, stornoGuard } from "@/lib/invoice/storno-flow";
-import { checkRateLimit, PREVIEW_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
 
 /**
@@ -42,7 +42,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/invoices/[id
     );
   }
 
-  const limit = checkRateLimit(`preview:${user.id}`, PREVIEW_LIMIT);
+  const limit = await checkRateLimit("preview");
   if (!limit.allowed) {
     return Response.json(
       {

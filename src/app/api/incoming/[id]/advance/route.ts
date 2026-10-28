@@ -2,7 +2,7 @@ import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 import { getSessionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { advanceIncomingJob } from "@/lib/incoming/stage";
-import { checkRateLimit, INCOMING_ADVANCE_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
  * Eine Stufe der Eingangs-Pipeline weiter (Spec 18, guidelines 003).
@@ -24,7 +24,7 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/incoming/[
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
 
-  const limit = checkRateLimit(`incoming-advance:${user.id}`, INCOMING_ADVANCE_LIMIT);
+  const limit = await checkRateLimit("incoming-advance");
   if (!limit.allowed) {
     return Response.json(
       { error: "Zu viele Anfragen in kurzer Zeit. Bitte kurz warten." },

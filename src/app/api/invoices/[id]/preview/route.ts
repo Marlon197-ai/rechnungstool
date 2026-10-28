@@ -4,8 +4,7 @@ import {
   loadContext,
 } from "@/lib/invoice/finalize";
 import { signedArtifactUrl } from "@/lib/invoice/archive";
-import { checkRateLimit, PREVIEW_LIMIT } from "@/lib/rate-limit";
-import { getSessionUser } from "@/lib/auth/session";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 /**
  * Liefert das PDF, das die Vorschau anzeigt (WYSIWYG, Spec 07).
@@ -45,8 +44,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/invoices/[i
     // Belege begrenzen, ohne etwas zu schuetzen. Gezaehlt wird die Erzeugung
     // (Review 23.08.2026, Befund N1 — dieselbe Luecke wie in der
     // Storno-Vorschau, deshalb derselbe Zaehler).
-    const user = await getSessionUser();
-    const limit = checkRateLimit(`preview:${user?.id ?? "anonym"}`, PREVIEW_LIMIT);
+    const limit = await checkRateLimit("preview");
     if (!limit.allowed) {
       return Response.json(
         {
