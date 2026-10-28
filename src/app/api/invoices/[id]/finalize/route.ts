@@ -4,7 +4,7 @@ import {
   loadContext,
   ValidatorUnavailableError,
 } from "@/lib/invoice/finalize";
-import { checkRateLimit, FINALIZE_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
 
 /**
@@ -42,7 +42,7 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/invoices/[
     );
   }
 
-  const limit = checkRateLimit(`finalize:${user.id}`, FINALIZE_LIMIT);
+  const limit = await checkRateLimit("finalize");
   if (!limit.allowed) {
     return Response.json(
       {

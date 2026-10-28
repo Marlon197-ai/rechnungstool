@@ -352,6 +352,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename: string | null
+          restart_count: number
           retry_count: number
           source_path: string | null
           status: Database["public"]["Enums"]["import_job_status"]
@@ -373,6 +374,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename?: string | null
+          restart_count?: number
           retry_count?: number
           source_path?: string | null
           status?: Database["public"]["Enums"]["import_job_status"]
@@ -394,6 +396,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id?: string
           original_filename?: string | null
+          restart_count?: number
           retry_count?: number
           source_path?: string | null
           status?: Database["public"]["Enums"]["import_job_status"]
@@ -963,6 +966,51 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "suppliers"
             referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      invoice_artifact_uploads: {
+        Row: {
+          id: number
+          invoice_id: string
+          kind: string
+          organization_id: string
+          reserved_at: string
+          reserved_by: string
+          sha256: string
+        }
+        Insert: {
+          id?: never
+          invoice_id: string
+          kind: string
+          organization_id: string
+          reserved_at?: string
+          reserved_by: string
+          sha256: string
+        }
+        Update: {
+          id?: never
+          invoice_id?: string
+          kind?: string
+          organization_id?: string
+          reserved_at?: string
+          reserved_by?: string
+          sha256?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_artifact_uploads_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_artifact_uploads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1736,6 +1784,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
           original_filename: string | null
+          restart_count: number
           retry_count: number
           source_path: string | null
           status: Database["public"]["Enums"]["import_job_status"]
@@ -1748,6 +1797,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      consume_rate_limit: { Args: { p_scope: string }; Returns: Json }
       export_incoming_invoices: {
         Args: {
           p_export_id: string
@@ -1816,6 +1866,16 @@ export type Database = {
         }
         Returns: undefined
       }
+      reserve_invoice_artifact_upload: {
+        Args: {
+          p_gate_token: string
+          p_invoice_id: string
+          p_kind: string
+          p_sha256: string
+        }
+        Returns: undefined
+      }
+      restart_import_job: { Args: { p_job_id: string }; Returns: string }
       revenue_series: {
         Args: { p_bucket: string; p_from: string; p_org: string; p_to: string }
         Returns: {
@@ -1853,6 +1913,15 @@ export type Database = {
           p_lines: Json
         }
         Returns: Json
+      }
+      update_invoice_draft: {
+        Args: {
+          p_head: Json
+          p_invoice_id: string
+          p_items: Json
+          p_organization_id: string
+        }
+        Returns: boolean
       }
       upsert_purchase_order: {
         Args: {

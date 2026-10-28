@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
-import { checkRateLimit, EXPORT_LIMIT } from "@/lib/rate-limit";
-import { getSessionUser } from "@/lib/auth/session";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { listExportTargets } from "@/lib/invoice/queries";
 import { zipFileName } from "@/lib/invoice/artifacts";
 import { buildInvoiceZip, MAX_EXPORT_ROWS } from "@/lib/invoice/export";
@@ -51,8 +50,7 @@ export async function POST(request: Request) {
   // Die Reihenfolge ist die Lehre aus Befund R6: `checkRateLimit` zieht sein
   // Token ohnehin, also muss seine Meldung vor jeder anderen stehen — sonst
   // laeuft der Zaehler und sagt es niemandem.
-  const user = await getSessionUser();
-  const limit = checkRateLimit(`export:${user?.id ?? activeOrg.id}`, EXPORT_LIMIT);
+  const limit = await checkRateLimit("export");
   if (!limit.allowed) {
     return Response.json(
       {

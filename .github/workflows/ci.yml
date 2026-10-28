@@ -215,6 +215,14 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/05-invoicedraft.test.sql
 
+      # Review 02.10.2026, Befund B5: Kopf und Positionen eines Entwurfs werden
+      # in einer Transaktion gespeichert (`update_invoice_draft`), das Loeschen
+      # nimmt die Positionen per Kaskade mit. Kein Gate-Secret, ROLLBACK.
+      - name: SQL-Test 05b — Entwurf atomar
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/05b-draft-atomar.test.sql
+
       # Spec 07, DB-Anteil. Der Flow selbst (Gate -> Preflight -> Commit ->
       # Archivierung) startet KoSIT und veraPDF und ist aus SQL nicht pruefbar;
       # dieses Skript deckt ab, worauf er aufsitzt: atomare Nummernvergabe mit
@@ -226,6 +234,15 @@ jobs:
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/07-finalisierung.test.sql
+
+      # Review 02.10.2026, Befunde B4 und N2: Archiv-Artefakte nur mit
+      # Reservierung durch den Serverpfad (Gate), nur mit Pfad in der
+      # Rechnungszeile; waehrend der Karenz kein Gate-Vorgang und kein
+      # Archiv-Upload. Braucht das Gate-Secret, ROLLBACK.
+      - name: SQL-Test 07b — Archiv-Reservierung
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/07b-archiv-reservierung.test.sql
 
       - name: SQL-Test 08 — Storno
         env:
@@ -256,6 +273,32 @@ jobs:
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10-import-pipeline.test.sql
+
+      # Review 02.10.2026, Befund B2b: Der Claim zaehlt Uebernahmen abgelaufener
+      # Leases und beendet einen Job, an dem der Worker wiederholt abstuerzt,
+      # als `failed` (Poison Job). `release` verbraucht keinen Versuch. Kein
+      # Gate-Secret, eine Transaktion mit ROLLBACK.
+      - name: SQL-Test 10b — Claim-Versuche
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10b-claim-versuche.test.sql
+
+      # Review 02.10.2026, Befund B3b: Nutzer kommen nur ueber
+      # `restart_import_job` zurueck nach `uploaded` (hoechstens drei Neustarts);
+      # Worker-Zustaende, Lease und Zaehler sind fuer `authenticated` gesperrt.
+      # Kein Gate-Secret, ROLLBACK.
+      - name: SQL-Test 10c — Import-Neustart
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10c-import-neustart.test.sql
+
+      # Review 02.10.2026, Befund B3a: Der Rate-Limiter zaehlt in Postgres statt
+      # im Prozessspeicher. Grenzen je Zweck stehen in der Datenbank, der
+      # Schluessel ist auth.uid(). Kein Gate-Secret, ROLLBACK.
+      - name: SQL-Test 10d — Rate-Limit
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/10d-rate-limit.test.sql
 
       # Spec 11 (Review 01.09.2026, S2). Die eine DB-Zusicherung, auf der
       # `confirmImport` aufsitzt: Der Uebergang `extracted -> confirmed` ist

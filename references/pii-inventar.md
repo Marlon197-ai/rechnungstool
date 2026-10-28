@@ -158,6 +158,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `kind` | keine pii | Welche Richtung der Job bedient; Steuerwert ohne Personenbezug. |
 | `organization_id` | keine pii | Technischer Schluessel. |
 | `original_filename` | hart loeschen | Vom Nutzer vergebener Dateiname, kann Namen enthalten. |
+| `restart_count` | keine pii | Zaehler der Neustarts durch den Nutzer. |
 | `retry_count` | keine pii | Zaehler der Extraktionsversuche. |
 | `source_path` | hart loeschen | Zeigt auf die Quelldatei; Job und Datei werden geloescht. Ausnahme: gehoert der Job zu einer aufbewahrten Rechnung, bleibt beides 10 Jahre (guidelines 014). |
 | `status` | keine pii | Zustand der Pipeline. |
@@ -483,6 +484,20 @@ Spec 21 (Bestellungen & Abgleich). Bestellungen sind Wiedergaben abgesandter Ges
 | `reserved_at` | keine pii | Zeitpunkt der Reservierung. |
 | `reserved_by` | aufbewahren | Nutzerkennung der ausloesenden Person; pseudonym. Nachvollziehbarkeit von Exportversuchen. |
 
+## `public.invoice_artifact_uploads`
+
+Review 02.10.2026, B4: Reservierung eines Archiv-Uploads samt erwartetem SHA-256. Unveränderbar.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `id` | keine pii | Technischer Schluessel. |
+| `invoice_id` | keine pii | Technischer Schluessel. |
+| `kind` | keine pii | Art des Artefakts. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `reserved_at` | keine pii | Zeitpunkt der Reservierung. |
+| `reserved_by` | aufbewahren | Nutzerkennung der ausloesenden Person; pseudonym. Nachvollziehbarkeit der Archivierung (GoBD). |
+| `sha256` | keine pii | Pruefsumme des erzeugten Dokuments. |
+
 ## `public.deletion_requests`
 
 Vollständig `aufbewahren` — nicht aus GoBD, sondern aus der **Rechenschaftspflicht** (Art. 5 Abs. 2 DSGVO): Der Antrag ist der Nachweis, dass und wann gelöscht wurde.
@@ -545,6 +560,27 @@ Seit dem Review 05.09.2026 (S4): eine Zeile je Lauf von `private.execute_due_del
 | `name` | keine pii | Schluesselname des Gate-Secrets. |
 | `secret` | keine pii | Betriebsgeheimnis ohne Personenbezug. |
 | `updated_at` | keine pii | Rotationszeitpunkt. |
+
+## `private.rate_limit_scopes`
+
+Review 02.10.2026, B3a: Grenzen des Rate-Limiters je Zweck.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `max_tokens` | keine pii | Grenze je Zweck. |
+| `scope` | keine pii | Name des Zwecks. |
+| `window_seconds` | keine pii | Fenster je Zweck. |
+
+## `private.rate_limit_buckets`
+
+Review 02.10.2026, B3a: Füllstand des Rate-Limiters je Nutzer und Zweck.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `scope` | keine pii | Name des Zwecks. |
+| `tokens` | keine pii | Fuellstand des Zaehlers. |
+| `updated_at` | keine pii | Zeitpunkt der letzten Buchung. |
+| `user_id` | hart loeschen | Nutzerkennung des Zaehlers; ohne Aufbewahrungsgrund, faellt per Kaskade mit dem Konto weg. |
 
 ## `private.pii_inventory`
 

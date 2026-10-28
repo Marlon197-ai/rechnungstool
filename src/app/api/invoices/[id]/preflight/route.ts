@@ -4,7 +4,7 @@ import {
   runPreflight,
   ValidatorUnavailableError,
 } from "@/lib/invoice/finalize";
-import { checkRateLimit, PREFLIGHT_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/auth/session";
 
 /**
@@ -37,7 +37,7 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/invoices/[
     );
   }
 
-  const limit = checkRateLimit(`preflight:${user.id}`, PREFLIGHT_LIMIT);
+  const limit = await checkRateLimit("preflight");
   if (!limit.allowed) {
     return Response.json(
       {

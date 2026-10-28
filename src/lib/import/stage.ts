@@ -82,14 +82,25 @@ async function advancePdf(job: ImportJob, organizationId: string): Promise<Advan
 
   const supabase = await createClient();
 
-  const { error } = await supabase
-    .from("import_jobs")
-    .update({ status: "uploaded", error_text: null, retry_count: 0 })
-    .eq("id", job.id)
-    .eq("organization_id", organizationId);
+  // Seit Review B3 der einzige Weg zurueck nach `uploaded`: Die RPC zaehlt den
+  // Neustart und laesst hoechstens drei zu. Ein direktes UPDATE weist die
+  // Datenbank fuer Nutzer ab — sonst liesse sich die Pipeline per PostgREST an
+  // das Rate-Limit (`advance`) vorbei beliebig oft anstossen.
+  const { data: result, error } = await supabase.rpc("restart_import_job", { p_job_id: job.id });
 
   if (error) {
     return { status: job.status, error: "Der Import konnte nicht neu gestartet werden." };
+  }
+
+  if (result === "limit") {
+    return {
+      status: job.status,
+      error: "Dieser Import ist mehrfach gescheitert. Bitte die Datei prüfen und neu hochladen.",
+    };
+  }
+
+  if (result !== "restarted") {
+    return { status: job.status, error: null };
   }
 
   logImportEvent({ event: "stage_started", organizationId, jobId: job.id, fileType: "pdf" });

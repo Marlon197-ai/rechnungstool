@@ -12,8 +12,7 @@ import {
 } from "@/lib/invoice/finalize";
 import { stornoGuard, stornoPreflight } from "@/lib/invoice/storno-flow";
 import { parseStornoReason } from "@/lib/invoice/storno";
-import { checkRateLimit, PREFLIGHT_LIMIT } from "@/lib/rate-limit";
-import { getSessionUser } from "@/lib/auth/session";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { PageHeader } from "@/components/page-header";
 import { StornoPanel } from "@/components/invoice/storno-panel";
 import { Button } from "@/components/ui/button";
@@ -65,8 +64,7 @@ export default async function StornierenPage({
   // Nachladen in Schleife braucht also nicht einmal dieselbe Adresse. Derselbe
   // Zaehler wie auf der Finalisieren-Seite: Beide pruefen dasselbe mit
   // demselben Werkzeug (Befund S6 aus Spec 07, hier nachgezogen).
-  const user = await getSessionUser();
-  const limit = checkRateLimit(`preflight:${user?.id ?? "anonym"}`, PREFLIGHT_LIMIT);
+  const limit = await checkRateLimit("preflight");
 
   // Die Begrenzung steht vor der Grundpruefung, nicht dahinter (Review
   // 27.08.2026, Befund R6): `checkRateLimit` hat sein Token in jedem Fall schon

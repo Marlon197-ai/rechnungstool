@@ -18,14 +18,14 @@ Eine echte Supabase-Instanz ließ sich in dieser Umgebung nicht starten: Die Egr
 | # | Befund | Schwere | Status | Beleg |
 |---|---|---|---|---|
 | B1 | Import-Upload scheitert an der Storage-RLS | Hoch (Bug) | **bestätigt → behoben (Spec 18)** | SQL |
-| B2 | Präpariertes PDF: Speicher-DoS im Worker plus endlose Wiederholung | Hoch (DoS) | **bestätigt** | Reproduktion + SQL |
-| B3 | Rate-Limits umgehbar, Import-Schleife direkt per PostgREST | Mittel | **bestätigt** | SQL + Code |
-| B4 | Archivpfade festgeschriebener Rechnungen lassen sich belegen | Mittel (Innentäter, GoBD) | **bestätigt** | SQL |
-| B5 | `updateDraft`/`deleteDrafts` nicht atomar | Mittel (Bug) | bestätigt | Code |
-| N1 | Open Redirect über `next=/%09/…` in `/auth/confirm` | Niedrig | **bestätigt (Teilkette)** | Reproduktion + Code |
-| N2 | Karenzsperre greift nicht für Storage, Eingangstabellen, Festschreiben/Storno | Niedrig | **bestätigt** | SQL |
-| N3 | `deleteDrafts` prüft den Typ seines Arguments nicht | Niedrig | bestätigt | Code |
-| N4 | Wegwerf-Skripte und CSS-Backup committet | Hygiene | bestätigt | Dateien |
+| B2 | Präpariertes PDF: Speicher-DoS im Worker plus endlose Wiederholung | Hoch (DoS) | **bestätigt → behoben (27.10.)** | Reproduktion + SQL |
+| B3 | Rate-Limits umgehbar, Import-Schleife direkt per PostgREST | Mittel | **bestätigt → behoben (27.10.)** | SQL + Code |
+| B4 | Archivpfade festgeschriebener Rechnungen lassen sich belegen | Mittel (Innentäter, GoBD) | **bestätigt → behoben (27.10.)** | SQL |
+| B5 | `updateDraft`/`deleteDrafts` nicht atomar | Mittel (Bug) | **bestätigt → behoben (27.10.)** | Code |
+| N1 | Open Redirect über `next=/%09/…` in `/auth/confirm` | Niedrig | **bestätigt → behoben (27.10.)** | Reproduktion + Code |
+| N2 | Karenzsperre greift nicht für Storage, Eingangstabellen, Festschreiben/Storno | Niedrig | **bestätigt → behoben (27.10.)** | SQL |
+| N3 | `deleteDrafts` prüft den Typ seines Arguments nicht | Niedrig | **bestätigt → behoben (27.10.)** | Code |
+| N4 | Wegwerf-Skripte und CSS-Backup committet | Hygiene | **bestätigt → behoben (27.10.)** | Dateien |
 | N5 | SQL-Test 20 läuft nicht in der CI | Niedrig (neu) | bestätigt → behoben | Code |
 | N6 | Ausgangs-Import sieht Eingangs-Jobs | Niedrig (neu, latent) | bestätigt → behoben | Code |
 
@@ -160,4 +160,12 @@ Seit Spec 17 teilen sich beide Richtungen `import_jobs` (`kind`). `src/app/(app)
 - **B1** behoben mit Spec 18 (Migration `20261003090000_spec18_incoming_upload.sql`, Policy `invoice_import_sources_insert`; SQL-Test 18 prüft sie, Gegenprobe ohne Policy rot).
 - **N5** behoben: SQL-Tests 18 und 20 laufen in der CI.
 - **N6** behoben (siehe dort, inkl. Korrektur zum Worker).
-- Offen: B2, B3, B4, B5, N1, N2, N3, N4.
+- **B2** behoben am 27.10.2026: (a) `worker/render.ts` begrenzt jede Seite auf 8 MP und 8192 px Kantenlänge (Skalierung statt Abweisung), (b) jeder Fehler beim Rendern endet als `RenderError` → `failed`, (c) Migration `20261027090000_review_b2_claim_versuche.sql`: Der Claim zählt Übernahmen abgelaufener Leases in `retry_count` und beendet den Job ab dem dritten Abbruch als `failed` (`worker_attempts_exhausted`); `release` zählt nicht. Belege: `tests/worker-render.test.ts`, SQL-Test 10b (in der CI), Gegenproben je Teil rot.
+- **B3 (b)** behoben am 27.10.2026: Migration `20261027110000_review_b3_import_neustart.sql`. Nutzer kommen nur noch über `restart_import_job` nach `uploaded` (höchstens drei Neustarts je Job, Spalte `restart_count`); der Trigger `guard_import_job_worker_fields` sperrt für `authenticated` die Worker-Zustände, Lease und Zähler, auch beim Insert. Beleg: SQL-Test 10c (in der CI), Gegenprobe ohne Trigger rot. **(a)** behoben am 27.10.2026 (Entscheidung des Nutzers: Zähler in Postgres): Migration `20261027130000_review_b3a_rate_limit.sql`, `consume_rate_limit` mit Grenzen je Zweck in `private.rate_limit_scopes` (nicht vom Aufrufer wählbar) und Schlüssel `auth.uid()`; `checkRateLimit` ist asynchron und lehnt ab, wenn der Zähler nicht erreichbar ist. Beleg: SQL-Test 10d (in der CI), Gegenprobe mit immer durchlassender Funktion rot. Dazu `scripts/extract-job.ts` entfernt (setzte `extracting` per Nutzersitzung, seit B3b gesperrt, ungenutzt).
+- **B4** behoben am 27.10.2026: Migration `20261027120000_review_b4_n2_artefakte_karenz.sql`. Archiv-Artefakte nur mit Reservierung durch den Serverpfad (`reserve_invoice_artifact_upload`, Gate `finalize`, samt SHA-256), nur für Pfade aus der Rechnungszeile — `pdf_only` hat keinen XML-Pfad. Restrisiko: Wer das Festschreiben selbst auslöst, könnte im 10-Minuten-Fenster vor dem Server hochladen; die Byte-Gegenprobe meldet das als `ArtifactMismatchError`. Beleg: SQL-Test 07b (in der CI), Test 07 angepasst, Gegenprobe mit alter Pfadregel rot.
+- **B5** behoben am 27.10.2026: `update_invoice_draft` (Migration `20261027100000_review_b5_draft_atomar.sql`) speichert Kopf und Positionen in einer Transaktion; `deleteDrafts` löscht nur die Köpfe, die Positionen gehen per Kaskade in derselben Anweisung mit. Beleg: SQL-Test 05b (in der CI), Gegenprobe mit nicht-atomarer Variante rot.
+- **N1** behoben am 27.10.2026: `src/lib/auth/safe-next.ts` löst das Ziel gegen den eigenen Origin auf und weist Steuerzeichen, Backslash und einen zu `//` normalisierten Pfad ab (`/.//evil.example` — beim Testen gefunden). Beleg: `tests/safe-next.test.ts`, Gegenprobe mit alter Funktion rot.
+- **N2** behoben am 27.10.2026: Die Eingangstabellen prüften die Sperre bereits seit den Spec-17-Nachträgen. Neu: Die Sperre steht in `private.assert_gate_token` (damit in `finalize_invoice`, `cancel_invoice`, `apply_incoming_checks`, `apply_incoming_validation`, `apply_po_match` und jeder künftigen Gate-RPC) und im Archiv-Upload. Beleg: SQL-Test 07b, Gegenprobe ohne Sperre im Gate rot.
+- **N3** behoben am 27.10.2026: `selectedIds` (`src/lib/invoice/selection.ts`) prüft das Argument, Obergrenze 500. Beleg: `tests/invoice-selection.test.ts`.
+- **N4** behoben am 27.10.2026: `scripts/dbg-*.ts` und `globals.css.backup-*` entfernt.
+- Alle Befunde dieses Reviews sind behoben.

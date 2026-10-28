@@ -8,7 +8,7 @@ import { getActiveOrg } from "@/lib/tenant/active-org";
 import { recheckIncomingInvoice, validateIncomingInvoice } from "@/lib/incoming/stage";
 import { toDecimal } from "@/lib/invoice/money";
 import { numeric } from "@/lib/supabase/numeric";
-import { checkRateLimit, INCOMING_VALIDATE_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { REJECTION_REASONS, type RejectionReason } from "@/lib/incoming/labels";
 import { reviewPayload, reviewToInvoice, reviewValuesSchema, type ReviewErrors } from "@/lib/incoming/review";
 import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
@@ -37,7 +37,7 @@ export async function revalidateIncomingInvoice(
     return { status: "error", message: "Kein Beleg ausgewählt." };
   }
 
-  const limit = checkRateLimit(`incoming-validate:${user.id}`, INCOMING_VALIDATE_LIMIT);
+  const limit = await checkRateLimit("incoming-validate");
   if (!limit.allowed) {
     return {
       status: "error",
@@ -333,7 +333,7 @@ export async function saveIncomingReview(invoiceId: string, rawValues: unknown):
   }
   if (!UUID.test(invoiceId)) return { status: "error", message: "Kein Beleg ausgewählt." };
 
-  const limit = checkRateLimit(`incoming-validate:${user.id}`, INCOMING_VALIDATE_LIMIT);
+  const limit = await checkRateLimit("incoming-validate");
   if (!limit.allowed) {
     return {
       status: "error",

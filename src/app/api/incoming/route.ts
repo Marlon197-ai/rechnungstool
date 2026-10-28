@@ -9,7 +9,7 @@ import {
   sourcePath,
 } from "@/lib/import/source";
 import { detectIncomingUpload, sha256Hex } from "@/lib/incoming/upload";
-import { checkRateLimit, UPLOAD_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { logImportEvent } from "@/lib/import/log";
 
 /**
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
 
   // Eigener Zaehler neben dem Ausgangs-Import: Wer hier viel hochlaedt, soll
   // nicht zugleich den Ausgangs-Import sperren — und umgekehrt.
-  const limit = checkRateLimit(`incoming-upload:${user.id}`, UPLOAD_LIMIT);
+  const limit = await checkRateLimit("incoming-upload");
   if (!limit.allowed) {
     return Response.json(
       { error: "Zu viele Uploads in kurzer Zeit. Bitte kurz warten." },

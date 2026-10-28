@@ -64,7 +64,7 @@ export async function advanceIncomingJob(
     // Nicht bei Gruenden, die an der Datei liegen und beim naechsten Lauf
     // dieselben waeren.
     if (job.worker_route === "full" && !job.incoming_invoice_id && !FINAL_WORKER_CODES.has(job.error_code ?? "")) {
-      return retryWorkerJob(job, organizationId);
+      return retryWorkerJob(job);
     }
     return outcome("failed", job.incoming_invoice_id, null, job.error_code, job.error_text);
   }
@@ -214,26 +214,25 @@ const FINAL_WORKER_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * `failed → uploaded`: Die Statusmaschine erlaubt den Ruecksprung (Spec 10),
- * die Route bleibt gesetzt, und das UPDATE erreicht den Worker ueber Realtime.
+ * `failed → uploaded` ueber `restart_import_job` (Review B3): Die RPC zaehlt
+ * den Neustart, laesst hoechstens drei zu und gibt die Lease frei. Die Route
+ * bleibt gesetzt, und das UPDATE erreicht den Worker ueber Realtime.
  */
-async function retryWorkerJob(job: IncomingJob, organizationId: string): Promise<IncomingAdvanceOutcome> {
+async function retryWorkerJob(job: IncomingJob): Promise<IncomingAdvanceOutcome> {
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("import_jobs")
-    .update({
-      status: "uploaded",
-      error_code: null,
-      error_text: null,
-      claimed_by: null,
-      claimed_at: null,
-      retry_count: job.retry_count + 1,
-    })
-    .eq("id", job.id)
-    .eq("organization_id", organizationId)
-    .eq("status", "failed");
+  const { data: result, error } = await supabase.rpc("restart_import_job", { p_job_id: job.id });
 
   if (error) return outcome("failed", null, null, job.error_code, job.error_text);
+  if (result === "limit") {
+    return outcome(
+      "failed",
+      null,
+      null,
+      "restart_limit",
+      "Dieser Beleg ist mehrfach gescheitert. Bitte die Datei prüfen und neu hochladen.",
+    );
+  }
+  if (result !== "restarted") return outcome("failed", null, null, job.error_code, job.error_text);
   return outcome("uploaded", null, null, "awaiting_worker", null);
 }
 

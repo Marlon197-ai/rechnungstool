@@ -9,7 +9,7 @@ import {
   MAX_UPLOAD_BYTES,
   SOURCE_CONTENT_TYPE,
 } from "@/lib/import/source";
-import { checkRateLimit, UPLOAD_LIMIT } from "@/lib/rate-limit";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { logImportEvent } from "@/lib/import/log";
 
 /**
@@ -65,7 +65,7 @@ export async function POST(request: Request) {
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Nicht angemeldet." }, { status: 401 });
 
-  const limit = checkRateLimit(`upload:${user.id}`, UPLOAD_LIMIT);
+  const limit = await checkRateLimit("upload");
   if (!limit.allowed) {
     return Response.json(
       { error: "Zu viele Uploads in kurzer Zeit. Bitte kurz warten." },
