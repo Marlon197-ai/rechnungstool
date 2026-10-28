@@ -22,7 +22,8 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
   - Proxy und `getSessionUser` prüfen das Token mit `getClaims()` statt `getUser()` — bei asymmetrischem Schlüssel lokal statt per Roundtrip (gemessen 300–1000 ms je Klick). Layout lädt Mandant und Löschantrag parallel. Turbopack-Dateicache für `next dev`.
   - Details und Belege je Befund: `references/review-befunde-2026-10-02.md`.
 - **Verifiziert:** 34/34 SQL-Tests im lokalen Stack (neu 05b, 07b, 10b, 10c, 10d, alle in der CI), Gegenproben je Befund rot; `npm test` 589, typecheck, lint, build nach `rm -rf .next`. Auth gegen den Dev-Server: ohne Sitzung 307 → `/login` bzw. 401; gültige Sitzung erkannt; Token mit gefälschter Signatur (ES256, HS256, `alg: none`) abgewiesen.
-- **Offen:** Logout und Session-Refresh nach Ablauf nicht manuell geprüft (Pfade unverändert); Migrationen `20261027*` noch nicht auf der Entwicklungsinstanz.
+- **Offen:** Logout und Session-Refresh nach Ablauf nicht manuell geprüft (Pfade unverändert).
+- **Nachtrag (nach dem Merge von PR #24):** Migrationen `20261027090000` bis `20261027130000` auf der Entwicklungsinstanz. Prüfsummen gegen den lokalen Stack gleich (Funktionstexte, Tabellen, Storage-Policy, Trigger, Rate-Limit-Grenzen, PII-Inventar ohne Lücken); einzige Abweichung EXECUTE für `service_role` an vier neuen Funktionen (gehostete Standardrechte). Advisors: `invoice_artifact_uploads` ohne Policy und die drei neuen SECURITY-DEFINER-RPCs sind gewollt; „Leaked Password Protection“ ist im Auth-Projekt aus (Dashboard-Einstellung, nicht aus diesem Paket).
 
 ## 2026-10-26 — Eingang: PDF-Belege über den Worker bis ins Review (Spec 19 Teil 2)
 - **Gebaut:**
