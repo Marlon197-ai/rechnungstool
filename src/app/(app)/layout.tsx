@@ -19,7 +19,12 @@ export default async function AppLayout({
   // hier haelt die Datenabfrage der Seite also nicht auf.
   if (!user) redirect("/login");
 
-  const resolution = await resolveActiveOrg();
+  // Mandant und Loeschantrag haengen nicht voneinander ab — nebeneinander
+  // statt nacheinander, jede Abfrage ist ein Roundtrip zur Datenbank.
+  const [resolution, pendingDeletion] = await Promise.all([
+    resolveActiveOrg(),
+    getPendingDeletion(),
+  ]);
   const activeOrg = resolution.state === "ok" ? resolution.org : null;
 
   // Nur der wirklich mitgliedslose Fall bekommt den Fallback. Eine
@@ -31,7 +36,7 @@ export default async function AppLayout({
   // Waehrend der Karenz fuehrt jeder Navigationspunkt auf die Statusseite
   // zurueck (Sperre in `proxy.ts`, Spec 14). Eine Navigation, die nur noch
   // abprallt, ist keine — sie verschwindet, statt Klicks ins Leere anzubieten.
-  const locked = (await getPendingDeletion()) !== null;
+  const locked = pendingDeletion !== null;
 
   return (
     <div className="flex min-h-screen">

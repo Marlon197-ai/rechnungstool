@@ -36,7 +36,7 @@ export async function updateSession(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
@@ -44,16 +44,24 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options),
           );
+          // Cache-Header der Bibliothek: Eine Antwort, die ein frisches
+          // Session-Cookie setzt, darf kein CDN fuer andere ausliefern.
+          Object.entries(headers ?? {}).forEach(([key, value]) =>
+            supabaseResponse.headers.set(key, value),
+          );
         },
       },
     },
   );
 
-  // WICHTIG: kein Code zwischen createServerClient und getUser() — sonst drohen
-  // schwer auffindbare Random-Logouts.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // WICHTIG: kein Code zwischen createServerClient und getClaims() — sonst
+  // drohen schwer auffindbare Random-Logouts.
+  //
+  // `getClaims()` statt `getUser()` (27.10.2026): Es prueft die Signatur des
+  // Tokens bei asymmetrischen Schluesseln lokal statt per Roundtrip zum
+  // Auth-Server — das lief bei jedem Klick. Siehe `lib/auth/session.ts`.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const user = claimsData?.claims?.sub ? { id: claimsData.claims.sub } : null;
 
   const path = request.nextUrl.pathname;
 

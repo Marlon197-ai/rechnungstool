@@ -13,6 +13,17 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-28 — Review 02.10.2026: Befunde B2–B5, N1–N4 behoben; Auth ohne Roundtrip
+- **Gebaut:**
+  - B2: Worker begrenzt Seiten auf 8 MP / 8192 px, jeder Renderfehler wird `RenderError`; Claim zählt abgelaufene Leases, ab dem dritten Abbruch `failed` (Migration `20261027090000`).
+  - B3b: Neustart nur über `restart_import_job` (höchstens drei), Worker-Felder für `authenticated` per Trigger gesperrt (`20261027110000`). B3a: Rate-Limit-Zähler in Postgres, `consume_rate_limit` mit Grenzen je Zweck in der DB, Schlüssel `auth.uid()`, schließt bei Ausfall (`20261027130000`).
+  - B4/N2: Archiv-Upload nur mit Reservierung samt SHA-256 über den Serverpfad; Karenzsperre in `private.assert_gate_token` (`20261027120000`).
+  - B5: `update_invoice_draft` atomar, `deleteDrafts` per Kaskade (`20261027100000`). N1: `safe-next.ts` gegen Origin aufgelöst. N3: `selectedIds` prüft Typ und Obergrenze. N4: Wegwerf-Dateien entfernt.
+  - Proxy und `getSessionUser` prüfen das Token mit `getClaims()` statt `getUser()` — bei asymmetrischem Schlüssel lokal statt per Roundtrip (gemessen 300–1000 ms je Klick). Layout lädt Mandant und Löschantrag parallel. Turbopack-Dateicache für `next dev`.
+  - Details und Belege je Befund: `references/review-befunde-2026-10-02.md`.
+- **Verifiziert:** 34/34 SQL-Tests im lokalen Stack (neu 05b, 07b, 10b, 10c, 10d, alle in der CI), Gegenproben je Befund rot; `npm test` 589, typecheck, lint, build nach `rm -rf .next`. Auth gegen den Dev-Server: ohne Sitzung 307 → `/login` bzw. 401; gültige Sitzung erkannt; Token mit gefälschter Signatur (ES256, HS256, `alg: none`) abgewiesen.
+- **Offen:** Logout und Session-Refresh nach Ablauf nicht manuell geprüft (Pfade unverändert); Migrationen `20261027*` noch nicht auf der Entwicklungsinstanz.
+
 ## 2026-10-26 — Eingang: PDF-Belege über den Worker bis ins Review (Spec 19 Teil 2)
 - **Gebaut:**
   - Migration `20261025090000_spec19_worker_route.sql`: `import_jobs.worker_route`, gesetzt nur vom Serverpfad (`route_incoming_job_to_worker`, Gate `incoming_checks`) und nur bei `no_embedded_xml`; `claim_import_job` nimmt Eingangs-Jobs nur mit Route; `persist_incoming_extraction` für den Worker (nur `service_role`, nur mit eigener Lease, nur `pdf_llm`, idempotent); `persist_incoming_invoice` nimmt kein `pdf_llm` mehr an.

@@ -129,6 +129,15 @@ const nextConfig: NextConfig = {
      * den Fall unabhaengig davon ab (`src/app/api/imports/route.ts`).
      */
     proxyClientMaxBodySize: "12mb",
+
+    /**
+     * Turbopack legt kompilierte Routen in `.next` ab und nimmt sie beim
+     * naechsten `next dev` wieder auf (27.10.2026). Ohne den Cache kompilierte
+     * jeder Neustart jede Route beim ersten Aufruf neu — gemessen 4–15 s je
+     * Seite. Laut Doku dieser Version stabil fuer `next dev`; fuer
+     * `next build` ist er experimentell und bleibt deshalb aus.
+     */
+    turbopackFileSystemCacheForDev: true,
   },
 };
 
