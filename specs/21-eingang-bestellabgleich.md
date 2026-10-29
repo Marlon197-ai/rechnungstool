@@ -1,6 +1,6 @@
 # 21 — Eingang: Bestellungen & Abgleich
 
-**Status:** 🚧 Code vollständig und verifiziert (Unit, SQL, Durchlauf aller Validation-Szenarien gegen PostgREST, Build). Offen: Visual Verification Loop und Browser-E2E — wie bei Spec 18/20 ohne Supabase-Stack nicht ausführbar, siehe Debrief.
+**Status:** ✅ Code vollständig und verifiziert (Unit, SQL, Durchlauf aller Validation-Szenarien gegen PostgREST, Build). Visual Verification Loop und Browser-E2E am 29.10.2026 gegen den lokalen Stack nachgeholt; dabei ein Formular-Bug behoben, siehe Debrief.
 
 ## Ziel
 Nach diesem Paket kennt die App **Bestellungen** und gleicht jede Eingangsrechnung dagegen ab (2-Wege-Abgleich: Bestellung ↔ Rechnung). Bestellungen kommen über eine abstrakte Quelle `PurchaseOrderSource`. Die erste Implementierung ist ein **CSV-Import**, das eigentliche ERP wird angeschlossen, sobald feststeht, welches. Abweichungen bei Menge, Preis, Lieferant oder eine Überfakturierung erscheinen als Befunde an der Rechnung und fließen in die Freigabe aus Spec 20 ein.
@@ -109,6 +109,15 @@ Das ERP-System ist offen (Nutzerentscheidung 16.09.2026). Deshalb definiert dies
   - Der Listenfilter „nur mit Fehlerbefunden" aus Spec 20 zeigt den überfakturierten Beleg.
 - **PII-Inventar** deckungsgleich (`scripts/check-pii-inventar.ts`).
 
+### Nachtrag 29.10.2026 — Visual Loop und Browser-E2E
+Lokaler Stack, im Browser:
+- **CSV-Import:** fehlerhafte Datei → „2 abgewiesen" mit sechs Meldungen nur aus Zeile, Feld und Code; gültige Datei → 2 neu (PO-4711 340,00 €, PO-4712 260,00 €); dieselbe Datei erneut → „0 neu · 2 unverändert". Läufe erscheinen unter „Letzte Importläufe".
+- **Abgleich ohne Abweichung:** a1 → PO-4711 über Bestellnummer, Positionen über Artikelnummer und BT-132, „Passt zur Bestellung". Nach der Freigabe springt PO-4711 auf „Vollständig berechnet".
+- **Abgleich mit Abweichung:** a5 → PO-4712, Preis 100,00 € gegen 80,00 € (`po_price_deviation`), 200 gegen 100 Stück (`po_over_invoiced`), je Zeile markiert.
+- **Manuell zuordnen und lösen:** a5 → PO-4711 („manuell zugeordnet", Prüfung neu, Preiswarnung entfällt), zurück auf PO-4712, dann „Keine Bestellung".
+- **Toleranzen:** 2,5 % gespeichert; ungültiger Wert → Fehlermeldung, das Feld zeigt danach wieder den gespeicherten Wert (Eingabe weg — unschön, aber nichts falsch gespeichert).
+- Light/Dark gesehen.
+- **Bug gefunden und behoben:** Nach „Zuordnung übernehmen" zeigte die Auswahl wieder die *alte* Bestellung — React setzt das Formular nach der Action zurück, und bei `<select>` übernimmt es einen geänderten `defaultValue` nicht. Ein zweiter Klick hätte still die alte Bestellung zugeordnet. `po-assign-form.tsx`: `key={currentId}` baut das Feld neu auf. Derselbe Fehler steckte in `datev-settings-form.tsx` (Spec 22, Kontenrahmen): gespeichert SKR04, angezeigt SKR03, das nächste Speichern hätte SKR03 zurückgeschrieben — in der DB belegt, gleich behoben, beide Richtungen im Browser gegengeprüft. `<input>` ist nicht betroffen (Toleranzen geprüft).
+
 ### Offen
-- **Visual Verification Loop und Browser-E2E** für Bestellliste, Importfehler und den Abgleich mit und ohne Abweichung in Light und Dark. `supabase start` ist in der Umgebung von der Egress-Policy blockiert, wie bei Spec 18 und 20. Nachholen, sobald der Stack läuft.
 - **Konkreter ERP-Adapter:** eigene Spec, sobald das System feststeht (`references/erp-adapter.md`).

@@ -1,6 +1,6 @@
 # 18 — Eingang: XRechnung & ZUGFeRD deterministisch einlesen
 
-**Status:** 🚧 Code vollständig und verifiziert (Unit, SQL, Pipeline-Durchlauf mit KoSIT, Build). Offen: Visual Verification Loop und Durchlauf über HTTP im Browser — in der Arbeitsumgebung vom 02.10.2026 nicht ausführbar, siehe Debrief.
+**Status:** ✅ Code vollständig und verifiziert (Unit, SQL, Pipeline-Durchlauf mit KoSIT, Build). Visual Verification Loop und Browser-Durchlauf am 29.10.2026 gegen den lokalen Stack nachgeholt, siehe Debrief.
 
 ## Ziel
 Nach diesem Paket kann ein Nutzer eine eingehende **XRechnung** (CII oder UBL, reines XML) oder eine **ZUGFeRD-/Factur-X-PDF** hochladen. Die Datei wird **ohne LLM** geparst, über einen Adapter in `IncomingInvoice` überführt, gegen das KoSIT-Prüftool validiert und als Eingangsrechnung mit Status `extracted` gespeichert. Eine schlichte Liste unter `/eingang` und eine Detailansicht zeigen das Ergebnis samt Validierungsbefunden an — nur lesend.
@@ -103,8 +103,16 @@ Nach diesem Paket kann ein Nutzer eine eingehende **XRechnung** (CII oder UBL, r
   - Der Beleg ohne Positionen bekommt `zugferd_profile_without_lines` sowie `kosit_br_16`, `kosit_br_s_08` und `kosit_br_co_10`.
 - `npm run typecheck`, `npm run lint`, `npm run build` (nach `rm -rf .next`) grün. `scripts/check-pii-inventar.ts`: Dokument und Inventar sind deckungsgleich (280 Zeilen).
 
+### Nachtrag 29.10.2026 — Visual Loop und Browser-Durchlauf
+Gegen den lokalen Stack von Null (64 Migrationen, 34/34 SQL-Tests), angemeldet als `import-a@example.test` über einen einmaligen Magic-Link, Dateien per Datei-Input hochgeladen:
+- **Upload → Stufen → Detailseite:** „Wird eingelesen …" → „Eingelesen" → „Wird geprüft (KoSIT) …" → automatische Weiterleitung auf `/eingang/[id]`, Status „Geprüft". `POST /api/incoming` 201, beide `advance` 200.
+- **Gleiche Datei:** 409 mit Hinweis „bereits hochgeladen" und Link zum vorhandenen Beleg. **Fehler:** CSV mit Endung `.xml` und fremdes XML jeweils 415 vom Server, kein verwaister Job (5 Jobs = 5 Belege).
+- **Light/Dark, Empty, Hover, Fokusring** auf Liste und Detailseite gesehen.
+- **RLS:** `import-b@` bekommt für beide Belege von A 404, Liste und Bestellungen leer.
+- **Behoben:** Die Positionstabelle zeigte den Einzelpreis ohne Bezugsmenge (BT-149) — „200 C62 · 20,00 €" bei 40,00 € netto. Jetzt „20,00 € / 100" wie im Bestellabgleich.
+- **Behoben:** Die 415-Meldung des Servers nannte nur „ZUGFeRD/Factur-X (PDF)"; seit Spec 19 nimmt `upload.ts` jedes PDF an. Text jetzt wie im Client: „XRechnung (XML) und PDF-Rechnungen".
+
 ### Offen
-- **Visual Verification Loop** für `/eingang` und `/eingang/[id]` (Light/Dark, Empty, Fehler, Hover/Focus) und ein **Durchlauf über HTTP im Browser** (Upload → Stufen → Detailseite, 409 bei gleicher Datei). Beides braucht den Supabase-Stack mit Auth, PostgREST und Storage.
 - Eine **echte BASIC-WL-/MINIMUM-Datei** stand nicht zur Verfügung. Geprüft ist der Fall mit einem eigenen EN-16931-Beleg ohne Positionen; die Erkennung ist strukturell und hängt damit nicht am Profil-URN.
 
 ### Entscheidungen

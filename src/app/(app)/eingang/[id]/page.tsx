@@ -193,7 +193,10 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
                     <td className="px-4 py-2.5 text-right tabular-nums">
                       {plain(line.quantity)} {line.unit_code ?? ""}
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{euro(line.unit_price)}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {euro(line.unit_price)}
+                      {line.price_base_quantity !== null && line.price_base_quantity !== 1 ? ` / ${plain(line.price_base_quantity)}` : ""}
+                    </td>
                     <td className="text-muted-foreground px-4 py-2.5 text-right tabular-nums">
                       {line.tax_rate === null ? line.tax_category ?? "—" : `${plain(line.tax_rate)} % ${line.tax_category ?? ""}`}
                     </td>

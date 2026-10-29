@@ -130,5 +130,5 @@ Spec 22 verlangt Header, Felder, Kodierung, Belegverknüpfung und Steuerschlüss
 2. **Steuerschlüssel-Tabelle** ist befüllt, die **Abstimmung mit dem Steuerberater** steht aus. Danach `reconciled: true`.
 3. ~~Wertebereiche~~ — erledigt 16.10.2026 (Migration `20261016090000`).
 4. **Import-Probe** in einer DATEV-Testumgebung oder beim Steuerberater. Danach `importVerified: true`. Zu klären: BU-Schlüssel dreistellig oder vierstellig, CP1252 oder UTF-8.
-5. **Visual Verification Loop** (Einstellungen, Vorschau leer und mit Ausschlüssen, Laufliste, Light/Dark). Wie bei 18, 20 und 21 ohne Supabase-Stack nicht ausgeführt.
+5. **Visual Verification Loop** (Einstellungen, Vorschau leer und mit Ausschlüssen, Laufliste, Light/Dark). Noch offen. Am 29.10.2026 beim Visual Loop von Spec 21 nebenbei gefunden und behoben: Nach dem Speichern zeigte der Kontenrahmen wieder den Wert vom Seitenaufruf, das nächste Speichern hätte ihn still zurückgeschrieben (`datev-settings-form.tsx`, Details in Spec 21).
 6. Nebenbefund: `checks/calc.ts` und `checks/mandatory.ts` verweisen auf „guidelines 029“, den Eintrag gibt es nicht. DATEV steht deshalb als 030.

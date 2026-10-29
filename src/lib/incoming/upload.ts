@@ -50,7 +50,7 @@ export function detectIncomingUpload(bytes: Uint8Array): IncomingUploadDetection
     return {
       ok: false,
       code: "unsupported_file_type",
-      reason: "Erlaubt sind nur XRechnung (XML) und ZUGFeRD/Factur-X (PDF).",
+      reason: "Erlaubt sind nur XRechnung (XML) und PDF-Rechnungen.",
     };
   }
 
