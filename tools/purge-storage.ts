@@ -135,9 +135,67 @@ async function main(): Promise<void> {
     );
   }
 
+  // Die Quelldateien aufbewahrter Belege — der Ausgangsrechnung, aus der ein
+  // Import wurde, und jedes Eingangsbelegs. Beim Eingangsbeleg ist die Datei
+  // das Original (§ 147 Abs. 1 Nr. 4 AO). Bis zum 29.10.2026 fehlte diese
+  // Haelfte: Der Loeschlauf merkte genau diese Originale vor, und die
+  // Gegenprobe sah nur die Artefakte der Ausgangsrechnungen.
+  const { data: jobs, error: jobError } = await supabase
+    .from("import_jobs")
+    .select("id, source_path, invoice_id, incoming_invoice_id")
+    .in("organization_id", orgs)
+    .not("source_path", "is", null)
+    .limit(AUFBEWAHRT_MAX + 1);
+
+  if (jobError) abbruch(`Gegenprobe (Quelldateien) fehlgeschlagen: ${jobError.message}`);
+  if (jobs && jobs.length > AUFBEWAHRT_MAX) {
+    abbruch(
+      `Mehr als ${AUFBEWAHRT_MAX} Import-Jobs in den betroffenen Mandanten — ` +
+        `die Gegenprobe waere unvollstaendig. Nichts geloescht.`,
+    );
+  }
+
+  const aufbewahrteIds = new Set((aufbewahrt ?? []).map((i) => i.id));
+  const quellen = (jobs ?? []).filter(
+    (j) => j.incoming_invoice_id !== null || (j.invoice_id !== null && aufbewahrteIds.has(j.invoice_id)),
+  );
+  const betroffeneQuellen = quellen.filter((j) => j.source_path && pfade.has(j.source_path));
+
+  if (betroffeneQuellen.length > 0) {
+    abbruch(
+      `${betroffeneQuellen.length} vorgemerkte(r) Pfad(e) sind Quelldateien aufbewahrungspflichtiger Belege. ` +
+        `Nichts geloescht. Betroffene Import-Jobs: ${betroffeneQuellen.map((j) => j.id).join(", ")}`,
+    );
+  }
+
+  // Altlast der Fassung vor dem 29.10.2026: Sie loeschte den Job eines
+  // Eingangsbelegs und merkte sein Original vor. Ein solcher Pfad ist ueber
+  // `import_jobs` nicht mehr zuzuordnen — erkennbar ist er nur daran, dass
+  // ein Eingangsbeleg ohne Job dasteht. Dann entscheidet ein Mensch.
+  const { data: eingang, error: eingangError } = await supabase
+    .from("incoming_invoices")
+    .select("id")
+    .in("organization_id", orgs)
+    .limit(AUFBEWAHRT_MAX + 1);
+
+  if (eingangError) abbruch(`Gegenprobe (Eingangsbelege) fehlgeschlagen: ${eingangError.message}`);
+  if (eingang && eingang.length > AUFBEWAHRT_MAX) {
+    abbruch(`Mehr als ${AUFBEWAHRT_MAX} Eingangsbelege — die Gegenprobe waere unvollstaendig. Nichts geloescht.`);
+  }
+
+  const mitJob = new Set(quellen.map((j) => j.incoming_invoice_id));
+  const ohneJob = (eingang ?? []).filter((e) => !mitJob.has(e.id));
+  if (ohneJob.length > 0) {
+    abbruch(
+      `${ohneJob.length} Eingangsbeleg(e) ohne Import-Job — ihr Original koennte in der Arbeitsliste stehen. ` +
+        `Nichts geloescht. Betroffen: ${ohneJob.map((e) => e.id).join(", ")}`,
+    );
+  }
+
   console.log(
     `3 — Gegenprobe bestanden: ${pfade.size} Pfad(e) gegen ${(aufbewahrt ?? []).length} ` +
-      `aufbewahrte(n) Beleg(e) in ${orgs.length} Mandant(en) geprueft, keine Ueberschneidung.`,
+      `aufbewahrte(n) Beleg(e) und ${quellen.length} aufbewahrte Quelldatei(en) in ` +
+      `${orgs.length} Mandant(en) geprueft, keine Ueberschneidung.`,
   );
 
   if (!APPLY) {

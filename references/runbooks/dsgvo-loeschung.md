@@ -108,6 +108,8 @@ Das Werkzeug arbeitet in dieser Reihenfolge: Protokollzeile → Arbeitsliste les
 **Abbruchbedingungen des Werkzeugs** (alle brechen ab, bevor irgendetwas gelöscht wird):
 
 - Ein vorgemerkter Pfad gehört zum Artefakt einer finalisierten oder stornierten Rechnung → **Abbruch**. Der Löschlauf merkt solche Pfade nicht vor; die Gegenprobe misst das nach, statt es zu glauben. Ein GoBD-Verstoß lässt sich nicht zurückrollen.
+- Ein vorgemerkter Pfad ist die Quelldatei eines aufbewahrten Belegs → **Abbruch**. Gemeint sind die Quelldatei einer festgeschriebenen Ausgangsrechnung und das Original eines Eingangsbelegs (§ 147 Abs. 1 Nr. 4 AO). Bis zum 29.10.2026 merkte der Löschlauf genau diese Originale vor (Migration `20261029120000`).
+- Ein Eingangsbeleg im betroffenen Mandanten hat keinen Import-Job mehr → **Abbruch**. Das ist die Spur eines Laufs mit der alten Fassung: Sein Original ist über `import_jobs` nicht mehr zuzuordnen und könnte auf der Liste stehen. Von Hand prüfen.
 - Kein `--actor` oder kein `--purpose` → Abbruch. Ohne Anlass kein Zugriff.
 - Kein Service-Role-Key → Abbruch.
 
