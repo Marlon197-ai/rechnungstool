@@ -34,7 +34,11 @@ export function DatevSettingsForm({ settings }: { settings: DatevSettings | null
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="text-muted-foreground text-xs">Kontenrahmen</span>
+          {/* key: React setzt das Formular nach der Action auf den Standardwert
+              beim Mounten zurueck — ohne Neuaufbau stuende hier wieder der alte
+              Kontenrahmen, und das naechste Speichern schriebe ihn still zurueck. */}
           <select
+            key={settings?.chartOfAccounts ?? "SKR03"}
             name="chartOfAccounts"
             defaultValue={settings?.chartOfAccounts ?? "SKR03"}
             className="border-border bg-surface-1 h-9 rounded-md border px-3 text-sm focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"

@@ -1,6 +1,6 @@
 # 20 — Eingang: Pflichtangaben-, Rechen- & Duplikatprüfung
 
-**Status:** 🚧 Code vollständig und verifiziert (Unit, SQL, Prüfszenarien-Durchlauf mit KoSIT, Build). Offen: Visual Verification Loop und Browser-E2E — wie bei Spec 18 ohne Supabase-Stack nicht ausführbar, siehe Debrief.
+**Status:** ✅ Code vollständig und verifiziert (Unit, SQL, Prüfszenarien-Durchlauf mit KoSIT, Build). Visual Verification Loop und Browser-E2E am 29.10.2026 gegen den lokalen Stack nachgeholt, siehe Debrief.
 
 ## Ziel
 Nach diesem Paket durchläuft jede eingelesene Eingangsrechnung eine **deterministische Prüfstufe**: Pflichtangaben nach § 14 Abs. 4 UStG (bzw. § 33 UStDV bei Kleinbetragsrechnungen), Nachrechnen der Summen mit Decimal und Duplikaterkennung auf drei Ebenen. Die Befunde erscheinen an der Rechnung. Der Nutzer kann den Beleg **freigeben** oder **ablehnen**, eine Freigabe mit offenem Fehlerbefund oder ungeklärtem Duplikat verhindert die Datenbank.
@@ -98,7 +98,17 @@ Die Prüflogik (`checks/*.ts`), die Migration `20261002120000_spec20_incoming_ch
   ```
 - `npm run typecheck`, `npm run lint` und `npm run build` (nach `rm -rf .next`) grün.
 
-### Offen
-- **Visual Verification Loop** (Befundliste leer/viele/gemischt, Freigabe- und Ablehnungsformular, Light/Dark, Fehler) und **Browser-E2E**. Beides braucht den Supabase-Stack.
-- Ebenfalls ungeprüft, weil kein PostgREST lief: die Embed-Syntax des Fehlerfilters (`errors:incoming_invoice_findings!<fk>!inner(severity)` mit `.eq("errors.severity", "error")`). Sie ist dokumentierte PostgREST-Syntax.
+### Nachtrag 29.10.2026 — Visual Loop und Browser-E2E
+Lokaler Stack, fünf XRechnungen (UBL) aus `tests/fixtures/incoming/ubl-invoice.xml` abgeleitet, im Browser hochgeladen:
+```
+a1 korrekt                → Geprüft, keine Befunde → Freigegeben
+a2 Zahlbetrag manipuliert → calc_due_payable, kosit_br_co_16 (+ po_over_invoiced, duplicate_suspected)
+a3 ohne Steuernummer      → kosit_br_co_26/_de_16/_s_02/_s_04, warning:missing_seller_tax_id
+a4 gleiche Nummer wie a1  → duplicate_external_number mit Link zum anderen Beleg
+a5 andere Bestellung      → po_price_deviation, po_over_invoiced, duplicate_suspected
+```
+- Freigeben ist bei offenen Fehlern gesperrt und nennt die Gründe. Ablehnen: „Sonstiges" macht die Erläuterung zur Pflicht (Browser blockt leer), Ablehnung mit „Inhalt fehlerhaft" wird mit Grund, Text und Zeit angezeigt. Quittieren setzt Zeitstempel und senkt den Zähler.
+- Listenfilter: „nur mit Fehlerbefunden" (`?fehler=1`) blendet den freigegebenen Beleg aus; `?status=rejected` zeigt nur a2. Die Embed-Syntax des Fehlerfilters läuft damit gegen echtes PostgREST.
+- Light/Dark, Hover, Fokusring gesehen.
+- Auffällig, nicht geändert: `po_over_invoiced` erscheint je betroffener Position einmal mit identischem Text, ohne Positionsangabe — im Abgleich darüber ist es der Zeile zugeordnet.
 

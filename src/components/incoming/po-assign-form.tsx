@@ -29,7 +29,11 @@ export function PoAssignForm({
       <input type="hidden" name="invoiceId" value={invoiceId} />
       <label className="flex min-w-60 flex-col gap-1">
         <span className="text-muted-foreground text-xs">Bestellung</span>
+        {/* key: React setzt das Formular nach der Action auf den Standardwert
+            beim Mounten zurueck — ohne Neuaufbau stuende hier wieder die alte
+            Bestellung, und ein zweiter Klick ordnete sie still erneut zu. */}
         <select
+          key={currentId ?? ""}
           name="purchaseOrderId"
           defaultValue={currentId ?? ""}
           className="border-border bg-surface-1 hover:border-border-hover h-8 rounded-lg border px-2 transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"

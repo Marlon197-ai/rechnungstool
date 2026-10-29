@@ -13,6 +13,15 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-29 — Visual Loop und Browser-E2E für den Eingang (Spec 18, 20, 21)
+- **Durchgeführt:** gegen den lokalen Stack von Null, im Browser angemeldet über einen einmaligen Magic-Link der Admin-API (das E2E-Passwort lief weder durch Shell noch durch den Browser). Fünf XRechnungen aus dem UBL-Fixture abgeleitet (korrekt, Summe manipuliert, ohne Steuernummer, gleiche Nummer, andere Bestellung), zwei Bestell-CSVs (gültig, fehlerhaft), zwei getarnte Fehlerdateien. Durchlauf je Spec im Debrief.
+- **Behoben:**
+  - `po-assign-form.tsx` und `datev-settings-form.tsx`: Nach dem Speichern zeigte das `<select>` den Wert vom Seitenaufruf — React setzt das Formular nach der Action zurück und übernimmt bei `<select>` keinen geänderten `defaultValue`. Ein zweiter Klick ordnete still die alte Bestellung zu bzw. schrieb den alten Kontenrahmen zurück (SKR04 in der DB, SKR03 angezeigt). `key` auf den gespeicherten Wert baut das Feld neu auf.
+  - Detailseite: Einzelpreis mit Bezugsmenge (BT-149), wie im Abgleich.
+  - 415-Meldung von `upload.ts` nannte nur ZUGFeRD-PDFs; seit Spec 19 ist jedes PDF erlaubt.
+- **Verifiziert:** 34/34 SQL-Tests (Stack von Null, 64 Migrationen); Browser: Upload-Stufen, 409, 415 ohne verwaisten Job, alle Prüfszenarien, Freigabe/Ablehnung/Quittieren, Filter, CSV-Import samt Idempotenz, Abgleich mit/ohne Abweichung, manuelle Zuordnung und Lösen, RLS (Konto B: 404), Logout (lokales Auth-Cookie entfernt, `/eingang` → `/login`, API 401), Light/Dark, Hover, Fokus. Beide `<select>`-Korrekturen im Browser in beide Richtungen gegengeprüft. `npm test` 589, typecheck, lint, build nach `rm -rf .next`.
+- **Offen:** Session-Refresh nach Ablauf (Token-Laufzeit lokal 3600 s) weiter nicht von Hand geprüft. Toleranz-Formular verliert eine ungültige Eingabe nach der Fehlermeldung (nichts falsch gespeichert). Visual Loop von Spec 22.
+
 ## 2026-10-28 — Review 02.10.2026: Befunde B2–B5, N1–N4 behoben; Auth ohne Roundtrip
 - **Gebaut:**
   - B2: Worker begrenzt Seiten auf 8 MP / 8192 px, jeder Renderfehler wird `RenderError`; Claim zählt abgelaufene Leases, ab dem dritten Abbruch `failed` (Migration `20261027090000`).
