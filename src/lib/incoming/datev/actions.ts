@@ -14,7 +14,16 @@ import { MANUAL_BOOKING_REASONS, type ManualBookingReason } from "@/lib/incoming
  * validiert, damit der Nutzer eine lesbare Meldung bekommt.
  */
 
-export type DatevActionState = { status: "idle" | "success" | "error"; message: string | null };
+export type DatevActionState = {
+  status: "idle" | "success" | "error";
+  message: string | null;
+  /**
+   * Die eingereichten Rohwerte, nur im Fehlerfall gesetzt. React setzt das
+   * Formular nach der Action zurueck — ohne sie waeren alle Eingaben nach
+   * einem einzigen Validierungsfehler weg (wie `ProfileFormState.values`).
+   */
+  values?: Record<string, string>;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,15 +65,16 @@ export async function saveDatevSettings(_prev: DatevActionState, formData: FormD
   const ctx = await context();
   if ("status" in ctx) return ctx;
 
-  const parsed = datevSettingsSchema.safeParse({
+  const raw = {
     consultantNumber: text(formData, "consultantNumber"),
     clientNumber: text(formData, "clientNumber"),
     fiscalYearStart: text(formData, "fiscalYearStart"),
     glAccountLength: text(formData, "glAccountLength"),
     chartOfAccounts: text(formData, "chartOfAccounts"),
-  });
+  };
+  const parsed = datevSettingsSchema.safeParse(raw);
   if (!parsed.success) {
-    return { status: "error", message: parsed.error.issues[0]?.message ?? "Bitte die Angaben prüfen." };
+    return { status: "error", message: parsed.error.issues[0]?.message ?? "Bitte die Angaben prüfen.", values: raw };
   }
 
   const { error } = await ctx.supabase.from("datev_settings").upsert(
@@ -78,10 +88,15 @@ export async function saveDatevSettings(_prev: DatevActionState, formData: FormD
     },
     { onConflict: "organization_id" },
   );
-  if (error) return { status: "error", message: "Die Einstellungen ließen sich nicht speichern." };
+  if (error) return { status: "error", message: "Die Einstellungen ließen sich nicht speichern.", values: raw };
 
   refresh();
   return { status: "success", message: "DATEV-Einstellungen gespeichert." };
+}
+
+/** Eingereichte Kontonummern, unveraendert — fuer die Vorbelegung nach einem Fehler. */
+function accountValues(formData: FormData): Record<string, string> {
+  return { creditorAccount: text(formData, "creditorAccount"), expenseAccount: text(formData, "expenseAccount") };
 }
 
 /** Standard-Kontierung eines Lieferanten. Beide Konten sind Pflicht. */
@@ -95,7 +110,11 @@ export async function saveSupplierAccounts(_prev: DatevActionState, formData: Fo
   const creditor = optionalAccount(formData, "creditorAccount");
   const expense = optionalAccount(formData, "expenseAccount");
   if (!creditor || !expense) {
-    return { status: "error", message: "Bitte Kreditoren- und Aufwandskonto angeben (nur Ziffern, höchstens 9)." };
+    return {
+      status: "error",
+      message: "Bitte Kreditoren- und Aufwandskonto angeben (nur Ziffern, höchstens 9).",
+      values: accountValues(formData),
+    };
   }
 
   const { error } = await ctx.supabase.from("supplier_accounts").upsert(
@@ -107,7 +126,9 @@ export async function saveSupplierAccounts(_prev: DatevActionState, formData: Fo
     },
     { onConflict: "supplier_id" },
   );
-  if (error) return { status: "error", message: "Die Kontierung des Lieferanten ließ sich nicht speichern." };
+  if (error) {
+    return { status: "error", message: "Die Kontierung des Lieferanten ließ sich nicht speichern.", values: accountValues(formData) };
+  }
 
   refresh();
   return { status: "success", message: "Standard-Kontierung des Lieferanten gespeichert." };
@@ -127,7 +148,7 @@ export async function saveInvoiceAccounts(_prev: DatevActionState, formData: For
   const creditor = optionalAccount(formData, "creditorAccount");
   const expense = optionalAccount(formData, "expenseAccount");
   if (creditor === undefined || expense === undefined) {
-    return { status: "error", message: "Kontonummern bestehen nur aus Ziffern (höchstens 9)." };
+    return { status: "error", message: "Kontonummern bestehen nur aus Ziffern (höchstens 9).", values: accountValues(formData) };
   }
 
   if (creditor === null && expense === null) {
@@ -150,7 +171,7 @@ export async function saveInvoiceAccounts(_prev: DatevActionState, formData: For
     },
     { onConflict: "incoming_invoice_id" },
   );
-  if (error) return { status: "error", message: guardMessage(error.message) };
+  if (error) return { status: "error", message: guardMessage(error.message), values: accountValues(formData) };
 
   refresh();
   return { status: "success", message: "Kontierung dieser Rechnung gespeichert." };
