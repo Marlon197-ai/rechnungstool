@@ -127,9 +127,9 @@ Spec 22 verlangt Header, Felder, Kodierung, Belegverknüpfung und Steuerschlüss
 
 ### Offen
 1. ~~Formatquelle~~ — erledigt 16.10.2026 (siehe Nachtrag A1).
-2. **Steuerschlüssel-Tabelle** ist befüllt, die **Abstimmung mit dem Steuerberater** steht aus. Danach `reconciled: true`.
+2. **Steuerschlüssel-Tabelle** ist befüllt, die **Abstimmung mit dem Steuerberater** steht aus. Danach `reconciled: true`. Stand 29.10.2026: Es gibt noch keine Kanzlei. Die Fragen an sie stehen fertig in `references/runbooks/datev-importprobe.md`.
 3. ~~Wertebereiche~~ — erledigt 16.10.2026 (Migration `20261016090000`).
-4. **Import-Probe** in einer DATEV-Testumgebung oder beim Steuerberater. Danach `importVerified: true`. Zu klären: BU-Schlüssel dreistellig oder vierstellig, CP1252 oder UTF-8.
+4. **Import-Probe** in einer DATEV-Testumgebung oder beim Steuerberater. Danach `importVerified: true`. Zu klären: BU-Schlüssel dreistellig oder vierstellig, CP1252 oder UTF-8. Seit 29.10.2026 gibt es dafür eine Datei: `tools/datev-probepaket.ts` baut das Paket über `assembleDatevPackage`, also mit demselben Code wie der Export, ohne Lauf und ohne Statusänderung. Mit `--berater`/`--mandant` geht die Probe in einen Test-Mandanten. Ablauf und Freigabe stehen im Runbook.
 5. ~~Visual Verification Loop~~ — erledigt 29.10.2026, siehe Nachtrag unten. Offen bleibt nur die **befüllte Laufliste**: Solange der Export gesperrt ist, entsteht kein Lauf, und einen per SQL vorzutäuschen hieße, Append-only- und Reservierungs-Trigger auszuhebeln. Nachholen mit der ersten Import-Probe.
 6. Nebenbefund: `checks/calc.ts` und `checks/mandatory.ts` verweisen auf „guidelines 029“, den Eintrag gibt es nicht. DATEV steht deshalb als 030.
 

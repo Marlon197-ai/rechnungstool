@@ -13,6 +13,20 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-29 — DATEV: Probe-Paket für die Import-Probe (Spec 22) 🚧
+- **Anlass:** Die Freigabe des Exports hängt an Abstimmung und Import-Probe durch eine Kanzlei. Eine Kanzlei gibt es noch nicht, und eine Datei für die Probe gab es bisher auch nicht.
+- **Gebaut:**
+  - `assembleDatevPackage` in `run.ts`: Der Paketbau aus `runDatevExport` ist herausgezogen, ohne Verhaltensänderung. Export und Probe nutzen ihn gemeinsam, die Probe bekommt also dieselben Bytes wie der Export.
+  - `tools/datev-probepaket.ts`: Runbook-Werkzeug mit Service-Role. Es schreibt zuerst die Protokollzeile, baut das ZIP nur lokal, legt keinen Lauf an und setzt keinen Status. `--berater`/`--mandant` gehen nur zusammen und leiten in einen Test-Mandanten um. Eine vorhandene Datei wird nicht überschrieben.
+  - Runbook `references/runbooks/datev-importprobe.md`: Ablauf, neun Fragen an die Kanzlei, Kriterium „ohne Nacharbeit“, Schritte zur Freigabe.
+- **Verifiziert (lokaler Stack):**
+  - Probe für Konto A: 2 Belege, 3 Dateien. Kopf `EXTF;700;21;Buchungsstapel;13`, 125 Spalten, Buchung `380,80;H;…;70003;6805;401`.
+  - Beide Belege sind byte-gleich mit den geprüften Originalen (SHA-256).
+  - Danach 0 Exportläufe, 0 Pakete im Archiv, Belegstatus unverändert.
+  - Abbruchpfade: halbe Umleitung, Beraternummer 999, vorhandene Datei. Umleitung auf 4711/12345 funktioniert.
+  - typecheck, lint, Tests und Build siehe PR.
+- **Offen:** Kanzlei für Abstimmung (`reconciled`) und Import-Probe (`importVerified`). Bis dahin bleibt der Export gesperrt.
+
 ## 2026-10-29 — Storage-Schritt der DSGVO-Löschung, Eingangsbelege bleiben (Spec 14) ✅
 - **Befund (GoBD, hoch), gefunden vor dem `--apply`-Lauf:** `private.execute_due_deletions()` kannte nur `import_jobs.invoice_id`. Für Eingangsbelege (Spec 17/18) hat es deshalb deren **Originaldatei** zur physischen Löschung vorgemerkt und den Import-Job gelöscht. Gemessen lokal: 7 von 7 Originalen, darunter 3 freigegebene. Die Gegenprobe in `tools/purge-storage.ts` sah nur Artefakte von Ausgangsrechnungen.
 - **Behoben:**
