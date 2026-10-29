@@ -115,7 +115,7 @@ abschließen willst.
 `FINALIZE_GATE_SECRET` läuft (`! FINALIZE_GATE_SECRET=<wert> npm run dev`), und
 `E2E_PASSWORD` in der `.env`. Den Lauf selbst und die Auswertung übernehme ich.
 
-**Entscheidung:** _offen_
+**Entscheidung:** erledigt am 29.10.2026, ohne dass eine der vier Optionen nötig wurde. Mit dem lokalen Stack gibt es einen fünften Weg: Der Lauf ging gegen eine Datenbank, die `supabase db reset` wieder leert. Gate-Secret und Testpasswort setzt das Startskript lokal, ohne dass ein Wert durch Shell oder Transkript läuft. Ergebnis grün, Spec 13 ✅. Details stehen im Nachtrag der Spec.
 
 ---
 

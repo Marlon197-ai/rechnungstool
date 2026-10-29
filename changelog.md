@@ -13,6 +13,14 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-29 — E2E PDF-only gegen den lokalen Stack (Spec 13) ✅
+- **Durchgeführt:** `scripts/e2e-pdf-only.ts` gegen den lokalen Stack. Das Gate-Secret kommt aus dem Startskript, das Passwort der Testkonten wird je Lauf zufällig über die Admin-API gesetzt. Kein Wert lief durch Shell oder Transkript, und die festgeschriebenen Belege leert `supabase db reset` wieder. Damit ist S5 aus `Umsetzung.md` ohne Belege in der Entwicklungsinstanz erledigt.
+- **Geschärft:**
+  - **Fall 1** (fehlende Pflichtangabe) ließ Straße, PLZ und Ort weg und scheiterte so schon an der EN-16931-Vorprüfung. Der § 14-Check lief nie. Jetzt fehlt nur die Straße, und `pflichtangaben` muss sie melden.
+  - **Fall 3** (kein stiller Bypass) scheiterte mangels Leitweg-ID vor KoSIT und galt trotzdem als grün. Jetzt ist BT-10 gesetzt, und eine KoSIT-Prüfung muss fehlschlagen.
+- **Verifiziert:** `SPEC-13-E2E GRÜN`, 49 Prüfungen. Die Nummern 0009, 0010 und 0011 folgen lückenlos auf 0008, die drei abgewiesenen Versuche haben also keine Nummer verbrannt. Geprüft sind außerdem: ein PDF ohne Anhangspur im Storage, XML-Download 404, fremder Mandant 404, Storno erbt `pdf_only`, ZIP nur mit PDF, Umsatz +3 bzw. +200, `output_mode` unveränderbar. Die Detailansicht des festgeschriebenen Belegs ist in Light und Dark im Browser geprüft. `tsc` und `eslint` des Skripts: 0.
+- **Beobachtung:** Bei mehreren fehlenden Angaben nennt die erste Meldung nur die der Generator-Vorprüfung. Die Straße folgt erst beim nächsten Versuch.
+
 ## 2026-10-29 — Visual Loop DATEV-Export (Spec 22)
 - **Durchgeführt:** lokaler Stack, Konto B (leer, ohne Einstellungen) und Konto A mit drei freigegebenen Belegen (19 %, 7 %, steuerfrei). Einstellungen, Kontierung (Standard und Abweichung), Vorschau mit Summen und Ausschlüssen, Sperre, „Außerhalb des Exports gebucht", Light/Dark, Fokus. Details im Nachtrag von Spec 22.
 - **Behoben:** Nach einem Validierungsfehler setzte React die Formulare zurück — DATEV-Einstellungen, Kontierung und Toleranzen verloren die Eingaben. `DatevActionState`/`IncomingActionState` tragen im Fehlerfall die Rohwerte (`values`), die Formulare belegen daraus vor (Muster aus `ProfileFormState`).

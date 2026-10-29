@@ -274,15 +274,19 @@ async function main(): Promise<void> {
 
   console.log("0 — Entwuerfe");
   const pdfOkId = await insertDraft("pdf-only gueltig", baseDraft());
+  // Nur die Strasse fehlt: EN 16931 verlangt sie nicht (BT-50 ist optional),
+  // § 14 UStG schon. Fehlten auch PLZ oder Ort, braeche bereits die
+  // Profilpruefung des Generators ab, und der Pflichtangaben-Check — der Ersatz
+  // fuer KoSIT, um den es hier geht — liefe gar nicht erst.
   const pdfIncompleteId = await insertDraft(
-    "pdf-only ohne Empfaengeranschrift",
+    "pdf-only ohne Strasse des Empfaengers",
     baseDraft({
       buyer: {
         name: "Privatkunde Meyer",
         addressLine1: null,
         addressLine2: null,
-        postalCode: null,
-        city: null,
+        postalCode: "34117",
+        city: "Kassel",
         countryCode: "DE",
         vatId: null,
         email: "meyer@example.test",
@@ -295,11 +299,14 @@ async function main(): Promise<void> {
     smallBusinessDraft(null),
   );
   // Der Gegenbeleg zum Bypass-Test: E-Rechnung ohne Kaeufer-E-Mail (BT-49) —
-  // der Fall, an dem KoSIT nachweislich haengenbleibt (Spec 07).
+  // der Fall, an dem KoSIT nachweislich haengenbleibt (Spec 07). Die Leitweg-ID
+  // (BT-10) ist gesetzt, sonst braeche schon die Profilpruefung des Generators
+  // ab und KoSIT kaeme nie an die Reihe.
   const erechnungKaputtId = await insertDraft(
     "e-rechnung ohne BT-49",
     baseDraft({
       outputMode: "erechnung",
+      buyerReference: "04011000-12345-34",
       buyer: {
         name: "Kunden AG",
         addressLine1: "Hauptstraße 1",
@@ -351,10 +358,9 @@ async function main(): Promise<void> {
   check("status blocked", incompleteJson?.status === "blocked", String(incompleteJson?.status));
   const incompleteMessages = messagesOf(incompleteJson);
   check(
-    "Fehlende Felder benannt",
-    /Straße des Empfängers/.test(incompleteMessages) &&
-      /PLZ des Empfängers/.test(incompleteMessages) &&
-      /Ort des Empfängers/.test(incompleteMessages),
+    "Pflichtangaben-Check meldet die Strasse",
+    (incompleteJson?.validations ?? []).some((v) => v.engine === "pflichtangaben" && v.valid === false) &&
+      /Straße des Empfängers/.test(incompleteMessages),
     incompleteMessages.slice(0, 300),
   );
 
@@ -382,9 +388,11 @@ async function main(): Promise<void> {
   const bypass = await post(`/api/invoices/${erechnungKaputtId}/finalize`, a.cookie);
   const bypassJson = bypass.json as FinalizeResponse;
   check("HTTP 422", bypass.status === 422, `HTTP ${bypass.status}`);
+  // Am Werkzeug festgemacht, nicht am Wortlaut: Die Meldung einer vorgelagerten
+  // Pruefung kann dieselben Stichworte tragen, ohne dass KoSIT je lief.
   check(
     "KoSIT weist ab",
-    /electronic address|BR-DE|KoSIT|XRechnung/i.test(messagesOf(bypassJson)),
+    (bypassJson?.validations ?? []).some((v) => v.engine === "kosit" && v.valid === false),
     messagesOf(bypassJson).slice(0, 300),
   );
   if (bypassJson?.validations?.length) await dumpReports("bypass", bypassJson.validations);
