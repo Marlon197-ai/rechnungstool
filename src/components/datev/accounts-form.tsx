@@ -30,6 +30,8 @@ export function AccountsForm({
     mode === "supplier" ? saveSupplierAccounts : saveInvoiceAccounts,
     INITIAL,
   );
+  // Nach einem Fehler die eingereichten Werte, sonst der gespeicherte Stand.
+  const valueOf = (name: keyof Accounts) => state.values?.[name] ?? values?.[name] ?? "";
 
   return (
     <form action={formAction} className="flex flex-col gap-3">
@@ -40,7 +42,7 @@ export function AccountsForm({
           <Input
             name="creditorAccount"
             inputMode="numeric"
-            defaultValue={values?.creditorAccount ?? ""}
+            defaultValue={valueOf("creditorAccount")}
             placeholder={placeholder?.creditorAccount ?? undefined}
             required={mode === "supplier"}
           />
@@ -50,7 +52,7 @@ export function AccountsForm({
           <Input
             name="expenseAccount"
             inputMode="numeric"
-            defaultValue={values?.expenseAccount ?? ""}
+            defaultValue={valueOf("expenseAccount")}
             placeholder={placeholder?.expenseAccount ?? undefined}
             required={mode === "supplier"}
           />

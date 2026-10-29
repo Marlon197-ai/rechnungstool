@@ -13,6 +13,12 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-29 — Visual Loop DATEV-Export (Spec 22)
+- **Durchgeführt:** lokaler Stack, Konto B (leer, ohne Einstellungen) und Konto A mit drei freigegebenen Belegen (19 %, 7 %, steuerfrei). Einstellungen, Kontierung (Standard und Abweichung), Vorschau mit Summen und Ausschlüssen, Sperre, „Außerhalb des Exports gebucht", Light/Dark, Fokus. Details im Nachtrag von Spec 22.
+- **Behoben:** Nach einem Validierungsfehler setzte React die Formulare zurück — DATEV-Einstellungen, Kontierung und Toleranzen verloren die Eingaben. `DatevActionState`/`IncomingActionState` tragen im Fehlerfall die Rohwerte (`values`), die Formulare belegen daraus vor (Muster aus `ProfileFormState`).
+- **Verifiziert:** Im Browser je Formular Fehler → Eingaben bleiben, Korrektur → gespeicherter Stand. Export-API mit Sitzung trotz Sperre → 503, kein Lauf, Status unverändert (DB geprüft). `npm test` 589, typecheck, lint, build nach `rm -rf .next`.
+- **Offen:** befüllte Laufliste (kein Lauf möglich, solange der Export gesperrt ist; nicht per SQL vorgetäuscht). Freigabe des Exports hängt weiter an Steuerberater und Import-Probe.
+
 ## 2026-10-29 — Visual Loop und Browser-E2E für den Eingang (Spec 18, 20, 21)
 - **Durchgeführt:** gegen den lokalen Stack von Null, im Browser angemeldet über einen einmaligen Magic-Link der Admin-API (das E2E-Passwort lief weder durch Shell noch durch den Browser). Fünf XRechnungen aus dem UBL-Fixture abgeleitet (korrekt, Summe manipuliert, ohne Steuernummer, gleiche Nummer, andere Bestellung), zwei Bestell-CSVs (gültig, fehlerhaft), zwei getarnte Fehlerdateien. Durchlauf je Spec im Debrief.
 - **Behoben:**

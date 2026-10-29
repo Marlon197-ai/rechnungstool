@@ -115,7 +115,7 @@ Lokaler Stack, im Browser:
 - **Abgleich ohne Abweichung:** a1 → PO-4711 über Bestellnummer, Positionen über Artikelnummer und BT-132, „Passt zur Bestellung". Nach der Freigabe springt PO-4711 auf „Vollständig berechnet".
 - **Abgleich mit Abweichung:** a5 → PO-4712, Preis 100,00 € gegen 80,00 € (`po_price_deviation`), 200 gegen 100 Stück (`po_over_invoiced`), je Zeile markiert.
 - **Manuell zuordnen und lösen:** a5 → PO-4711 („manuell zugeordnet", Prüfung neu, Preiswarnung entfällt), zurück auf PO-4712, dann „Keine Bestellung".
-- **Toleranzen:** 2,5 % gespeichert; ungültiger Wert → Fehlermeldung, das Feld zeigt danach wieder den gespeicherten Wert (Eingabe weg — unschön, aber nichts falsch gespeichert).
+- **Toleranzen:** 2,5 % gespeichert; ungültiger Wert → Fehlermeldung. Die Eingabe ging dabei zunächst verloren — im Visual Loop von Spec 22 behoben (Rohwerte im Fehlerfall zurück).
 - Light/Dark gesehen.
 - **Bug gefunden und behoben:** Nach „Zuordnung übernehmen" zeigte die Auswahl wieder die *alte* Bestellung — React setzt das Formular nach der Action zurück, und bei `<select>` übernimmt es einen geänderten `defaultValue` nicht. Ein zweiter Klick hätte still die alte Bestellung zugeordnet. `po-assign-form.tsx`: `key={currentId}` baut das Feld neu auf. Derselbe Fehler steckte in `datev-settings-form.tsx` (Spec 22, Kontenrahmen): gespeichert SKR04, angezeigt SKR03, das nächste Speichern hätte SKR03 zurückgeschrieben — in der DB belegt, gleich behoben, beide Richtungen im Browser gegengeprüft. `<input>` ist nicht betroffen (Toleranzen geprüft).
 

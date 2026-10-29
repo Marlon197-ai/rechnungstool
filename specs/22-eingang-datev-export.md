@@ -130,5 +130,14 @@ Spec 22 verlangt Header, Felder, Kodierung, Belegverknüpfung und Steuerschlüss
 2. **Steuerschlüssel-Tabelle** ist befüllt, die **Abstimmung mit dem Steuerberater** steht aus. Danach `reconciled: true`.
 3. ~~Wertebereiche~~ — erledigt 16.10.2026 (Migration `20261016090000`).
 4. **Import-Probe** in einer DATEV-Testumgebung oder beim Steuerberater. Danach `importVerified: true`. Zu klären: BU-Schlüssel dreistellig oder vierstellig, CP1252 oder UTF-8.
-5. **Visual Verification Loop** (Einstellungen, Vorschau leer und mit Ausschlüssen, Laufliste, Light/Dark). Noch offen. Am 29.10.2026 beim Visual Loop von Spec 21 nebenbei gefunden und behoben: Nach dem Speichern zeigte der Kontenrahmen wieder den Wert vom Seitenaufruf, das nächste Speichern hätte ihn still zurückgeschrieben (`datev-settings-form.tsx`, Details in Spec 21).
+5. ~~Visual Verification Loop~~ — erledigt 29.10.2026, siehe Nachtrag unten. Offen bleibt nur die **befüllte Laufliste**: Solange der Export gesperrt ist, entsteht kein Lauf, und einen per SQL vorzutäuschen hieße, Append-only- und Reservierungs-Trigger auszuhebeln. Nachholen mit der ersten Import-Probe.
 6. Nebenbefund: `checks/calc.ts` und `checks/mandatory.ts` verweisen auf „guidelines 029“, den Eintrag gibt es nicht. DATEV steht deshalb als 030.
+
+### Nachtrag 29.10.2026 — Visual Verification Loop
+Lokaler Stack, im Browser, Light und Dark:
+- **Konto ohne Belege und ohne Einstellungen** (`import-b@`): beide Sperrhinweise („Einstellungen fehlen", „Format noch nicht freigegeben"), Leerzustand der Vorschau, „Noch kein Exportlauf".
+- **Einstellungen:** Beraternummer 999 → „Beraternummer liegt zwischen 1001 und 9999999"; korrigiert → gespeichert. Mandanten getrennt (A und B je eigene Werte).
+- **Vorschau mit Ausschlüssen** (`import-a@`): freigegebener Beleg ohne Konten → „Kontierung fehlt"; nach Standard-Kontierung des Lieferanten bzw. Abweichung der Rechnung exportierbar. Summen je Satz: S 19 % 320,00 / 60,80 / 380,80 €, S 7 % 320,00 / 22,40 / 342,40 €. Steuerfreier Beleg (E, 0 %, § 4 Nr. 14) → „Kein abgestimmter Steuerschlüssel" — nicht geraten.
+- **Sperre:** Button und Auswahl gesperrt mit Grund. `POST /api/incoming/datev-export` direkt mit der Sitzung → 503 `format_unavailable`, kein Lauf, alle Belege bleiben `approved`.
+- **Außerhalb des Exports gebucht:** Grund und Notiz Pflicht; danach verschwindet der Beleg aus der Vorschau, die Detailseite zeigt Grund, Notiz und Zeit, die Kontierung ist nicht mehr bearbeitbar.
+- **Behoben:** Nach einem Validierungsfehler leerte React das Formular — in den DATEV-Einstellungen alle Felder, in der Kontierung beide Konten (und in den Toleranzen von Spec 21 die Eingabe). Die Actions geben die Rohwerte im Fehlerfall zurück (`values`, wie `ProfileFormState.values`), die Formulare belegen daraus vor. Im Browser gegengeprüft: Eingaben bleiben stehen, nach dem Speichern gilt der gespeicherte Stand.

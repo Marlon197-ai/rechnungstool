@@ -13,7 +13,12 @@ import { REJECTION_REASONS, type RejectionReason } from "@/lib/incoming/labels";
 import { reviewPayload, reviewToInvoice, reviewValuesSchema, type ReviewErrors } from "@/lib/incoming/review";
 import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
 
-export type IncomingActionState = { status: "idle" | "success" | "error"; message: string | null };
+export type IncomingActionState = {
+  status: "idle" | "success" | "error";
+  message: string | null;
+  /** Eingereichte Rohwerte im Fehlerfall — React setzt das Formular nach der Action zurueck. */
+  values?: Record<string, string>;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -273,6 +278,12 @@ export async function updatePurchaseOrderTolerances(
   const ctx = await context();
   if ("status" in ctx) return ctx;
 
+  const raw = Object.fromEntries(
+    ["priceRelative", "priceAbsolute", "quantityRelative"].map((field) => {
+      const value = formData.get(field);
+      return [field, typeof value === "string" ? value : ""];
+    }),
+  );
   const priceRelative = toleranceValue(formData, "priceRelative", "100");
   const priceAbsolute = toleranceValue(formData, "priceAbsolute", "1000000");
   const quantityRelative = toleranceValue(formData, "quantityRelative", "100");
@@ -281,10 +292,11 @@ export async function updatePurchaseOrderTolerances(
     return {
       status: "error",
       message: "Bitte gültige Werte eingeben: Prozent zwischen 0 und 100, Betrag zwischen 0 und 1.000.000 €.",
+      values: raw,
     };
   }
   if ((priceAbsolute.split(".")[1] ?? "").length > 2) {
-    return { status: "error", message: "Der Betrag hat höchstens zwei Nachkommastellen." };
+    return { status: "error", message: "Der Betrag hat höchstens zwei Nachkommastellen.", values: raw };
   }
 
   const { error } = await ctx.supabase.from("purchase_order_tolerances").upsert(
@@ -297,7 +309,7 @@ export async function updatePurchaseOrderTolerances(
     { onConflict: "organization_id" },
   );
 
-  if (error) return { status: "error", message: "Die Toleranzen ließen sich nicht speichern." };
+  if (error) return { status: "error", message: "Die Toleranzen ließen sich nicht speichern.", values: raw };
 
   refresh();
   return { status: "success", message: "Toleranzen gespeichert. Sie gelten ab der nächsten Prüfung." };
