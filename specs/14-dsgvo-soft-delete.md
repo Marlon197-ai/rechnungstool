@@ -1,6 +1,6 @@
 # 14 — DSGVO Soft-Delete & Admin-Pfad
 
-**Status:** 🚧 — **Review 05.09.2026:** sieben Befunde (S1–S7), alle am selben Tag behoben und gegen die laufende Datenbank belegt. Offen bleibt unverändert allein der `--apply`-Lauf von `tools/purge-storage.ts` (fehlender Service-Role-Key in dieser Umgebung) — seit dem Review immerhin nicht mehr unbemerkt, siehe S4. Nachlese am Ende.
+**Status:** ✅ — **29.10.2026:** `--apply`-Lauf gegen den lokalen Stack gefahren. Dabei wurde ein GoBD-Befund gefunden und behoben: Der Löschlauf merkte die Originale von Eingangsbelegen vor. Siehe Nachtrag am Ende. Die Migration steht für die Entwicklungsinstanz noch aus. — **Review 05.09.2026:** sieben Befunde (S1–S7), alle am selben Tag behoben und gegen die laufende Datenbank belegt. Offen bleibt unverändert allein der `--apply`-Lauf von `tools/purge-storage.ts` (fehlender Service-Role-Key in dieser Umgebung) — seit dem Review immerhin nicht mehr unbemerkt, siehe S4. Nachlese am Ende.
 
 ## Ziel
 Nach diesem Paket kann ein Nutzer sein Konto selbst löschen lassen, ohne dass die App eine ihrer beiden gesetzlichen Pflichten bricht. Der Antrag läuft in der App, sperrt das Konto sofort und wird nach **30 Tagen Karenz** automatisch ausgeführt: personenbezogene Stammdaten werden anonymisiert, Daten ohne Aufbewahrungspflicht (Entwürfe, Import-Jobs, deren Quelldateien) werden **hart gelöscht**, finalisierte Rechnungen und ihre Artefakte bleiben **10 Jahre unverändert** liegen (Guideline 015). Der `auth.users`-Eintrag wird anonymisiert und gesperrt, **nicht gelöscht** — sonst greift keine RLS-Policy mehr und die aufbewahrungspflichtigen Daten wären für niemanden mehr erreichbar. Für den Prüfungsfall gibt es ein versioniertes Runbook, dessen Zugriffe zwingend in einem append-only Protokoll landen.
@@ -137,3 +137,26 @@ Gelesen: alle sechs Migrationen, `private.execute_due_deletions()`, `proxy.ts` s
 **Offen (Spec bleibt 🚧):** Der `--apply`-Lauf von `tools/purge-storage.ts` ist nicht gefahren, weil in dieser Umgebung kein `SUPABASE_SERVICE_ROLE_KEY` vorliegt. Belegt ist alles davor: `pending_storage_deletions` enthält nach dem Lauf genau den Pfad der gelöschten Import-Quelldatei und **keinen** Artefaktpfad eines aufbewahrten Belegs (Test 9a–9c, dazu der geübte Fall). Was fehlt, ist der Nachweis, dass die Objekte danach wirklich aus dem Bucket verschwinden. Ein Lauf mit gesetztem Key schließt das.
 
 **Nachträge, die dieses Paket nicht mehr braucht:** guidelines **020** stand bereits geschrieben, 015 trug den Verweis „präzisiert durch 020" samt der Korrektur `accounts` → `organizations` — Task 8 war beim Beginn schon erledigt.
+
+## Nachtrag — `--apply`-Lauf am 29.10.2026, Befund Eingangsbelege
+
+**Gegen den lokalen Stack.** Den Service-Role-Key reicht das lokale Startskript als Prozessvariable an das Werkzeug, er lief nicht durch Shell oder Transkript. Antragsteller war Konto A mit 11 festgeschriebenen Belegen und 7 Eingangsbelegen aus dem Visual Loop von Spec 18–21. Dazu kam ein Ausgangs-Import ohne Beleg, damit die Arbeitsliste etwas Löschbares enthält.
+
+**Befund (GoBD, hoch), vor dem Lauf gefunden.** `private.execute_due_deletions()` kannte nur `import_jobs.invoice_id`. Eingangsbelege hängen seit Spec 17/18 über `incoming_invoice_id` an ihrem Job, `invoice_id` ist dort null. Der Lauf hielt deshalb jeden Eingangs-Job für „ohne aufbewahrten Beleg“. B1 merkte das Original (`{org}/imports/{job}/quelle.*`) zur physischen Löschung vor, B2 löschte den Job. Die Zeile in `incoming_invoices` blieb ohne ihr Original stehen. `source_snapshot` ist nur die geparste Fassung. Gemessen in einer zurückgerollten Transaktion: `storage_paths_queued: 7`, `import_jobs_deleted: 7`, darunter drei freigegebene Belege. Die Gegenprobe in `tools/purge-storage.ts` sah nur Artefakte von Ausgangsrechnungen, `--apply` hätte die sieben Originale gelöscht. Der Kommentar der Spec-17-Migration („der Löschlauf fasst diese Tabellen folgerichtig nicht an“) stimmte für die Tabellen, aber nicht für die Dateien.
+
+**Behoben:**
+- **Migration `20261029120000_spec14_eingangsbelege_aufbewahren.sql`:** B1 und B2 lassen Jobs mit `incoming_invoice_id` stehen. Der Diff zur Vorfassung besteht aus genau diesen zwei Bedingungen und Kommentaren.
+- **`tools/purge-storage.ts`:** Die Gegenprobe gleicht zusätzlich alle aufbewahrten Quelldateien ab, also von Ausgangs- und Eingangsbelegen. Sie bricht außerdem ab, wenn ein Eingangsbeleg ohne Job dasteht. Das ist die Spur eines Laufs mit der alten Fassung, dessen Original sich nicht mehr zuordnen lässt.
+- **`14-dsgvo-soft-delete.test.sql`:** neue Fixture „Eingangsbeleg mit Original“, Prüfungen 7e und 7f. **Rot gegen die alte Fassung** („FAIL 6c: der Lauf loeschte 2 Import-Jobs statt einem“), grün gegen die neue. Alle 34 SQL-Skripte sind lokal grün.
+
+**Der Lauf:**
+- `execute_due_deletions()` → `import_jobs_deleted: 1`, `storage_paths_queued: 1`. Vorgemerkt ist nur der Testimport.
+- Der Probelauf zeigt genau diesen Pfad. Die Gegenprobe meldet „1 Pfad gegen 11 aufbewahrte Belege und 7 aufbewahrte Quelldateien“.
+- Gegenprobe der Sperre: Ein untergeschobenes Eingangsoriginal bricht auch mit `--apply` ab, nichts wird gelöscht.
+- `--apply` → „1 Objekt entfernt und abgehakt“, „Nachweis: kein vorgemerktes Objekt ist mehr auffindbar“.
+- Bestand im Bucket vorher und nachher: Es fehlt genau die eine Datei. Alle 11 Beleg-PDFs und alle 7 Eingangsoriginale samt Job sind noch da.
+- `deletion_health()` zeigt `storage_open: 0`. In `admin_access_log` stehen alle drei Aufrufe (Probelauf, Gegenprobe, `--apply`).
+
+**Nicht eigens provoziert:** der Abbruch „Eingangsbeleg ohne Job“. Dafür müsste ein Eingangs-Job gelöscht werden, und das ließe sich lokal nur durch Umgehen des Link-Wächters nachstellen. Die Bedingung ist eine reine Mengendifferenz im Code.
+
+**Entwicklungsinstanz:** Nicht betroffen, lesend geprüft. Es gibt einen vollzogenen Antrag, und dessen einziger vorgemerkter Quellpfad liegt in einem Mandanten ohne Eingangsbelege. Kein Eingangsbeleg steht ohne Job da. Die Migration ist dort **noch nicht eingespielt**. Bis dahin vollzieht der nächtliche Lauf einen künftigen Antrag mit der alten Fassung. Die Dateien selbst schützt dann die neue Gegenprobe im Werkzeug.

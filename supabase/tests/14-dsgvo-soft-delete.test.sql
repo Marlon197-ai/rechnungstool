@@ -21,7 +21,7 @@ declare
   ub uuid := 'e2222222-2222-2222-2222-222222222222';
   org_a uuid; org_b uuid;
   inv uuid; storno uuid; entwurf1 uuid; entwurf2 uuid;
-  job_lose uuid; job_beleg uuid; job_fremd uuid;
+  job_lose uuid; job_beleg uuid; job_fremd uuid; job_eingang uuid; eingang uuid;
   antrag uuid; antrag2 uuid;
   v_token text; nummer text;
   cnt int; nrows int; blockiert boolean;
@@ -142,6 +142,20 @@ begin
   insert into public.import_jobs (id, organization_id, status, file_type, source_path, original_filename, invoice_id)
   values (job_beleg, org_a, 'confirmed', 'pdf',
           org_a::text || '/imports/' || job_beleg::text || '/quelle.pdf', 'beleg.pdf', inv);
+
+  -- Ein Eingangsbeleg (Spec 17/18): `invoice_id` ist null, die Verbindung
+  -- laeuft ueber `incoming_invoice_id`, und die Quelldatei ist das Original.
+  insert into public.incoming_invoices (organization_id, source, currency)
+  values (org_a, 'xrechnung_ubl', 'EUR')
+  returning id into eingang;
+  job_eingang := gen_random_uuid();
+  -- Die Verknuepfung setzt sonst nur das Einlesen (guard_import_job_invoice_link).
+  perform set_config('incoming.linking_job', job_eingang::text, true);
+  insert into public.import_jobs
+    (id, organization_id, kind, status, file_type, source_path, original_filename, incoming_invoice_id)
+  values (job_eingang, org_a, 'incoming_invoice', 'extracted', 'xml',
+          org_a::text || '/imports/' || job_eingang::text || '/quelle.xml', 'lieferant.xml', eingang);
+  perform set_config('incoming.linking_job', '', true);
   set local role authenticated;
 
   -- Kontrollgruppe: derselbe Bestand in Kleinformat bei Mandant B.
@@ -443,6 +457,16 @@ begin
   -- Der Import-Job der finalisierten Rechnung bleibt (guidelines 014).
   if not exists (select 1 from public.import_jobs where id = job_beleg) then
     raise exception 'FAIL 7d: die Quelldatei einer aufbewahrten Rechnung wurde mitgeloescht';
+  end if;
+
+  -- Der Eingangsbeleg bleibt samt Job und Original (§ 147 Abs. 1 Nr. 4 AO).
+  -- Bis zum 29.10.2026 loeschte der Lauf diesen Job und merkte die Datei vor.
+  if not exists (select 1 from public.import_jobs where id = job_eingang and incoming_invoice_id = eingang) then
+    raise exception 'FAIL 7e: der Import-Job eines Eingangsbelegs wurde geloescht';
+  end if;
+  if exists (select 1 from public.pending_storage_deletions
+              where object_path = org_a::text || '/imports/' || job_eingang::text || '/quelle.xml') then
+    raise exception 'FAIL 7f: das Original eines Eingangsbelegs steht auf der Loeschliste';
   end if;
 
   -- ==========================================================================

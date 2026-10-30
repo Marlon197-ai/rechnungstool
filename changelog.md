@@ -13,6 +13,20 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-10-29 — Storage-Schritt der DSGVO-Löschung, Eingangsbelege bleiben (Spec 14) ✅
+- **Befund (GoBD, hoch), gefunden vor dem `--apply`-Lauf:** `private.execute_due_deletions()` kannte nur `import_jobs.invoice_id`. Für Eingangsbelege (Spec 17/18) hat es deshalb deren **Originaldatei** zur physischen Löschung vorgemerkt und den Import-Job gelöscht. Gemessen lokal: 7 von 7 Originalen, darunter 3 freigegebene. Die Gegenprobe in `tools/purge-storage.ts` sah nur Artefakte von Ausgangsrechnungen.
+- **Behoben:**
+  - Migration `20261029120000_spec14_eingangsbelege_aufbewahren.sql`: B1 und B2 lassen Jobs mit `incoming_invoice_id` stehen.
+  - `tools/purge-storage.ts`: Die Gegenprobe prüft auch die Quelldateien aufbewahrter Belege und bricht bei einem Eingangsbeleg ohne Job ab.
+  - SQL-Test: Prüfungen 7e und 7f.
+  - Runbook: um die neuen Abbruchbedingungen ergänzt.
+- **Verifiziert:**
+  - SQL-Test rot gegen die alte Fassung, grün gegen die neue. Alle 34 SQL-Skripte sind lokal grün.
+  - `--apply` gegen den lokalen Stack: Genau der vorgemerkte Testimport ist weg, 11 Beleg-PDFs und 7 Eingangsoriginale bleiben, `storage_open: 0`, drei Protokollzeilen.
+  - Ein untergeschobenes Eingangsoriginal bricht auch mit `--apply` ab.
+  - typecheck 0, lint 0, 589 Tests.
+- **Offen:** Die Migration ist auf der Entwicklungsinstanz noch nicht eingespielt. Lesend geprüft: Die Instanz ist nicht betroffen, kein vorgemerktes Eingangsoriginal und kein Eingangsbeleg ohne Job.
+
 ## 2026-10-29 — E2E PDF-only gegen den lokalen Stack (Spec 13) ✅
 - **Durchgeführt:** `scripts/e2e-pdf-only.ts` gegen den lokalen Stack. Das Gate-Secret kommt aus dem Startskript, das Passwort der Testkonten wird je Lauf zufällig über die Admin-API gesetzt. Kein Wert lief durch Shell oder Transkript, und die festgeschriebenen Belege leert `supabase db reset` wieder. Damit ist S5 aus `Umsetzung.md` ohne Belege in der Entwicklungsinstanz erledigt.
 - **Geschärft:**
