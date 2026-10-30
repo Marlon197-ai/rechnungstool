@@ -56,7 +56,7 @@ Specs werden **just-in-time** ausgeschrieben, kurz bevor das Paket dran ist — 
 | Phase | Inhalt | Status |
 |---|---|---|
 | 0 | Projekt-Skeleton (Next.js + Doku-Struktur) | ✅ |
-| — | Supabase-Setup, UI-Theme, MCPs, Ollama (manuell) | ⏳ |
+| — | Supabase-Setup, UI-Theme, MCPs, Ollama (manuell) | ✅ (Status am 30.10.2026 nachgezogen — erledigt längst mit Spec 01–03 und Worker-E2E aus Spec 10) |
 | 1 | Discovery — 4 parallele Recherchen → `references/discovery.md` | ✅ |
 | 2 | Sparringssession auf Basis der Findings | ✅ |
 | 3 | Live-Design-Exploration → `references/design-analysis.md` | ✅ |
