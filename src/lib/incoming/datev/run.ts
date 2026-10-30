@@ -10,7 +10,7 @@ import { buildDatevPackage, type PackageDocument } from "@/lib/incoming/datev/pa
 import { previewExport } from "@/lib/incoming/datev/preview";
 import { getDatevSettings, loadExportCandidates } from "@/lib/incoming/datev/queries";
 import { TAX_KEY_TABLE } from "@/lib/incoming/datev/tax-keys";
-import type { BookingBatchWriter, ExclusionCode, TaxKeyTable } from "@/lib/incoming/datev/types";
+import type { BookingBatchWriter, DatevSettings, ExclusionCode, TaxKeyTable } from "@/lib/incoming/datev/types";
 
 /**
  * Ein DATEV-Exportlauf (Spec 22).
@@ -121,71 +121,13 @@ export async function runDatevExport(
     throw error;
   }
 
-  const candidates = await loadExportCandidates(supabase, organizationId, ids);
-  if (!candidates) return fail(500, "candidates_unavailable", "Die freigegebenen Belege ließen sich nicht laden.");
-
-  const found = new Set(candidates.map((c) => c.input.invoiceId));
-  const missing = ids.filter((id) => !found.has(id));
-  const preview = previewExport(
-    candidates.map((c) => c.input),
-    { chart: settings.chartOfAccounts, taxKeys: deps.taxKeys },
-  );
-
-  if (missing.length > 0 || preview.excluded.length > 0) {
-    return fail(409, "selection_not_exportable", "Nicht jeder gewählte Beleg ist exportierbar. Bitte die Vorschau neu laden.", {
-      excluded: [
-        ...missing.map((invoiceId) => ({ invoiceId, reason: "not_found" as const })),
-        ...preview.excluded.map((e) => ({ invoiceId: e.input.invoiceId, reason: e.reason })),
-      ],
-    });
-  }
-
-  // Belegdateien, unveraendert aus dem Storage. Die Summe wird beim Laden
-  // gezaehlt; ueber der Grenze bricht der Lauf ab, bevor mehr in den Speicher
-  // kommt (Review Spec 22, K1).
-  const documents: PackageDocument[] = [];
-  let totalBytes = 0;
-  for (const candidate of candidates) {
-    if (!candidate.source) return fail(409, "source_missing", "Zu einem Beleg fehlt die Quelldatei.");
-    const { data, error } = await supabase.storage.from(ARTIFACT_BUCKET).download(candidate.source.path);
-    if (error || !data) return fail(502, "storage_unreadable", "Eine Belegdatei ist derzeit nicht abrufbar. Es wurde nichts exportiert.");
-    if (totalBytes + data.size > MAX_EXPORT_BYTES) {
-      return fail(413, "package_too_large", TOO_LARGE_MESSAGE);
-    }
-    const bytes = new Uint8Array(await data.arrayBuffer());
-    totalBytes += bytes.byteLength;
-    // Review Spec 22 (L1): Ins Paket kommt nur die Datei, die geprueft und
-    // gespeichert wurde — gemessen am Fingerabdruck des Belegs, nicht an der
-    // Verknuepfung, ueber die sie gefunden wurde.
-    if (createHash("sha256").update(bytes).digest("hex") !== candidate.source.sha256) {
-      return fail(409, "source_mismatch", "Eine Belegdatei weicht vom geprüften Original ab. Es wurde nichts exportiert.", {
-        excluded: [{ invoiceId: candidate.input.invoiceId, reason: "source_mismatch" }],
-      });
-    }
-    documents.push({
-      invoiceId: candidate.input.invoiceId,
-      documentId: candidate.input.documentId,
-      extension: candidate.source.extension,
-      bytes,
-    });
-  }
-
-  const createdAt = deps.now().toISOString();
-  const pkg = await buildDatevPackage(deps.writer, {
-    settings,
-    bookings: preview.exportable.flatMap((e) => e.bookings),
-    documents,
-    createdAt,
+  const assembled = await assembleDatevPackage(supabase, organizationId, ids, settings, {
+    writer: deps.writer,
+    taxKeys: deps.taxKeys,
+    createdAt: deps.now().toISOString(),
   });
-  if (!pkg.ok) {
-    return fail(422, "package_failed", "Das DATEV-Paket ließ sich nicht vollständig erzeugen. Es wurde nichts exportiert.", {
-      excluded: pkg.failures.map((f) => ({ invoiceId: f.invoiceId, reason: f.code })),
-    });
-  }
-
-  if (pkg.bytes.byteLength > BUCKET_FILE_LIMIT) {
-    return fail(413, "package_too_large", TOO_LARGE_MESSAGE);
-  }
+  if (!assembled.ok) return fail(assembled.status, assembled.code, assembled.error, { excluded: assembled.excluded });
+  const { preview, pkg } = assembled;
 
   await removeOrphanPackages(supabase, organizationId);
 
@@ -240,6 +182,113 @@ export async function runDatevExport(
     durationMs: Date.now() - started,
   });
   return { ok: true, exportId, itemCount: preview.exportable.length };
+}
+
+export type PackageAssembly =
+  | {
+      ok: true;
+      preview: ReturnType<typeof previewExport>;
+      pkg: { bytes: Uint8Array; sha256: string; fileCount: number };
+    }
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      error: string;
+      excluded?: Array<{ invoiceId: string; reason: ExclusionCode | string }>;
+    };
+
+/**
+ * Das Paket eines Laufs bauen, ohne etwas zu schreiben: Auswahl laden,
+ * Ausschluesse pruefen, Belegdateien gegen ihren Fingerabdruck pruefen, Stapel
+ * und ZIP erzeugen.
+ *
+ * Eigene Funktion, damit die Import-Probe (`tools/datev-probepaket.ts`) genau
+ * die Bytes bekommt, die der Export erzeugen wuerde. Eine zweite
+ * Implementierung koennte die Probe bestehen und den Export trotzdem anders
+ * schreiben. Die Freigabe prueft sie **nicht** — das bleibt Sache des Aufrufers.
+ */
+export async function assembleDatevPackage(
+  supabase: Supabase,
+  organizationId: string,
+  ids: readonly string[],
+  settings: DatevSettings,
+  deps: { writer: BookingBatchWriter; taxKeys: TaxKeyTable; createdAt: string },
+): Promise<PackageAssembly> {
+  const fail = (
+    status: number,
+    code: string,
+    error: string,
+    excluded?: Array<{ invoiceId: string; reason: ExclusionCode | string }>,
+  ): PackageAssembly => ({ ok: false, status, code, error, excluded });
+
+  const candidates = await loadExportCandidates(supabase, organizationId, ids);
+  if (!candidates) return fail(500, "candidates_unavailable", "Die freigegebenen Belege ließen sich nicht laden.");
+
+  const found = new Set(candidates.map((c) => c.input.invoiceId));
+  const missing = ids.filter((id) => !found.has(id));
+  const preview = previewExport(
+    candidates.map((c) => c.input),
+    { chart: settings.chartOfAccounts, taxKeys: deps.taxKeys },
+  );
+
+  if (missing.length > 0 || preview.excluded.length > 0) {
+    return fail(409, "selection_not_exportable", "Nicht jeder gewählte Beleg ist exportierbar. Bitte die Vorschau neu laden.", [
+      ...missing.map((invoiceId) => ({ invoiceId, reason: "not_found" as const })),
+      ...preview.excluded.map((e) => ({ invoiceId: e.input.invoiceId, reason: e.reason })),
+    ]);
+  }
+
+  // Belegdateien, unveraendert aus dem Storage. Die Summe wird beim Laden
+  // gezaehlt; ueber der Grenze bricht der Lauf ab, bevor mehr in den Speicher
+  // kommt (Review Spec 22, K1).
+  const documents: PackageDocument[] = [];
+  let totalBytes = 0;
+  for (const candidate of candidates) {
+    if (!candidate.source) return fail(409, "source_missing", "Zu einem Beleg fehlt die Quelldatei.");
+    const { data, error } = await supabase.storage.from(ARTIFACT_BUCKET).download(candidate.source.path);
+    if (error || !data) return fail(502, "storage_unreadable", "Eine Belegdatei ist derzeit nicht abrufbar. Es wurde nichts exportiert.");
+    if (totalBytes + data.size > MAX_EXPORT_BYTES) {
+      return fail(413, "package_too_large", TOO_LARGE_MESSAGE);
+    }
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    totalBytes += bytes.byteLength;
+    // Review Spec 22 (L1): Ins Paket kommt nur die Datei, die geprueft und
+    // gespeichert wurde — gemessen am Fingerabdruck des Belegs, nicht an der
+    // Verknuepfung, ueber die sie gefunden wurde.
+    if (createHash("sha256").update(bytes).digest("hex") !== candidate.source.sha256) {
+      return fail(409, "source_mismatch", "Eine Belegdatei weicht vom geprüften Original ab. Es wurde nichts exportiert.", [
+        { invoiceId: candidate.input.invoiceId, reason: "source_mismatch" },
+      ]);
+    }
+    documents.push({
+      invoiceId: candidate.input.invoiceId,
+      documentId: candidate.input.documentId,
+      extension: candidate.source.extension,
+      bytes,
+    });
+  }
+
+  const pkg = await buildDatevPackage(deps.writer, {
+    settings,
+    bookings: preview.exportable.flatMap((e) => e.bookings),
+    documents,
+    createdAt: deps.createdAt,
+  });
+  if (!pkg.ok) {
+    return fail(
+      422,
+      "package_failed",
+      "Das DATEV-Paket ließ sich nicht vollständig erzeugen. Es wurde nichts exportiert.",
+      pkg.failures.map((f) => ({ invoiceId: f.invoiceId, reason: f.code })),
+    );
+  }
+
+  if (pkg.bytes.byteLength > BUCKET_FILE_LIMIT) {
+    return fail(413, "package_too_large", TOO_LARGE_MESSAGE);
+  }
+
+  return { ok: true, preview, pkg };
 }
 
 /**
