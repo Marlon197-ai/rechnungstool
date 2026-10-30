@@ -100,3 +100,75 @@ DATEV-Schutzschicht) muss dieselbe Ausgabe-Härtung mitgedacht werden.
 1. RLS/`private.*`-Review (höchster Resthebel) — eigener Durchgang.
 2. F1: Nonce-CSP, wenn die Middleware ohnehin angefasst wird.
 3. F2/F3: beim nächsten Berühren der betroffenen Stellen mitnehmen.
+
+---
+
+## Teil 2 — SQL-/RLS-Durchgang (30.10.2026)
+
+Nachgezogen, was Teil 1 als größten ungeprüften Hebel benannt hat: die
+Datenbankschicht. **Eigener Durchgang (Opus 4.8), statisch am Code**; der
+unabhängige externe Blick (Codex/Luna) stand am 30.10. wegen Konto-Nutzungslimit
+noch aus (frühestens 19.11.2026). Gegenstand: alle 65 Migrationen
+(`supabase/migrations/*.sql`, ~12.360 Zeilen). Aufbau für die Gegenlese liegt
+bereit (`.claude/worktrees/review-rls-1030/review/`).
+
+**Urteil: kein kritischer/hoher Befund.** Die Mandantentrennung ist durchgehend
+robust.
+
+### Geprüft und für richtig befunden
+
+- **S1 Mandantentrennung.** Alle 31 `public`-Tabellen haben RLS aktiv. Jede
+  Policy prüft `is_member(organization_id)` in `using` **und** `with check` —
+  kein `using(true)`, keine user_id-only-Policy. `authenticated` hat **keinerlei**
+  insert/update/delete auf `memberships` (`revoke`), kann sich also nicht in
+  fremde Mandanten eintragen; Mitgliedschaft entsteht nur über den Signup-Trigger.
+  `organizations` nur `update(name)`, gesperrt bei Lösch-Karenz. 5 interne
+  Tabellen (`invoice_counters`, `admin_access_log`, `deletion_run_log`,
+  `pending_storage_deletions`, `invoice_artifact_uploads`) haben bewusst keine
+  Policy → bei aktivem RLS deny-all für Clients.
+- **S2 `SECURITY DEFINER`.** Alle 97 Funktionsdefinitionen setzen
+  `search_path = ''`. Objektbezüge schema-qualifiziert. Kein Schema-Shadowing.
+- **S3 Gate.** `private.gate_secrets` per RLS + `revoke all` für Clients gesperrt;
+  nicht konfiguriert = gesperrt (fail-safe). Der Effekt lässt sich nicht per
+  direktem Tabellen-Write umgehen (UPDATE-Policy verbietet Statuswechsel, Trigger
+  erzwingt Übergänge).
+- **S4 Unveränderbarkeit (GoBD).** `enforce_invoice_immutability` erlaubt nur
+  whitelisted Übergänge; beim Storno sind per `to_jsonb`-Diff automatisch **alle**
+  Spalten gesperrt (auch künftig neue). `enforce_item_immutability` feuert auf
+  insert/update/delete und schließt die Lücke, die die `invoice_items`-RLS
+  (nur Mitgliedschaft, kein Draft-Status) offenlässt.
+
+### Befunde (alle niedrig / informativ)
+
+**R1 (niedrig, Defense-in-Depth) — keine Tabelle nutzt `FORCE ROW LEVEL SECURITY`.**
+Ohne `FORCE` gilt RLS nicht für den Tabellen-Owner, und `SECURITY DEFINER`-Funktionen
+laufen als Owner. Die Lese-Isolation in diesen ~40 Funktionen hängt damit allein an
+korrekten Org-/`auth.uid()`-Filtern im Funktionskörper. Szenario: eine künftige
+`public`-Definer-Funktion, die ohne Org-Filter aus einer Mandanten-Tabelle liest,
+würde über alle Mandanten hinweg lesen, ohne dass RLS bremst. **Abhilfe:** `FORCE`
+auf den fachlichen Tabellen als Backstop; unabhängig davon jede `public`-Definer-
+Funktion auf expliziten Org-Filter prüfen (Worker ✅, Gate/Immutability ✅; der
+vollständige Per-Funktion-Durchgang ist offen → Codex-Lauf). Ein Test bemerkt das
+heute nicht.
+
+**R2 (niedrig) — Gate-Vergleich nicht laufzeitkonstant.** `private.assert_gate_token`
+vergleicht `p_token <> v_secret` (einfaches `<>`). Bestätigt F2 aus Teil 1.
+Praktisch kaum angreifbar (≥32-Zeichen-Secret, Rate-Limit, gültige Session nötig).
+**Abhilfe:** optional konstanter Vergleich.
+
+**R3 (informativ) — Parent-Org-Konsistenz der Kind-Tabellen ungeprüft.** Kind-Zeilen
+tragen `organization_id` denormalisiert; `with check` prüft die eigene Org, aber
+nicht die Übereinstimmung mit der Eltern-Org (z. B. `incoming_invoice_lines` →
+`incoming_invoices`). Kein Cross-Tenant-Leak (Fremddaten bleiben unsichtbar und
+unverändert), nur eine Integritäts-Kante. **Abhilfe:** CHECK/Trigger auf
+Gleichheit von Kind- und Eltern-`organization_id`.
+
+### Nicht geprüft / offen
+
+- **Unabhängige externe Gegenlese (Codex/Luna):** ausstehend (Konto-Limit bis 19.11.2026).
+  Ohne sie ist der Zwei-Augen-Anspruch noch nicht erfüllt — dieser Durchgang ist
+  einäugig (Opus prüft, was teils Opus-nah gebaut wurde).
+- **Per-Funktion-Org-Filter** aller ~40 `public`-`SECURITY DEFINER`-Funktionen:
+  stichprobenhaft geprüft, nicht erschöpfend (Kern von R1).
+- **Laufzeit:** tatsächliche Rechte auf der Instanz, Storage-Bucket-ACLs — nur
+  statisch gelesen.
