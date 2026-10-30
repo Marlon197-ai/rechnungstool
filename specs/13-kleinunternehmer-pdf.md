@@ -1,6 +1,6 @@
 # 13 — Kleinunternehmer-Modus & PDF-Rechnung
 
-**Status:** 🚧 (Code vollständig; verifiziert am 13.08.2026 bis auf `scripts/e2e-pdf-only.ts` — siehe Debrief. Die „offene Faktenfrage" unten ist **entschieden**: `E`, guidelines 019a. Befund B1 aus dem Verifikationslauf ist am 26.08.2026 behoben, siehe Changelog.)
+**Status:** ✅ (Code vollständig; verifiziert am 13.08.2026, `scripts/e2e-pdf-only.ts` am 29.10.2026 gegen den lokalen Stack grün — siehe Nachtrag am Ende. Die „offene Faktenfrage" unten ist **entschieden**: `E`, guidelines 019a. Befund B1 aus dem Verifikationslauf ist am 26.08.2026 behoben, siehe Changelog.)
 
 ## Ziel
 Nach diesem Paket sind die beiden Fälle abgedeckt, in denen keine E-Rechnung entsteht oder entstehen muss (Guideline 011). Erstens ist der **Kleinunternehmer-Modus normativ nachgewiesen**: eine §-19-Rechnung ohne USt-Ausweis validiert mit dem korrekten Steuerkategorie-Code und Befreiungsgrund fehlerfrei gegen KoSIT — in beiden Formaten. Zweitens gibt es den zweiten Ausgabepfad **„sonstige Rechnung": dasselbe Beleg-PDF wie bei ZUGFeRD, nur ohne eingebettetes XML** — pro Rechnung wählbar, mit E-Rechnung als Default. Der PDF-Pfad hängt sich in dieselbe Finalisierungs-Maschinerie (07): gleiche gapless Nummer aus demselben Kreis, gleicher Snapshot, gleiche Archivierung, gleiche Unveränderbarkeit — nur mit veraPDF statt KoSIT als Gate.
@@ -110,4 +110,20 @@ Am erzeugten Blatt nachgemessen (Textextraktion): `einfach-19` und `gemischt-19-
 
 **S3 — `supabase/tests/13-pdf-only.test.sql` läuft seit dem 06.09.2026 in der CI** (PR #16), als eigener Schritt im Job `db`. Die Bestandsaufnahme, die dafür alle bis dahin ungenutzten SQL-Skripte einmal laufen ließ, hat das Skript **grün** angetroffen: Es war intakt und nur ungeschützt — die unterstellten Remote-Voraussetzungen (Storage, pg_cron) braucht es nicht, das Gate-Secret setzt der Job ohnehin. Damit sind alle 13 Skripte unter `supabase/tests/` an eine Pipeline gebunden.
 
-**Offen und dokumentiert:** `scripts/e2e-pdf-only.ts` ist nach wie vor nie gelaufen (S5); die Entscheidung darüber steht in `Umsetzung.md`. Solange sie offen ist, bleibt Spec 13 auf 🚧.
+**Offen und dokumentiert:** `scripts/e2e-pdf-only.ts` ist nach wie vor nie gelaufen (S5); die Entscheidung darüber steht in `Umsetzung.md`. Solange sie offen ist, bleibt Spec 13 auf 🚧. _(Erledigt am 29.10.2026, siehe unten.)_
+
+## Nachtrag — E2E am 29.10.2026 (S5 erledigt)
+
+**Gegen den lokalen Stack gelaufen, nicht gegen die Entwicklungsinstanz.** Das löst den Preis aus `Umsetzung.md` auf: Die festgeschriebenen Testbelege liegen in einer Datenbank, die `supabase db reset` wieder leert, und beide Nutzerschritte entfallen. Das Gate-Secret setzt das lokale Startskript passend zur Zeile in `private.gate_secrets`. Das Passwort der Testkonten wird je Lauf zufällig über die Admin-API gesetzt und nur als Prozessvariable an das Skript gereicht. Kein Wert lief durch Shell oder Transkript.
+
+**Ergebnis:** `SPEC-13-E2E GRÜN`, 49 Prüfungen. Drei abgewiesene Versuche (Pflichtangabe, § 19 ohne Hinweis, E-Rechnung ohne BT-49 an KoSIT) verbrennen keine Nummer: Der Nummernkreis stand bei 0008, danach folgten PDF-only 0009, Kleinunternehmer 0010 und Storno 0011. Im Storage liegt genau ein PDF ohne `/EmbeddedFiles`, `/AF` und `AFRelationship`. Der XML-Download antwortet mit 404 und Begründung, ein fremder Mandant bekommt 404. Der Storno erbt `pdf_only` und negiert die Beträge (−238). Das ZIP enthält nur das PDF, der Umsatz steigt um drei Belege bzw. +200 netto, `output_mode` bleibt über PostgREST unveränderbar.
+
+**Zwei Testfälle geschärft** — das Gate war dicht, aber sie prüften nicht, was ihr Name sagt:
+- **Fall 1** ließ Straße, PLZ und Ort weg. Dann bricht schon `assertProfileRequirements` im Generator an BT-52/BT-53 ab, und der Pflichtangaben-Check nach § 14 — der Ersatz für KoSIT, um den es geht — läuft nie. Jetzt fehlt nur die Straße (nach EN 16931 optional, nach § 14 Pflicht), und das Skript verlangt, dass das Werkzeug `pflichtangaben` sie meldet.
+- **Fall 3** hatte keine Leitweg-ID, scheiterte also ebenfalls vor KoSIT an BT-10. Das Suchmuster `XRechnung` hielt das für grün. Jetzt ist BT-10 gesetzt, und das Skript verlangt eine fehlgeschlagene Prüfung mit `engine === "kosit"`. KoSIT meldet „Buyer electronic address MUST be provided“.
+
+**Beobachtung, kein Befund:** Fehlen mehrere Angaben zugleich, nennt die Meldung zuerst nur die der EN-16931-Vorprüfung. Die Straße meldet erst der nächste Versuch. Das Gate bleibt dicht, nur die Liste ist nicht auf einmal vollständig.
+
+**Visual Loop nachgeholt:** Am 13.08. wurde bewusst nichts festgeschrieben. Die Detailansicht des festgeschriebenen Kleinunternehmer-Belegs (RE-2026-0010) ist jetzt in Light und Dark geprüft: „Ausgabe: Sonstige Rechnung (nur PDF)“, der Hinweis „kein XML … veraPDF und Pflichtangaben-Check statt KoSIT“, und das Herunterladen-Menü bietet unter „Archiviertes Dokument (ohne XML)“ nur „Rechnung (PDF)“ an. Das Blatt ist hell und trägt den § 19-Hinweis ohne USt-Zeile.
+
+**Nebenbei bestätigt:** Die Ratenbegrenzung des Finalisierens greift. Drei Läufe direkt hintereinander bekamen HTTP 429 mit Wartezeit, eine Nummer wurde dabei nicht vergeben.
