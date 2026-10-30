@@ -52,6 +52,7 @@ insert into private.gate_secrets (name, secret) values ('incoming_checks', '<neu
 
 | Datei | Inhalt |
 |---|---|
+| `references/kurztour.md` | **Einstieg:** Rundgang durch Ausgang und Eingang, Code-Orte, lokaler Start, Prüfbefehle |
 | `CLAUDE.md` | Router für die Arbeit im Projekt — welche Rule wann gilt |
 | `rules/` | Verbindliche Regeln: Design-System, Code-Konventionen, Rechnungslogik, Sicherheit, Verifikation, Tech-Stack |
 | `guidelines.md` | Architektur-Entscheidungen mit Begründung und verworfenen Alternativen |
