@@ -499,6 +499,15 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/22e-export-uploads.test.sql
 
+      # Security-Review 06.11.2026 (M2): neue Funktionen, Tabellen und
+      # Sequenzen tragen keine Rechte fuer Client-Rollen; keine Definer-Funktion
+      # in public fuer anon; „keine Sitzung“ heisst nur bei Service Role oder
+      # direkter Verbindung „intern“.
+      - name: SQL-Test 23 — Default-Privilegien und interne Aufrufer
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/23-default-privileges.test.sql
+
       - name: Supabase stoppen
         if: always()
         run: npx supabase stop --no-backup

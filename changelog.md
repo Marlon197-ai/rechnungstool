@@ -13,6 +13,20 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-11-06 — Default-Privilegien und fail-open-Prüfung (Security-Review M2) ✅
+- **Anlass:** Gehostet vergab `pg_default_acl` an `anon`/`authenticated` EXECUTE auf jede neue Funktion und alle Rechte auf jede neue Tabelle; zwei Definer-Funktionen ohne Gate-Secret (`upsert_purchase_order`, `list_datev_orphan_uploads`) übersprangen ohne `auth.uid()` die Mandantenprüfung. Ein vergessenes `revoke` hätte mandantenübergreifendes Schreiben für Unangemeldete geöffnet.
+- **Gebaut:** Migration `20261106120000_review_m2_default_privileges.sql`:
+  - Default-Privilegien der Rolle `postgres`: global kein EXECUTE für PUBLIC; in `public` keine Rechte für `anon`/`authenticated`/`service_role` auf neue Funktionen, Tabellen, Sequenzen. Gehostet, lokal und CI verhalten sich damit gleich.
+  - `private.is_internal_caller()`: ohne Sitzung nur intern bei Service Role oder direkter Verbindung (nicht über `authenticator`).
+  - Die beiden Funktionen nutzen sie; Körper maschinell aus `pg_get_functiondef` übernommen, je genau eine Zeile geändert (zeilenweise verglichen).
+  - SQL-Test `23-default-privileges.test.sql` + CI-Schritt.
+- **Verifiziert (lokaler Stack):**
+  - Test 23 vor der Migration rot (`anon darf eine neue Funktion in public ausfuehren`), danach grün.
+  - Alle 35 SQL-Testskripte grün, darunter 21/21b/22e, die die geänderten Funktionen ohne Sitzung aufrufen.
+  - PostgREST mit kurzzeitig gewährtem anon-EXECUTE: anonym → `42501`, Service Role → an der Prüfung vorbei (`22023` leere Positionen). Recht danach entzogen, 0 Zeilen geschrieben.
+- **Konvention ab jetzt:** Jede neue Funktion, Tabelle, Sequenz braucht ihr explizites `grant` – auch Policy-Helfer in `private`. Fehlt es, scheitert der Aufruf mit „permission denied“ (fail-closed).
+- **Offen:** Einspielen auf der gehosteten Instanz. Die sechs Gate-geschützten Funktionen mit demselben Muster bleiben unberührt (zweites Schloss: Gate-Secret).
+
 ## 2026-11-06 — Sicherheits-Update der Abhängigkeiten (Security-Review K1, H1, H2) ✅
 - **Anlass:** Gesamt-Review nach Checkliste (`references/security-review-2026-11-06.md`). `npm audit` meldete eine kritische Lücke in Next.js (u. a. RCE ohne Anmeldung auf Windows-Hosts) und eine hohe in zod.
 - **Geändert:**
