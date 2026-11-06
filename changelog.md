@@ -13,6 +13,20 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-11-06 — Sicherheits-Update der Abhängigkeiten (Security-Review K1, H1, H2) ✅
+- **Anlass:** Gesamt-Review nach Checkliste (`references/security-review-2026-11-06.md`). `npm audit` meldete eine kritische Lücke in Next.js (u. a. RCE ohne Anmeldung auf Windows-Hosts) und eine hohe in zod.
+- **Geändert:**
+  - `next` 16.2.11 → **16.4.5**, `eslint-config-next` mitgezogen. Beide bleiben exakt gepinnt.
+  - `zod` ^4.4.3 → **^4.6.7** (GHSA-mrhx-c7xc-m3w5).
+  - `shadcn` aus `dependencies` nach `devDependencies`. Die App braucht nur `shadcn/tailwind.css` beim Build. Als Laufzeit-Abhängigkeit zog das CLI MCP-SDK, express und hono mit (darunter die kritische `proxy-addr`-Meldung).
+  - Transitiv `js-yaml` 4.3.2 und `source-map-js` 1.2.2 (innerhalb der Versionsbereiche).
+- **Verifiziert:**
+  - H1 vorher gemessen: Das Schema aus `/api/invoices/export` (`z.array(z.uuid()).max(200)`) brauchte bei 1 Mio. Elementen (2 MB Body) ~1 GB Heap; bei 5 Mio. (10 MB) stürzte der Prozess ab (OOM). Nachher mit der installierten 4.6.7: 5 Mio. Elemente → 1 Issue, 4 ms, 0 MB.
+  - `npm audit --omit=dev`: **0** Meldungen (vorher 20, davon 1 kritisch). Die übrigen 30 Gesamtmeldungen stammen nur aus Entwicklungswerkzeugen (`shadcn`-CLI, eslint, vitest).
+  - typecheck ✅, lint ✅, `npm test` 589/589 ✅, `rm -rf .next && npm run build` ✅.
+  - Produktionsserver lokal (`next start -H 127.0.0.1`): `/login` 200, `/dashboard` ohne Sitzung → 307 auf `/login`, `POST /api/invoices/export` ohne Sitzung → 401, `/_next/image` mit fremder URL → 400. Alle Security-Header inkl. CSP/HSTS vorhanden.
+- **Offen aus dem Review:** Content-Length-Grenze der beiden Export-Routen als zweite Schicht zu H1; M1–M4, N1–N7.
+
 ## 2026-10-29 — DATEV: Probe-Paket für die Import-Probe (Spec 22) 🚧
 - **Anlass:** Die Freigabe des Exports hängt an Abstimmung und Import-Probe durch eine Kanzlei. Eine Kanzlei gibt es noch nicht, und eine Datei für die Probe gab es bisher auch nicht.
 - **Gebaut:**
