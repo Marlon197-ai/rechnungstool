@@ -1797,6 +1797,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      consume_auth_attempt: {
+        Args: { p_key_hash: string; p_scope: string }
+        Returns: Json
+      }
       consume_rate_limit: { Args: { p_scope: string }; Returns: Json }
       export_incoming_invoices: {
         Args: {
