@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { credentialsSchema } from "@/lib/auth/schemas";
+import { checkAuthAttempt, tooManyAttemptsMessage } from "@/lib/auth/login-limit";
 
 // State fuer useActionState in den Formularen. `success` markiert bei der
 // Registrierung den "Bitte E-Mail bestaetigen"-Zustand.
@@ -26,6 +27,10 @@ export async function signIn(
     password: formData.get("password"),
   });
   if (!parsed.success) return { error: firstIssue(parsed) };
+
+  // Review M1: eigener Zaehler je E-Mail, bevor Supabase gefragt wird.
+  const limit = await checkAuthAttempt("login", parsed.data.email);
+  if (!limit.allowed) return { error: tooManyAttemptsMessage(limit.retryAfterSeconds) };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
@@ -110,6 +115,10 @@ export async function signUp(
     password: formData.get("password"),
   });
   if (!parsed.success) return { error: firstIssue(parsed) };
+
+  // Review M1: jeder Versuch kann eine Mail ausloesen — eigener, engerer Topf.
+  const limit = await checkAuthAttempt("signup", parsed.data.email);
+  if (!limit.allowed) return { error: tooManyAttemptsMessage(limit.retryAfterSeconds) };
 
   const supabase = await createClient();
   const emailRedirectTo = await confirmRedirectTo();

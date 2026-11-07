@@ -62,9 +62,18 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 2 — Keine Definer-Funktion in public ist fuer anon ausfuehrbar
 -- ---------------------------------------------------------------------------
+-- Ausnahmeliste, jede Zeile mit Begruendung. Wer hier etwas eintraegt, muss
+-- erklaeren, warum es ohne Sitzung gehen muss.
+--
+--   consume_auth_attempt  Drosselung vor dem Login (Review M1, Migration
+--                         20261106130000) — vor dem Login gibt es keine
+--                         Sitzung. Liest/schreibt nur die eigenen Zaehler.
 do $$
 declare
   offen text;
+  erlaubt constant text[] := array[
+    'consume_auth_attempt(text,text)'
+  ];
 begin
   select string_agg(p.oid::regprocedure::text, ', ')
     into offen
@@ -72,7 +81,8 @@ begin
     join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public'
      and p.prosecdef
-     and has_function_privilege('anon', p.oid, 'execute');
+     and has_function_privilege('anon', p.oid, 'execute')
+     and not (p.oid::regprocedure::text = any (erlaubt));
 
   if offen is not null then
     raise exception 'FAIL: anon darf Definer-Funktionen ausfuehren: %', offen;
