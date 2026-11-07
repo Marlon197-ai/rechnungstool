@@ -33,6 +33,14 @@ type Supabase = Awaited<ReturnType<typeof createClient>>;
  */
 const MAX_DUPLICATE_CANDIDATES = 500;
 
+/**
+ * Obergrenze fuer den Lieferanten-Abgleich (M4). Der Mandant vergleicht gegen
+ * alle anderen Stammsaetze; 5000 Lieferanten sind fuer die Zielgruppe weit
+ * mehr als real — darueber faellt der Verdacht „gleiche IBAN / gleicher
+ * Name“ fuer die aeltesten Stammsaetze still aus (siehe backlog).
+ */
+const MAX_OTHER_SUPPLIERS = 5000;
+
 
 export type ApplyChecksOutcome =
   | { ok: true; status: IncomingStatus }
@@ -144,10 +152,43 @@ export async function applyIncomingChecks(
     return { ok: false, code: "supplier_unavailable", error: "Der Lieferanten-Stammsatz ließ sich nicht laden." };
   }
 
+  // Security-Review M4: Ist diese IBAN fuer diesen Lieferanten schon einmal
+  // freigegeben worden? Nur `approved`/`exported` zaehlen — ein offener oder
+  // abgelehnter Beleg bestaetigt nichts, auch kein gleichzeitig hochgeladener.
+  const { data: confirmed, error: confirmedError } = await supabase
+    .from("incoming_invoices")
+    .select("supplier_iban")
+    .eq("organization_id", organizationId)
+    .eq("supplier_key", key)
+    .neq("id", invoiceId)
+    .in("status", ["approved", "exported"])
+    .not("supplier_iban", "is", null)
+    .limit(MAX_DUPLICATE_CANDIDATES);
+
+  // Security-Review M4: die anderen Stammsaetze — gleiche IBAN oder gleicher
+  // Kernname unter anderem Schluessel ist ein Verdacht auf Zahlungsumleitung.
+  const { data: otherSuppliers, error: otherError } = await supabase
+    .from("suppliers")
+    .select("supplier_key, name, iban")
+    .eq("organization_id", organizationId)
+    .neq("supplier_key", key)
+    .order("created_at", { ascending: false })
+    .limit(MAX_OTHER_SUPPLIERS);
+
+  if (confirmedError || otherError) {
+    return { ok: false, code: "supplier_unavailable", error: "Der Lieferanten-Abgleich ließ sich nicht vorbereiten." };
+  }
+
   const result = runIncomingChecks(invoice, {
     ownCompanyName: profile?.legal_name ?? null,
     candidates,
     supplierMasterIban: master?.iban ?? null,
+    confirmedIbans: (confirmed ?? []).flatMap((row) => (row.supplier_iban ? [row.supplier_iban] : [])),
+    otherSuppliers: (otherSuppliers ?? []).map((row) => ({
+      supplierKey: row.supplier_key,
+      name: row.name,
+      iban: row.iban,
+    })),
   });
 
   const { data: status, error } = await supabase.rpc("apply_incoming_checks", {

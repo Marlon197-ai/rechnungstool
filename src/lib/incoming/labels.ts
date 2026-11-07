@@ -111,6 +111,14 @@ const FINDING_TEXT: Record<string, string> = {
   // Review Spec 17 (S1) — Abgleich mit dem Lieferanten-Stammsatz
   supplier_iban_changed: "Die Bankverbindung weicht von der bisher bekannten des Lieferanten ab. Vor der Zahlung bitte beim Lieferanten auf bekanntem Weg bestätigen lassen.",
 
+  // Security-Review 06.11.2026 (M4) — Zahlungsumleitung über einen neuen Lieferanten
+  supplier_bank_unconfirmed:
+    "Mit dieser Bankverbindung wurde für diesen Lieferanten noch keine Rechnung freigegeben. Vor der ersten Zahlung bitte beim Lieferanten auf bekanntem Weg bestätigen lassen.",
+  supplier_iban_other_supplier:
+    "Dieselbe Bankverbindung ist bei einem anderen Lieferanten hinterlegt. Bitte prüfen, ob es derselbe Lieferant ist oder ob die Rechnung gefälscht sein könnte.",
+  supplier_name_similar:
+    "Ein anderer Lieferant mit fast gleicher Firmierung ist bereits erfasst. Bitte prüfen, ob es derselbe Lieferant ist — abweichende Steuernummer oder Namenszusätze sind ein typisches Muster gefälschter Rechnungen.",
+
   // Spec 21 — Bestellabgleich
   po_missing: "Zu dieser Rechnung gibt es keine Bestellung.",
   po_reference_unknown: "Die Bestellnummer auf der Rechnung ist unbekannt.",
