@@ -64,4 +64,22 @@ export type CheckContext = {
    * `supplier_key`, oder `null` (kein Stammsatz, keine IBAN). Review Spec 17, S1.
    */
   supplierMasterIban: string | null;
+  /**
+   * IBANs (wie gespeichert) anderer Belege **desselben** `supplier_key` im
+   * Status `approved`/`exported`. Eine IBAN gilt als bestaetigt, sobald ein
+   * Beleg mit ihr freigegeben wurde (Security-Review M4, 07.11.2026).
+   */
+  confirmedIbans: readonly string[];
+  /**
+   * Die **anderen** Lieferanten-Stammsaetze des Mandanten — fuer den Verdacht
+   * „gleiche IBAN“ und „gleicher Kernname“ unter anderem Schluessel (M4).
+   */
+  otherSuppliers: readonly OtherSupplier[];
+};
+
+/** Ein anderer Stammsatz des Mandanten (`suppliers`), nur die Vergleichsfelder. */
+export type OtherSupplier = {
+  supplierKey: string;
+  name: string | null;
+  iban: string | null;
 };

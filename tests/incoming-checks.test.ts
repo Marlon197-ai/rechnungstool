@@ -8,7 +8,7 @@ import {
   SMALL_AMOUNT_LIMIT,
 } from "@/lib/incoming/checks/mandatory";
 import { runIncomingChecks } from "@/lib/incoming/checks/run";
-import { checkSupplierMaster } from "@/lib/incoming/checks/supplier";
+import { checkSupplierIdentity, checkSupplierMaster, supplierCoreName } from "@/lib/incoming/checks/supplier";
 import type { CheckContext, CheckFinding, DuplicateCandidate } from "@/lib/incoming/checks/types";
 import type { IncomingInvoice, IncomingLine } from "@/lib/incoming/schema";
 import { incomingInvoiceSchema } from "@/lib/incoming/schema";
@@ -100,7 +100,7 @@ function validInvoice(): IncomingInvoice {
 }
 
 function context(overrides: Partial<CheckContext> = {}): CheckContext {
-  return { ownCompanyName: OWN, candidates: [], supplierMasterIban: null, ...overrides };
+  return { ownCompanyName: OWN, candidates: [], supplierMasterIban: null, confirmedIbans: [], otherSuppliers: [], ...overrides };
 }
 
 function codes(findings: readonly CheckFinding[]): string[] {
@@ -718,6 +718,171 @@ describe("Review Spec 17, S1: Bankverbindung gegen den Stammsatz", () => {
     expect(codes(runIncomingChecks(invoice, context({ supplierMasterIban: "DE89370400440532013000" })).findings)).toEqual([
       "supplier_iban_changed",
     ]);
-    expect(runIncomingChecks(invoice, context({ supplierMasterIban: "DE02 1203 0000 0000 2020 51" })).findings).toEqual([]);
+    // Seit M4 (07.11.2026): gleiche IBAN wie der Stammsatz ist erst still,
+    // wenn sie schon einmal freigegeben wurde.
+    expect(
+      runIncomingChecks(
+        invoice,
+        context({ supplierMasterIban: "DE02 1203 0000 0000 2020 51", confirmedIbans: ["DE02120300000000202051"] }),
+      ).findings,
+    ).toEqual([]);
+  });
+});
+
+describe("Security-Review M4: Zahlungsumleitung ueber einen neuen Lieferanten", () => {
+  const IBAN = "DE02120300000000202051";
+  const KEY = "DE123456789"; // supplierKey der Testrechnung (USt-IdNr.)
+
+  const invoiceWith = (supplier: Partial<IncomingInvoice["supplier"]>): IncomingInvoice => {
+    const invoice = validInvoice();
+    return { ...invoice, supplier: { ...invoice.supplier, ...supplier } };
+  };
+
+  const identity = (overrides: Partial<Parameters<typeof checkSupplierIdentity>[1]> = {}) => ({
+    supplierKey: KEY,
+    masterIban: IBAN,
+    confirmedIbans: [] as string[],
+    otherSuppliers: [],
+    ...overrides,
+  });
+
+  describe("Bankverbindung unbestaetigt", () => {
+    test("erster Beleg: Stammsatz traegt die Beleg-IBAN, trotzdem Warnung", () => {
+      expect(checkSupplierIdentity(invoiceWith({ iban: IBAN }), identity())).toEqual([
+        {
+          type: "supplier_mismatch",
+          severity: "warning",
+          code: "supplier_bank_unconfirmed",
+          fieldPath: "supplier.iban",
+          legalBasis: null,
+          relatedInvoiceId: null,
+        },
+      ]);
+    });
+
+    test("nach einer Freigabe mit derselben IBAN still — Schreibweise egal", () => {
+      expect(
+        checkSupplierIdentity(invoiceWith({ iban: IBAN }), identity({ confirmedIbans: ["de02 1203 0000 0000 2020 51"] })),
+      ).toEqual([]);
+    });
+
+    test("freigegeben war eine andere IBAN: weiter unbestaetigt", () => {
+      expect(
+        codes(checkSupplierIdentity(invoiceWith({ iban: IBAN }), identity({ confirmedIbans: ["DE89370400440532013000"] }))),
+      ).toEqual(["supplier_bank_unconfirmed"]);
+    });
+
+    test("ohne IBAN auf dem Beleg nichts zu bestaetigen", () => {
+      expect(checkSupplierIdentity(invoiceWith({ iban: null }), identity())).toEqual([]);
+      expect(checkSupplierIdentity(invoiceWith({ iban: "  " }), identity())).toEqual([]);
+    });
+
+    test("weicht die IBAN vom Stammsatz ab, meldet das nur supplier_iban_changed", () => {
+      const invoice = invoiceWith({ iban: IBAN });
+      const findings = runIncomingChecks(invoice, context({ supplierMasterIban: "DE89370400440532013000" })).findings;
+      expect(codes(findings)).toEqual(["supplier_iban_changed"]);
+    });
+  });
+
+  describe("gleiche IBAN bei einem anderen Lieferanten", () => {
+    test("Verdacht, wenn ein anderer Schluessel dieselbe IBAN traegt", () => {
+      const findings = checkSupplierIdentity(
+        invoiceWith({ iban: IBAN }),
+        identity({
+          confirmedIbans: [IBAN],
+          otherSuppliers: [{ supplierKey: "DE999999999", name: "Ganz Andere AG", iban: "DE02 1203 0000 0000 2020 51" }],
+        }),
+      );
+      expect(codes(findings)).toEqual(["supplier_iban_other_supplier"]);
+      expect(findings[0]?.relatedInvoiceId).toBeNull();
+    });
+
+    test("andere IBAN beim anderen Lieferanten: kein Verdacht", () => {
+      expect(
+        checkSupplierIdentity(
+          invoiceWith({ iban: IBAN }),
+          identity({
+            confirmedIbans: [IBAN],
+            otherSuppliers: [{ supplierKey: "DE999999999", name: "Ganz Andere AG", iban: "DE89370400440532013000" }],
+          }),
+        ),
+      ).toEqual([]);
+    });
+
+    test("der eigene Stammsatz zaehlt nie als anderer Lieferant", () => {
+      expect(
+        checkSupplierIdentity(
+          invoiceWith({ iban: IBAN }),
+          identity({ confirmedIbans: [IBAN], otherSuppliers: [{ supplierKey: KEY, name: "Zulieferer GmbH", iban: IBAN }] }),
+        ),
+      ).toEqual([]);
+    });
+  });
+
+  describe("aehnliche Firmierung", () => {
+    test("gleicher Kernname, anderer Schluessel: Verdacht am Namen", () => {
+      const findings = checkSupplierIdentity(
+        invoiceWith({ iban: null, name: "Zulieferer GmbH & Co. KG" }),
+        identity({ otherSuppliers: [{ supplierKey: "DE999999999", name: "ZULIEFERER GMBH", iban: null }] }),
+      );
+      expect(findings).toEqual([
+        {
+          type: "supplier_mismatch",
+          severity: "warning",
+          code: "supplier_name_similar",
+          fieldPath: "supplier.name",
+          legalBasis: null,
+          relatedInvoiceId: null,
+        },
+      ]);
+    });
+
+    test("anderer Kernname: kein Verdacht", () => {
+      expect(
+        checkSupplierIdentity(
+          invoiceWith({ iban: null, name: "Zulieferer Nord GmbH" }),
+          identity({ otherSuppliers: [{ supplierKey: "DE999999999", name: "Zulieferer GmbH", iban: null }] }),
+        ),
+      ).toEqual([]);
+    });
+
+    test("alle drei Warnungen zusammen — sortiert, ohne Inhalt", () => {
+      const invoice = invoiceWith({ iban: IBAN, vatId: "DE123456780", name: "Zulieferer GmbH." });
+      const findings = runIncomingChecks(
+        invoice,
+        context({
+          supplierMasterIban: IBAN,
+          otherSuppliers: [{ supplierKey: "DE123456789", name: "Zulieferer GmbH", iban: IBAN }],
+        }),
+      ).findings;
+      expect(codes(findings)).toEqual([
+        "supplier_bank_unconfirmed",
+        "supplier_iban_other_supplier",
+        "supplier_name_similar",
+      ]);
+      expect(JSON.stringify(findings)).not.toMatch(/Zulieferer|DE02/);
+    });
+  });
+
+  describe("supplierCoreName", () => {
+    test.each([
+      ["Zulieferer GmbH", "ZULIEFERER"],
+      ["Zulieferer GmbH & Co. KG", "ZULIEFERER"],
+      ["zulieferer  gmbh", "ZULIEFERER"],
+      ["Müller & Söhne e.K.", "MÜLLER SÖHNE"],
+      ["Müller und Söhne", "MÜLLER SÖHNE"],
+      ["Bau UG (haftungsbeschränkt)", "BAU"],
+      ["Acme B.V.", "ACME"],
+      ["Rossi S.p.A.", "ROSSI"],
+      ["AG Nord Logistik GmbH", "AG NORD LOGISTIK"],
+    ])("%s → %s", (name, core) => {
+      expect(supplierCoreName(name)).toBe(core);
+    });
+
+    test("nur eine Rechtsform bleibt als Name stehen statt leer", () => {
+      expect(supplierCoreName("GmbH")).toBe("GMBH");
+      expect(supplierCoreName("")).toBe("");
+      expect(supplierCoreName(null)).toBe("");
+    });
   });
 });

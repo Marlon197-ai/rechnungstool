@@ -1,7 +1,7 @@
 import { checkCalculation } from "@/lib/incoming/checks/calc";
 import { checkDuplicates } from "@/lib/incoming/checks/duplicates";
 import { checkMandatory, isSmallAmountInvoice } from "@/lib/incoming/checks/mandatory";
-import { checkSupplierMaster } from "@/lib/incoming/checks/supplier";
+import { checkSupplierIdentity, checkSupplierMaster } from "@/lib/incoming/checks/supplier";
 import type { CheckContext, CheckFinding } from "@/lib/incoming/checks/types";
 import {
   normalizeExternalNumber,
@@ -75,6 +75,12 @@ export function runIncomingChecks(invoice: IncomingInvoice, context: CheckContex
       ...mandatory,
       ...duplicates.findings,
       ...checkSupplierMaster(invoice, context.supplierMasterIban),
+      ...checkSupplierIdentity(invoice, {
+        supplierKey: key,
+        masterIban: context.supplierMasterIban,
+        confirmedIbans: context.confirmedIbans,
+        otherSuppliers: context.otherSuppliers,
+      }),
     ].sort(compareFindings),
     duplicateOfId: duplicates.duplicateOfId,
     supplierKey: key,
