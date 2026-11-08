@@ -233,7 +233,7 @@ async function main(): Promise<void> {
   );
   check(
     "kein Confirm-Gate, weil nichts markiert ist",
-    !sauberSeite.html.includes("markierten Werten geprüft"),
+    !sauberSeite.html.includes("markierte Werte zu prüfen"),
   );
   check(
     "Bestaetigen-Knopf ist vorhanden und offen",
@@ -278,7 +278,7 @@ async function main(): Promise<void> {
   check("Review antwortet 200", markiertSeite.status === 200, `HTTP ${markiertSeite.status}`);
   check(
     "Fortschritt der Pruefung sichtbar",
-    markiertSeite.html.includes("0 von 2 markierten Werten geprüft"),
+    markiertSeite.html.includes("2 markierte Werte zu prüfen"),
   );
   check(
     "beide offenen Punkte namentlich genannt",
@@ -353,7 +353,7 @@ async function main(): Promise<void> {
   );
   check(
     "Gate zaehlt jetzt zwei andere offene Punkte",
-    kandidatenSeite.html.includes("0 von 2 markierten Werten geprüft"),
+    kandidatenSeite.html.includes("2 markierte Werte zu prüfen"),
   );
 
   // ========================================================================

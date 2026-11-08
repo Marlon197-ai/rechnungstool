@@ -13,6 +13,8 @@ import {
   readAmount,
   type NumberFormat,
 } from "@/lib/incoming/extraction-rules";
+import { convertGrossLines } from "@/lib/incoming/gross-lines";
+import { decimal } from "@/lib/invoice/money";
 import {
   incomingBuyerSchema,
   incomingInvoiceSchema,
@@ -43,7 +45,9 @@ import {
  *
  * Gerechnet wird nichts. Betraege werden gelesen (Decimal, Format je Beleg,
  * Review E4) und als String abgelegt; ob Menge mal Preis den Zeilenbetrag
- * ergibt, entscheidet Spec 20 mit einem Befund.
+ * ergibt, entscheidet Spec 20 mit einem Befund. Einzige Ausnahme: eindeutig
+ * brutto ausgewiesene Positionen werden auf netto umgerechnet
+ * (`convertGrossLines`, guidelines 034) — mit Decimal, nie im Modell.
  */
 
 export type LlmAdapterResult =
@@ -99,6 +103,12 @@ export function adaptLlmExtraction(
     if (!entry) map[path] = { level: "unsure", reasons: [reason] };
     else if (!entry.reasons.includes(reason)) entry.reasons.push(reason);
   };
+  const unmark = (path: string, reason: ConfidenceReason): void => {
+    const entry = map[path];
+    if (!entry) return;
+    entry.reasons = entry.reasons.filter((existing) => existing !== reason);
+    if (entry.reasons.length === 0) delete map[path];
+  };
 
   // E1: Eine fremde Waehrung ist kein Lesefehler, sondern ein anderer Beleg —
   // jeder Betrag waere ein anderer Betrag (`rules/invoicing.md`: nur EUR).
@@ -150,9 +160,28 @@ export function adaptLlmExtraction(
       mark("servicePeriodEnd", "not_a_date");
     }
 
+    // Viele Rechnungen drucken keinen Satz je Position, nur einen unten in der
+    // Steueraufschluesselung. Das Modell schreibt dann gern „0" an jede
+    // Position — das steht nicht im Dokument. Gibt es genau einen Satz ueber
+    // 0 % und keine Position mit eigenem Satz, gilt dieser fuer alle
+    // (guidelines 034, Punkt 7). Ein Hinweis an der Steuergruppe, nicht je Zeile.
+    const lineRates = result.lines.map((line, index) =>
+      reader.decimal(line.taxRate, `lines.${index}.taxRate`, SCALE.rate),
+    );
+    const breakdownRate =
+      result.taxBreakdown.length === 1
+        ? reader.decimal(result.taxBreakdown[0].rate, "taxBreakdown.0.rate", SCALE.rate)
+        : null;
+    const inheritRate =
+      breakdownRate !== null &&
+      breakdownRate.greaterThan(0) &&
+      result.lines.length > 0 &&
+      lineRates.every((rate) => rate === null || rate.isZero());
+    if (inheritRate) mark("taxBreakdown.0.rate", "line_rate_from_breakdown");
+
     const lines: IncomingLine[] = result.lines.map((line, index) => {
       const path = `lines.${index}`;
-      const taxRate = reader.decimal(line.taxRate, `${path}.taxRate`, SCALE.rate);
+      const taxRate = inheritRate ? breakdownRate : lineRates[index];
       const description = line.description.trim();
       if (description === "") mark(`${path}.description`, "missing");
 
@@ -261,7 +290,35 @@ export function adaptLlmExtraction(
       },
     };
 
-    return finish(candidate, null, []);
+    // Bruttopositionen (guidelines 034, Punkt 7): nur der eindeutige Fall,
+    // deterministisch mit Decimal. Ein Hinweis am Nettobetrag, eine Markierung
+    // nur an der Position, die eine Rundungsdifferenz aufgenommen hat.
+    const gross = convertGrossLines(candidate);
+    if (gross !== null) {
+      mark("documentTotals.lineTotal", "gross_lines_converted");
+      for (const index of gross.adjusted) mark(`lines.${index}.lineNet`, "gross_rounding_adjusted");
+      // Die Summen-Gegenprobe (`incomingRuleConfidence`) lief vor dem Adapter
+      // auf den Bruttowerten und schlug deshalb an jeder Position an. Nach der
+      // Umrechnung gehen die Summen per Konstruktion auf — nur dieser Grund
+      // faellt weg, jeder andere bleibt stehen.
+      lines.forEach((_, index) => {
+        for (const field of ["quantity", "unitPrice"] as const) unmark(`lines.${index}.${field}`, "totals_mismatch");
+      });
+      // Der Kandidat aus Pass 2 ist ein Bruttowert; das Feld zeigt jetzt netto.
+      // Uebernaehme der Nutzer ihn unveraendert, stuende brutto im Nettofeld.
+      // Also derselbe Rechenweg — und ein unlesbarer Kandidat entfaellt.
+      gross.lines.forEach((line, index) => {
+        if (line.taxRate === null) return;
+        const factor = reader.factorOf(line.taxRate);
+        for (const [field, places] of [["unitPrice", SCALE.price], ["lineNet", SCALE.amount]] as const) {
+          const entry = map[`lines.${index}.${field}`];
+          if (!entry || typeof entry.alternative !== "string") continue;
+          entry.alternative = reader.netAlternative(entry.alternative, factor, places);
+        }
+      });
+    }
+
+    return finish(gross === null ? candidate : { ...candidate, lines: gross.lines }, null, []);
   });
 
   if (!outcome.ok) {
@@ -357,6 +414,26 @@ class Reader {
       return null;
     }
     return reading.value;
+  }
+
+  /** 1 + Satz/100 — der Teiler von brutto auf netto (guidelines 034, Punkt 7). */
+  factorOf(rate: string): Decimal {
+    return decimal(rate).dividedBy(100).plus(1);
+  }
+
+  /**
+   * Ein Bruttokandidat aus Pass 2 als Nettowert, so geschrieben, wie das
+   * Review Betraege zeigt (Komma). `null`, wenn er sich nicht lesen laesst —
+   * dann wird kein Kandidat angeboten statt eines falschen.
+   */
+  netAlternative(raw: string, factor: Decimal, places: number): string | null {
+    const reading = readAmount(raw, this.format);
+    if (reading.kind !== "number") return null;
+    return decimal(reading.value.toString())
+      .dividedBy(factor)
+      .toDecimalPlaces(places, 4 /* ROUND_HALF_UP */)
+      .toString()
+      .replace(".", ",");
   }
 
   text(value: Decimal | null): string | null {

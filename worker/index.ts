@@ -162,7 +162,9 @@ async function main(): Promise<void> {
         `Laeuft "ollama serve"? Der Worker wartet und versucht es weiter.`,
     );
   } else {
-    console.log(`[worker] Ollama erreichbar, Modell ${ollama.model}`);
+    console.log(
+      `[worker] Ollama erreichbar, Bildmodell ${ollama.model}, Textmodell ${ollama.textModel ?? ollama.model}`,
+    );
   }
 
   const channel = supabase

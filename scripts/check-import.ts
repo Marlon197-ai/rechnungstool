@@ -705,6 +705,31 @@ async function checkRetry(): Promise<void> {
     );
   }
 
+  // --- Fall 3b: Der zweite Pass scheitert ----------------------------------
+  //
+  // Vorher stand dann an *jedem* Feld „Zwei Leseversuche kamen zu
+  // verschiedenen Ergebnissen" — ohne Kandidat, weil es keinen Vergleich gab
+  // (guidelines 034). Jetzt: eigener Grund, kein pass_mismatch.
+  antworten = [JSON.stringify(passEins), "kein JSON"];
+  index = 0;
+  gesehenePrompts.length = 0;
+
+  const ohneKontrolle = await extractInvoice(config, ["bild"], { singlePass: false });
+  check("gescheiterter Pass 2 verwirft Pass 1 nicht", ohneKontrolle.ok);
+
+  if (ohneKontrolle.ok) {
+    const eintraege = Object.values(ohneKontrolle.confidence);
+    check(
+      "jedes Feld trägt second_pass_failed",
+      ohneKontrolle.confidence["buyer.name"]?.reasons.includes("second_pass_failed") === true &&
+        ohneKontrolle.confidence["lines.0.unitPrice"]?.reasons.includes("second_pass_failed") === true,
+    );
+    check(
+      "und nirgends die falsche Behauptung pass_mismatch",
+      eintraege.every((eintrag) => !eintrag.reasons.includes("pass_mismatch")),
+    );
+  }
+
   // --- Fall 4: Ollama antwortet gar nicht ----------------------------------
   await new Promise<void>((resolve) => server.close(() => resolve()));
 

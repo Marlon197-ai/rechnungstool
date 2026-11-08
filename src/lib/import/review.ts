@@ -192,6 +192,8 @@ export function acknowledgedCount(
  */
 export const REASON_TEXT: Record<ConfidenceReason, string> = {
   pass_mismatch: "Zwei Leseversuche kamen zu verschiedenen Ergebnissen.",
+  second_pass_failed:
+    "Die Kontrolllesung war nicht möglich — der Wert wurde nur einmal gelesen.",
   not_a_number: "Der Wert ließ sich nicht als Zahl lesen.",
   not_a_date: "Der Wert ließ sich nicht als Datum lesen.",
   missing: "Im Dokument nicht gefunden.",
@@ -207,6 +209,14 @@ export const REASON_TEXT: Record<ConfidenceReason, string> = {
   invalid_vat_id: "Die USt-IdNr. hat nicht die erwartete Form.",
   unrecognized_value:
     "Der Wert wurde gelesen, passt aber in keine bekannte Form (z. B. Einheit, Ländercode oder zu lang).",
+  gross_lines_converted:
+    "Die Positionen waren brutto ausgewiesen und wurden auf netto umgerechnet — Einzelpreise und Positionsbeträge weichen deshalb vom Dokument ab.",
+  gross_rounding_adjusted:
+    "Beim Umrechnen von brutto auf netto entstand eine Rundungsdifferenz; diese Position hat sie aufgenommen.",
+  line_rate_from_breakdown:
+    "Die Positionen tragen keinen eigenen Steuersatz; der einzige Satz der Steueraufschlüsselung wurde für alle übernommen.",
+  instruction_text_removed:
+    "Im Dokument stand Text, der sich wie eine Anweisung an das Lesemodell richtete. Er wurde vor dem Lesen entfernt — diesen Wert bitte besonders sorgfältig gegen das Dokument prüfen.",
 };
 
 export function reasonText(entry: Pick<FieldConfidenceEntry, "reasons">): string {
@@ -236,7 +246,7 @@ const LINE_LABEL: Record<string, string> = {
 const HEAD_LABEL: Record<string, string> = {
   issueDate: "Rechnungsdatum",
   serviceDate: "Leistungsdatum",
-  buyerReference: "Leitweg-ID",
+  buyerReference: "Leitweg-ID / Käuferreferenz",
   notes: "Hinweis",
   "buyer.name": "Empfänger",
   "buyer.addressLine1": "Straße",

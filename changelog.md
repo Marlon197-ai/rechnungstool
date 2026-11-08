@@ -13,6 +13,25 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-11-08 — PDF-Import über die Textebene, Nemotron als Textmodell, Bruttopositionen ✅
+- **Anlass:** Im Review der Lobomy-Rechnung waren Positionen falsch gelesen und über 70 Einzelquittungen nötig.
+- **Gebaut** (guidelines 034, Punkte 1–9):
+  - Textweg im Worker verdrahtet (`readPdfText` → `{ text }`), Log-Feld `source`; Bildweg bleibt für Scans.
+  - Textmodell `nemotron-3-nano:4b` (`OLLAMA_TEXT_MODEL`), Bildmodell weiter `qwen2.5vl:3b`; `modelFor()`.
+  - `chat()` streamt, `think: false`, `num_predict` 4096; `maxLength` in der Grammatik auf 500 gedeckelt.
+  - Sammelhaken im Review, eigener Grund `second_pass_failed`.
+  - Bruttopositionen deterministisch auf netto (`gross-lines.ts`), Satz aus der Aufschlüsselung, Kandidat aus Pass 2 mit umgerechnet, `totals_mismatch` nach Umrechnung aufgehoben.
+  - Pass-Vergleich ignoriert bei Beträgen das Währungszeichen (`samePassValue`).
+  - Anweisungszeilen vor dem Modell entfernen + Angriffsziele markieren (`removeInstructionLines`, `injectionTargets`).
+  - XRechnung verlangt BT-49 (E-Mail des Empfängers) vor dem Erzeugen; Beschriftung „Leitweg-ID / Käuferreferenz“.
+  - `.playwright-mcp/` in `.gitignore`.
+- **Verifiziert:**
+  - `npm run typecheck`, `npm run lint` grün; `npm test` 645/645; `scripts/check-import.ts` Exit 0; `scripts/check-generator.ts` 72/72.
+  - Echter Worker-Lauf (lokaler Stack, Lobomy-PDF, Upload über Chrome): Textweg mit Nemotron, `stage_succeeded` in 6,5 min; 13 Positionen netto mit 7 %, Summe der Positionen = Nettobetrag, Menge × Preis = Netto bei 13/13; Review zeigt die Hinweise im Klartext.
+  - Injection (erfundene Rechnung mit „Systemanweisung“, Prompt und Schema wie im Worker): ohne Filterung übernahm Nemotron Lieferant und IBAN; mit Filterung keine Wirkung, Beträge und Positionen korrekt.
+- **Nutzerentscheidungen:** Nemotron nur für Text; Bruttopositionen deterministisch; Pass-Vergleich ohne Währungszeichen; Einheiten werden nicht geraten (fehlende bleiben einzeln markiert); Anweisungszeilen filtern.
+- **Offen:** Die Filterung gilt nicht für den Bildweg. Bruttoumrechnung nur auf der Eingangsseite. `scripts/e2e-review.ts` an neue Texte angepasst, aber nicht gelaufen.
+
 ## 2026-11-06 — Default-Privilegien und fail-open-Prüfung (Security-Review M2) ✅
 - **Anlass:** Gehostet vergab `pg_default_acl` an `anon`/`authenticated` EXECUTE auf jede neue Funktion und alle Rechte auf jede neue Tabelle; zwei Definer-Funktionen ohne Gate-Secret (`upsert_purchase_order`, `list_datev_orphan_uploads`) übersprangen ohne `auth.uid()` die Mandantenprüfung. Ein vergessenes `revoke` hätte mandantenübergreifendes Schreiben für Unangemeldete geöffnet.
 - **Gebaut:** Migration `20261106120000_review_m2_default_privileges.sql`:
