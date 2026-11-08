@@ -28,9 +28,10 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 - **Verifiziert:**
   - `npm run typecheck`, `npm run lint` grün; `npm test` 645/645; `scripts/check-import.ts` Exit 0; `scripts/check-generator.ts` 72/72.
   - Echter Worker-Lauf (lokaler Stack, Lobomy-PDF, Upload über Chrome): Textweg mit Nemotron, `stage_succeeded` in 6,5 min; 13 Positionen netto mit 7 %, Summe der Positionen = Nettobetrag, Menge × Preis = Netto bei 13/13; Review zeigt die Hinweise im Klartext.
+  - `scripts/e2e-review.ts` gegen die laufende App (lokaler Stack, Konten aus `setup-local-e2e.ts`): **Exit 0, 64/64**, darunter die drei an den Sammelhaken angepassten Prüfungen.
   - Injection (erfundene Rechnung mit „Systemanweisung“, Prompt und Schema wie im Worker): ohne Filterung übernahm Nemotron Lieferant und IBAN; mit Filterung keine Wirkung, Beträge und Positionen korrekt.
 - **Nutzerentscheidungen:** Nemotron nur für Text; Bruttopositionen deterministisch; Pass-Vergleich ohne Währungszeichen; Einheiten werden nicht geraten (fehlende bleiben einzeln markiert); Anweisungszeilen filtern.
-- **Offen:** Die Filterung gilt nicht für den Bildweg. Bruttoumrechnung nur auf der Eingangsseite. `scripts/e2e-review.ts` an neue Texte angepasst, aber nicht gelaufen.
+- **Offen:** Die Filterung gilt nicht für den Bildweg. Bruttoumrechnung nur auf der Eingangsseite.
 
 ## 2026-11-06 — Default-Privilegien und fail-open-Prüfung (Security-Review M2) ✅
 - **Anlass:** Gehostet vergab `pg_default_acl` an `anon`/`authenticated` EXECUTE auf jede neue Funktion und alle Rechte auf jede neue Tabelle; zwei Definer-Funktionen ohne Gate-Secret (`upsert_purchase_order`, `list_datev_orphan_uploads`) übersprangen ohne `auth.uid()` die Mandantenprüfung. Ein vergessenes `revoke` hätte mandantenübergreifendes Schreiben für Unangemeldete geöffnet.
