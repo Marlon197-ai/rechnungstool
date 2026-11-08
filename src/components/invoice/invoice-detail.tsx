@@ -107,7 +107,7 @@ export function InvoiceDetail({
                 Hinweis am Download-Knopf. */}
             <Row label="Ausgabe">{outputModeLabel(invoice.output_mode)}</Row>
             {invoice.buyer_reference ? (
-              <Row label="Leitweg-ID">
+              <Row label="Leitweg-ID / Käuferreferenz">
                 <span className="font-mono text-xs">{invoice.buyer_reference}</span>
               </Row>
             ) : null}
