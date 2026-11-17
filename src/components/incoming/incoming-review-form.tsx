@@ -6,7 +6,7 @@ import { CircleAlert, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ReviewField } from "@/components/import/review-field";
+import { ReviewAllCheckbox, ReviewField } from "@/components/import/review-field";
 import { saveIncomingReview, type IncomingReviewState } from "@/lib/incoming/actions";
 import { DOCUMENT_TYPE_LABEL } from "@/lib/incoming/labels";
 import {
@@ -78,17 +78,12 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
     [pending],
   );
   const withoutField = pending.filter((entry) => !entry.hasField);
-  const done = pending.filter((entry) => acknowledged.has(entry.path)).length;
-  const ready = done === pending.length;
+  const ready = pending.every((entry) => acknowledged.has(entry.path));
   const errors = state.errors ?? {};
 
-  const toggle = (path: string) =>
-    setAcknowledged((current) => {
-      const next = new Set(current);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  // Ein Haken fuer alle Markierungen (guidelines 034) statt einer Quittung je Feld.
+  const acknowledgeAll = (checked: boolean) =>
+    setAcknowledged(checked ? new Set(pending.map((entry) => entry.path)) : new Set());
 
   const setHead = (key: HeadKey, value: string) =>
     setValues((current) => ({ ...current, head: { ...current.head, [key]: value } }));
@@ -133,7 +128,6 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
       <ReviewField
         pending={mark}
         acknowledged={acknowledged.has(mark.path)}
-        onAcknowledge={() => toggle(mark.path)}
         onUseAlternative={onChange}
         current={value}
       >
@@ -175,7 +169,6 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
         <ReviewField
           pending={mark}
           acknowledged={acknowledged.has(mark.path)}
-          onAcknowledge={() => toggle(mark.path)}
           onUseAlternative={() => undefined}
           current={values.head[key]}
         >
@@ -210,22 +203,22 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
         >
           <p className="flex items-center gap-2 text-sm font-medium">
             <ShieldCheck className={cn("size-4", ready ? "text-final" : "text-destructive")} aria-hidden />
-            {ready ? "Alle markierten Werte geprüft." : `${done} von ${pending.length} markierten Werten geprüft`}
+            {ready
+              ? "Markierte Werte als geprüft bestätigt."
+              : `${pending.length} markierte ${pending.length === 1 ? "Wert" : "Werte"} zu prüfen`}
           </p>
           <p className="text-muted-foreground mt-1.5 text-sm">
             {ready
               ? "Sie können speichern. Danach laufen Pflichtangaben-, Rechen- und Duplikatprüfung."
-              : "Diese Werte hat das lokale Modell nicht eindeutig gelesen. Bitte gegen das Dokument links prüfen und als geprüft markieren."}
+              : "Diese Werte hat das lokale Modell nicht eindeutig gelesen. Bitte gegen das Dokument links prüfen und unten einmal bestätigen."}
           </p>
           {!ready && (
             <ul className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              {pending
-                .filter((entry) => !acknowledged.has(entry.path))
-                .map((entry) => (
-                  <li key={entry.path} className="before:mr-1.5 before:content-['•']">
-                    {entry.label}
-                  </li>
-                ))}
+              {pending.map((entry) => (
+                <li key={entry.path} className="before:mr-1.5 before:content-['•']">
+                  {entry.label}
+                </li>
+              ))}
             </ul>
           )}
         </div>
@@ -239,7 +232,6 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
                 key={entry.path}
                 pending={entry}
                 acknowledged={acknowledged.has(entry.path)}
-                onAcknowledge={() => toggle(entry.path)}
                 onUseAlternative={() => undefined}
                 current=""
               >
@@ -395,15 +387,20 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
         </p>
       )}
 
-      <div className="border-border bg-surface-1 ring-elevated flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-        <p className="text-muted-foreground text-sm">
-          {ready
-            ? "Speichert die Korrektur (protokolliert) und führt die Prüfung aus."
-            : "Erst nach Prüfung der markierten Werte möglich."}
-        </p>
-        <Button type="button" disabled={!ready || isPending} onClick={submit}>
-          {isPending ? "Wird gespeichert …" : "Speichern und prüfen"}
-        </Button>
+      <div className="border-border bg-surface-1 ring-elevated flex flex-col gap-4 rounded-xl border p-4">
+        {pending.length > 0 && (
+          <ReviewAllCheckbox count={pending.length} checked={ready} onChange={acknowledgeAll} />
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground text-sm">
+            {ready
+              ? "Speichert die Korrektur (protokolliert) und führt die Prüfung aus."
+              : "Erst nach Prüfung der markierten Werte möglich."}
+          </p>
+          <Button type="button" disabled={!ready || isPending} onClick={submit}>
+            {isPending ? "Wird gespeichert …" : "Speichern und prüfen"}
+          </Button>
+        </div>
       </div>
     </div>
   );

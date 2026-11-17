@@ -10,7 +10,6 @@ import { previewTotals } from "@/lib/invoice/preview";
 import { DEFAULT_UNIT_CODE } from "@/lib/invoice/draft/schema";
 import type { FieldConfidenceMap } from "@/lib/import/extraction";
 import {
-  acknowledgedCount,
   canConfirm,
   pendingFields,
   resolvePending,
@@ -22,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TotalsPanel } from "@/components/invoice/totals-panel";
-import { ReviewField } from "@/components/import/review-field";
+import { ReviewAllCheckbox, ReviewField } from "@/components/import/review-field";
 
 /**
  * Das rechte Panel des Split-Views (Spec 11).
@@ -114,7 +113,6 @@ function MarkedInput({
   onChange,
   mark,
   acknowledged,
-  onAcknowledge,
   error,
   multiline,
   numeric,
@@ -127,7 +125,6 @@ function MarkedInput({
   onChange: (value: string) => void;
   mark?: PendingField;
   acknowledged: boolean;
-  onAcknowledge: () => void;
   error?: string;
   multiline?: boolean;
   numeric?: boolean;
@@ -170,7 +167,6 @@ function MarkedInput({
     <ReviewField
       pending={mark}
       acknowledged={acknowledged}
-      onAcknowledge={onAcknowledge}
       onUseAlternative={onChange}
       current={value}
       className={markClassName}
@@ -211,7 +207,6 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
     return map;
   }, [pending]);
 
-  const done = acknowledgedCount(pending, acknowledged);
   const ready = canConfirm(pending, acknowledged);
 
   const preview = useMemo(
@@ -242,13 +237,14 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
     setOrigins((current) => current.filter((_, i) => i !== index));
   };
 
-  const acknowledge = (path: string): void =>
-    setAcknowledged((current) => {
-      const next = new Set(current);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  /**
+   * Ein Haken für alle Markierungen (guidelines 034) — statt einer Quittung je
+   * Feld. Quittiert werden die **aktuell** markierten Pfade; das Gate selbst
+   * (`canConfirm`) bleibt die Mengenprüfung aus Spec 11 und ist damit nicht
+   * schwächer geworden, nur mit einem Klick erfüllbar.
+   */
+  const acknowledgeAll = (checked: boolean): void =>
+    setAcknowledged(checked ? new Set(pending.map((field) => field.path)) : new Set());
 
   const errorOf = (field: string): string | undefined => state.fieldErrors?.[field];
 
@@ -258,7 +254,6 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
     return {
       mark,
       acknowledged: mark ? acknowledged.has(mark.path) : false,
-      onAcknowledge: () => (mark ? acknowledge(mark.path) : undefined),
       error: errorOf(field),
     };
   };
@@ -290,24 +285,22 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
               aria-hidden
             />
             {ready
-              ? "Alle markierten Werte geprüft."
-              : `${done} von ${pending.length} markierten Werten geprüft`}
+              ? "Markierte Werte als geprüft bestätigt."
+              : `${pending.length} markierte ${pending.length === 1 ? "Wert" : "Werte"} zu prüfen`}
           </p>
           <p className="text-muted-foreground mt-1.5 text-sm">
             {ready
               ? "Sie können den Import jetzt als Entwurf übernehmen."
-              : "Diese Werte konnten nicht eindeutig gelesen werden. Bitte gegen das Dokument links prüfen und als geprüft markieren."}
+              : "Diese Werte konnten nicht eindeutig gelesen werden. Bitte gegen das Dokument links prüfen und unten einmal bestätigen."}
           </p>
 
           {!ready && (
             <ul className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-              {pending
-                .filter((field) => !acknowledged.has(field.path))
-                .map((field) => (
-                  <li key={field.path} className="before:mr-1.5 before:content-['•']">
-                    {field.label}
-                  </li>
-                ))}
+              {pending.map((field) => (
+                <li key={field.path} className="before:mr-1.5 before:content-['•']">
+                  {field.label}
+                </li>
+              ))}
             </ul>
           )}
         </div>
@@ -329,7 +322,7 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
           <MarkedInput {...head("issueDate", "Rechnungsdatum")} type="date" />
           <MarkedInput {...head("serviceDate", "Leistungsdatum")} type="date" />
         </div>
-        <MarkedInput {...head("buyerReference", "Leitweg-ID")} placeholder="optional" />
+        <MarkedInput {...head("buyerReference", "Leitweg-ID / Käuferreferenz")} placeholder="optional" />
         <MarkedInput {...head("notes", "Hinweis")} multiline />
       </Section>
 
@@ -445,15 +438,21 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
       <TotalsPanel preview={preview} smallBusiness={smallBusiness.active} />
 
       {/* --- Confirm-Gate: Aktion -------------------------------------------- */}
-      <div className="border-border bg-surface-1 ring-elevated flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-        <p className="text-muted-foreground text-sm">
-          {ready
-            ? "Übernimmt die Daten als Entwurf. Die Beträge werden dabei serverseitig neu berechnet."
-            : "Erst nach Prüfung der markierten Werte möglich."}
-        </p>
-        <Button type="submit" disabled={!ready || isPending}>
-          {isPending ? "Wird übernommen …" : "Import bestätigen"}
-        </Button>
+      <div className="border-border bg-surface-1 ring-elevated flex flex-col gap-4 rounded-xl border p-4">
+        {pending.length > 0 && (
+          <ReviewAllCheckbox count={pending.length} checked={ready} onChange={acknowledgeAll} />
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground text-sm">
+            {ready
+              ? "Übernimmt die Daten als Entwurf. Die Beträge werden dabei serverseitig neu berechnet."
+              : "Erst nach Prüfung der markierten Werte möglich."}
+          </p>
+          <Button type="submit" disabled={!ready || isPending}>
+            {isPending ? "Wird übernommen …" : "Import bestätigen"}
+          </Button>
+        </div>
       </div>
     </form>
   );

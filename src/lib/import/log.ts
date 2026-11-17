@@ -59,6 +59,13 @@ export type ImportLogEvent = {
   errorCode?: string;
   /** Welche Richtung der Job bedient (guidelines 027). */
   kind?: "outgoing_draft" | "incoming_invoice";
+  /**
+   * Was das Modell gelesen hat: die Textebene des PDF oder die gerenderten
+   * Seiten (guidelines 034). Ein Bezeichner, nie der Text selbst.
+   */
+  source?: "text" | "image";
+  /** Anzahl entfernter Anweisungszeilen (Punkt 9) — eine Zahl, nie der Text. */
+  instructionLinesRemoved?: number;
 };
 
 export function logImportEvent(entry: ImportLogEvent): void {

@@ -14,9 +14,27 @@ import {
 } from "@/lib/llm/ollama-client";
 import {
   correctionPrompt,
+  documentTextPrompt,
   EXTRACTION_SYSTEM_PROMPT,
   EXTRACTION_USER_PROMPT,
 } from "@/lib/prompts/extraction";
+
+/**
+ * Was das Modell zu lesen bekommt (guidelines 034).
+ *
+ * - `string[]` — gerenderte Seiten als Base64-PNG, wie seit Spec 10.
+ * - `{ text }` — die Textebene des PDF. Genauer und schneller, wo es sie gibt;
+ *   der Worker entscheidet das ueber `isUsableDocumentText`.
+ */
+export type DocumentInput = string[] | { text: string };
+
+/**
+ * Welches Modell eine Eingabe liest (guidelines 034): Text das Textmodell,
+ * Bilder das Bildmodell. Ohne Textmodell liest das Bildmodell beides.
+ */
+export function modelFor(config: OllamaConfig, input: DocumentInput): string {
+  return Array.isArray(input) ? config.model : (config.textModel ?? config.model);
+}
 
 /**
  * Die LLM-Extraktion: zwei Paesse, harte Validierung, begrenzter Retry.
@@ -80,7 +98,13 @@ export type ExtractionProfile<T> = {
   readonly name: "outgoing_draft" | "incoming_invoice";
   readonly schema: ZodType<T>;
   readonly systemPrompt: string;
+  /** Nutzer-Prompt zum **Bild** der Seite. */
   readonly userPrompt: string;
+  /**
+   * Profilspezifischer Satz fuer den Textweg, z. B. wer Absender ist. Der
+   * Rest des Text-Prompts (Abgrenzung) ist fuer beide Richtungen gleich.
+   */
+  readonly textPromptHint?: string;
   /** Regel-Confidence der jeweiligen Richtung. */
   readonly ruleConfidence: (result: T) => FieldConfidenceMap;
   /**
@@ -95,6 +119,12 @@ export type ExtractionProfile<T> = {
   readonly lineCount: (result: T) => number;
   /** Feldnamen einer Position, fuer die Markierung bei ungleicher Zeilenzahl. */
   readonly lineFieldKeys: readonly string[];
+  /**
+   * Felder, auf die eine eingeschleuste Anweisung typischerweise zielt —
+   * markiert, wenn der Worker Anweisungszeilen entfernt hat (guidelines 034,
+   * Punkt 9).
+   */
+  readonly injectionTargets: readonly string[];
 };
 
 /** Die Ausgangsseite (Spec 10) — unveraendert, nur jetzt benannt. */
@@ -107,6 +137,7 @@ export const OUTGOING_PROFILE: ExtractionProfile<ExtractionResult> = {
   scalarFields: outgoingScalarFields,
   lineCount: (result) => result.lines.length,
   lineFieldKeys: ["description", "quantity", "unitPrice", "taxRate", "unitCode"],
+  injectionTargets: ["buyer.name"],
 };
 
 export function extractOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): ExtractOptions {
@@ -129,7 +160,7 @@ export function extractOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): Ext
 async function runPass<T>(
   config: OllamaConfig,
   profile: ExtractionProfile<T>,
-  images: string[],
+  input: DocumentInput,
   temperature: number,
   onAttempt?: (attempt: number) => void,
 ): Promise<{ result: T | null; metrics: ExtractionMetrics }> {
@@ -146,16 +177,22 @@ async function runPass<T>(
   for (let attempt = 0; attempt <= MAX_CORRECTION_ATTEMPTS; attempt += 1) {
     onAttempt?.(attempt);
 
+    const base = Array.isArray(input)
+      ? profile.userPrompt
+      : documentTextPrompt(input.text, profile.textPromptHint);
     const messages = [
       { role: "system" as const, content: profile.systemPrompt },
       {
         role: "user" as const,
-        content: correction ? `${profile.userPrompt}\n\n${correction}` : profile.userPrompt,
-        images,
+        content: correction ? `${base}\n\n${correction}` : base,
+        ...(Array.isArray(input) ? { images: input } : {}),
       },
     ];
 
-    const response = await chat(config, messages, { temperature, format });
+    const response = await chat({ ...config, model: modelFor(config, input) }, messages, {
+      temperature,
+      format,
+    });
 
     metrics.passes += 1;
     metrics.promptTokens += response.promptTokens;
@@ -191,14 +228,14 @@ async function runPass<T>(
 /**
  * Extrahiert aus den gerenderten Seiten eines Dokuments.
  *
- * `images` sind base64-kodierte Seiten. Mehrseitige Dokumente gehen als
+ * `input` sind base64-kodierte Seiten oder die Textebene (`DocumentInput`). Mehrseitige Dokumente gehen als
  * mehrere Bilder in **einen** Aufruf — ein Dokument ist eine Rechnung
  * (Spec 10, Out of Scope), also gibt es genau ein Ergebnis.
  */
 export async function extractWithProfile<T>(
   config: OllamaConfig,
   profile: ExtractionProfile<T>,
-  images: string[],
+  input: DocumentInput,
   options: ExtractOptions,
   onEvent?: (event: { pass: number; attempt: number }) => void,
 ): Promise<ExtractionOutcome<T>> {
@@ -216,7 +253,7 @@ export async function extractWithProfile<T>(
     total.durationMs += metrics.durationMs;
   };
 
-  const first = await runPass(config, profile, images, 0, (attempt) =>
+  const first = await runPass(config, profile, input, 0, (attempt) =>
     onEvent?.({ pass: 1, attempt }),
   );
   add(first.metrics);
@@ -237,7 +274,7 @@ export async function extractWithProfile<T>(
   let second: T | null = null;
 
   try {
-    const run = await runPass(config, profile, images, 0.3, (attempt) =>
+    const run = await runPass(config, profile, input, 0.3, (attempt) =>
       onEvent?.({ pass: 2, attempt }),
     );
     add(run.metrics);
@@ -267,32 +304,57 @@ export async function extractWithProfile<T>(
  */
 export function extractInvoice(
   config: OllamaConfig,
-  images: string[],
+  input: DocumentInput,
   options: ExtractOptions,
   onEvent?: (event: { pass: number; attempt: number }) => void,
 ): Promise<ExtractionOutcome<ExtractionResult>> {
-  return extractWithProfile(config, OUTGOING_PROFILE, images, options, onEvent);
+  return extractWithProfile(config, OUTGOING_PROFILE, input, options, onEvent);
 }
 
-/** Alle Felder markieren — wenn der Vergleich gar nicht stattfinden konnte. */
+/**
+ * Alle Felder markieren — wenn der Vergleich gar nicht stattfinden konnte.
+ *
+ * Mit eigenem Grund, nicht `pass_mismatch`: Ohne zweiten Pass gibt es keine
+ * Abweichung, und „Zwei Leseversuche kamen zu verschiedenen Ergebnissen" an
+ * jedem Feld war eine falsche Aussage (guidelines 034).
+ */
 function allFieldsUnsure<T>(profile: ExtractionProfile<T>, result: T): FieldConfidenceMap {
   const map: FieldConfidenceMap = {};
 
   for (const field of profile.scalarFields(result)) {
-    map[field.path] = { level: "unsure", reasons: ["pass_mismatch"] };
+    map[field.path] = { level: "unsure", reasons: ["second_pass_failed"] };
   }
 
   return map;
 }
 
+/** Betragsfelder beider Profile — nur dort wird das Waehrungszeichen ignoriert. */
+const AMOUNT_PATH =
+  /^(lines\.\d+\.(unitPrice|lineNet)|taxBreakdown\.\d+\.(basisAmount|taxAmount)|documentTotals\.\w+)$/;
+
 /**
- * Feldweiser Vergleich der beiden Paesse.
+ * Lasen beide Paesse an diesem Feld dasselbe?
  *
  * Verglichen wird nach `trim()`, aber ohne weitere Normalisierung: „100,00"
  * und „100.00" sind hier **verschieden**, und das ist richtig so. Ein Modell,
  * das dieselbe Zahl zweimal anders liest, hat sie nicht sicher gelesen —
  * genau das soll die Markierung sagen.
+ *
+ * Einzige Ausnahme (guidelines 034, Nutzerentscheidung 08.11.2026): Bei
+ * Betraegen faellt das Waehrungszeichen weg („5,35 €" = „5,35"). Es sagt
+ * nichts ueber die Zahl, und die Waehrung prueft der Adapter ohnehin
+ * (`hasForeignAmount`). Ohne diese Ausnahme waren bei der Lobomy-Rechnung
+ * alle 13 Einzelpreise markiert, obwohl beide Paesse dieselbe Zahl lasen.
  */
+export function samePassValue(path: string, a: string | null, b: string | null): boolean {
+  const normalize = (value: string | null) => {
+    const trimmed = (value ?? "").trim();
+    return AMOUNT_PATH.test(path) ? trimmed.replace(/€|\bEUR\b/gi, "").replace(/\s+/g, "") : trimmed;
+  };
+  return normalize(a) === normalize(b);
+}
+
+/** Feldweiser Vergleich der beiden Paesse (Gleichheit: `samePassValue`). */
 function passMismatch<T>(profile: ExtractionProfile<T>, a: T, b: T): FieldConfidenceMap {
   const map: FieldConfidenceMap = {};
 
@@ -326,7 +388,7 @@ function passMismatch<T>(profile: ExtractionProfile<T>, a: T, b: T): FieldConfid
     if (map[path]) continue;
 
     const other = right.get(path) ?? null;
-    const same = (value ?? "").trim() === (other ?? "").trim();
+    const same = samePassValue(path, value, other);
 
     if (!same) {
       // Der Wert aus Pass 2 wird **mitgegeben**, nicht nur die Tatsache der
@@ -368,4 +430,22 @@ function outgoingScalarFields(
   }
 
   return fields;
+}
+
+/**
+ * Markiert die Angriffsziele eines Profils, nachdem Anweisungszeilen aus dem
+ * Dokumenttext entfernt wurden (guidelines 034, Punkt 9). Bestehende Gruende
+ * bleiben stehen; die Eingabe wird nicht veraendert.
+ */
+export function markInstructionRemoval<T>(
+  profile: ExtractionProfile<T>,
+  confidence: FieldConfidenceMap,
+): FieldConfidenceMap {
+  const map: FieldConfidenceMap = structuredClone(confidence);
+  for (const path of profile.injectionTargets) {
+    const entry = map[path];
+    if (!entry) map[path] = { level: "unsure", reasons: ["instruction_text_removed"] };
+    else if (!entry.reasons.includes("instruction_text_removed")) entry.reasons.push("instruction_text_removed");
+  }
+  return map;
 }

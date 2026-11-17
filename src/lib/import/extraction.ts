@@ -45,7 +45,8 @@ import { z } from "zod";
  *
  * Beide Grenzen wirken in **beiden** Pfaden: Der Parser scheitert hart mit
  * Zeilennummer (016), und im LLM-Pfad tragen sie ueber `z.toJSONSchema()` als
- * `maxItems`/`maxLength` bis in die Grammatik, mit der Ollama generiert.
+ * `maxItems`/`maxLength` bis in die Grammatik, mit der Ollama generiert —
+ * `maxLength` dort gedeckelt auf `GRAMMAR_MAX_LENGTH` (`@/lib/llm/ollama-client`).
  */
 export const MAX_EXTRACTION_LINES = 400;
 export const MAX_FIELD_LENGTH = 2000;
@@ -170,6 +171,17 @@ export const CONFIDENCE_REASONS = [
   // LLM-Adapter der Eingangsseite (Spec 19, Teil 2): gelesen, aber in keine
   // bekannte Form zu bringen (Einheit, Laendercode, Feldlaenge)
   "unrecognized_value",
+  // Der zweite Leseversuch ist gescheitert (Zeitgrenze, kein gueltiges JSON):
+  // Es gab keinen Vergleich, also auch keine Abweichung (guidelines 034).
+  "second_pass_failed",
+  // Bruttopositionen (guidelines 034, Punkt 7): Hinweis am Nettobetrag, dass
+  // umgerechnet wurde, und die Position, die die Rundungsdifferenz traegt.
+  "gross_lines_converted",
+  "gross_rounding_adjusted",
+  // Kein Satz je Position, genau einer in der Aufschluesselung: gilt fuer alle.
+  "line_rate_from_breakdown",
+  // Anweisungszeilen wurden vor dem Lesen aus dem Text entfernt (Punkt 9).
+  "instruction_text_removed",
 ] as const;
 
 export type ConfidenceReason = (typeof CONFIDENCE_REASONS)[number];

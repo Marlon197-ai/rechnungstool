@@ -1,6 +1,12 @@
 import { createCanvas } from "@napi-rs/canvas";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 
+import {
+  documentTextFromPages,
+  isUsableDocumentText,
+  type PdfTextPiece,
+} from "@/lib/import/pdf-text";
+
 /**
  * PDF -> Bildseiten.
  *
@@ -138,4 +144,48 @@ async function renderPage(page: PdfPage): Promise<string> {
   }).promise;
 
   return canvas.toBuffer("image/png").toString("base64");
+}
+
+/**
+ * Die Textebene des PDF, wenn sie als Ersatz fuers Bild taugt — sonst `null`
+ * (guidelines 034).
+ *
+ * Jeder Fehler hier endet in `null`, nie in einem Fehlschlag: Die Textebene
+ * ist ein Zusatzweg. Kann sie nicht gelesen werden, rendert der Worker die
+ * Seiten wie seit Spec 10, und es geht nichts verloren.
+ */
+export async function readPdfText(bytes: Uint8Array): Promise<string | null> {
+  // pdf.js uebernimmt den Puffer (transfer) — eine Kopie, damit das
+  // anschliessende Rendern noch dieselben Bytes hat. Aufgeraeumt wird ueber
+  // den Lade-Task: In pdf.js 6 traegt nur er `destroy()`.
+  const loadingTask = pdfjs.getDocument({ data: bytes.slice(), useSystemFonts: false });
+  try {
+    const document = await loadingTask.promise;
+    const pageCount = Math.min(document.numPages, MAX_PAGES);
+    const pages: PdfTextPiece[][] = [];
+
+    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+      const page = await document.getPage(pageNumber);
+      const content = await page.getTextContent();
+      const pieces: PdfTextPiece[] = [];
+      for (const item of content.items) {
+        if (!("str" in item)) continue;
+        pieces.push({
+          str: item.str,
+          x: Number(item.transform[4]) || 0,
+          y: Number(item.transform[5]) || 0,
+          width: item.width,
+          height: item.height,
+        });
+      }
+      pages.push(pieces);
+    }
+
+    const text = documentTextFromPages(pages);
+    return isUsableDocumentText(text) ? text : null;
+  } catch {
+    return null;
+  } finally {
+    await loadingTask.destroy().catch(() => undefined);
+  }
 }

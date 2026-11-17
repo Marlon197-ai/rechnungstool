@@ -355,7 +355,7 @@ const invoiceDraftFields = z.object({
    */
   serviceDate: serviceDateSchema.nullable(),
   /** BT-10 Leitweg-ID. Fuer XRechnung Pflicht (BR-DE-15), fuer ZUGFeRD nicht. */
-  buyerReference: boundedText(LIMITS.buyerReference, "Leitweg-ID"),
+  buyerReference: boundedText(LIMITS.buyerReference, "Leitweg-ID / Käuferreferenz"),
   /** BT-22 Freitext. */
   notes: boundedText(LIMITS.notes, "Bemerkung"),
   /**

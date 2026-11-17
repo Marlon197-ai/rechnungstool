@@ -34,6 +34,14 @@ export type ProfileConfig = {
   /** Verlangt das Profil den Verkaeufer-Kontakt BG-6? (XRechnung: BR-DE-2) */
   requiresSellerContact: boolean;
   /**
+   * Verlangt das Profil die elektronische Adresse des Erwerbers (BT-49)?
+   * XRechnung 3.0 uebernimmt dafuer `PEPPOL-EN16931-R010` ("Buyer electronic
+   * address MUST be provided"); ohne Vorpruefung meldet das erst KoSIT.
+   * BT-34 des Verkaeufers deckt schon `requiresSellerContact` ab (BR-DE-7,
+   * dieselbe E-Mail).
+   */
+  requiresBuyerElectronicAddress: boolean;
+  /**
    * BT-23 Geschaeftsprozesskennung, oder `null`, wenn das Profil sie nicht
    * verlangt.
    *
@@ -57,6 +65,7 @@ export const PROFILE_CONFIG: Record<InvoiceProfile, ProfileConfig> = {
     requiresBuyerReference: false,
     requiresPaymentMeans: false,
     requiresSellerContact: false,
+    requiresBuyerElectronicAddress: false,
     businessProcessId: null,
   },
 
@@ -69,6 +78,7 @@ export const PROFILE_CONFIG: Record<InvoiceProfile, ProfileConfig> = {
     requiresBuyerReference: true,
     requiresPaymentMeans: true,
     requiresSellerContact: true,
+    requiresBuyerElectronicAddress: true,
     businessProcessId: "urn:fdc:peppol.eu:2017:poacc:billing:01:1.0",
   },
 };

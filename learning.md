@@ -11,6 +11,16 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 **Konsequenz:** konkrete Regel, Änderung an rules/ oder guidelines.md, oder Eintrag im Backlog
 ```
 
+## 2026-11-08 — PDF-Import über die Textebene: was die Tests erst zeigten
+**Erwartet:** Der Textweg aus der Vorsession (`readPdfText`, `DocumentInput`, Text-Prompt) war fertig; offen schien nur ein Lauf mit der Lobomy-Rechnung.
+**Tatsächlich:**
+- `readPdfText` wurde nie aufgerufen — der Worker schickte weiter Bilder. Typcheck, Lint und Tests waren trotzdem grün, weil nichts den Aufruf verlangte.
+- `OLLAMA_TIMEOUT_MS` über 300 s war wirkungslos: Node `fetch` (undici) bricht bei `stream: false` nach 300 s ohne Antwort-Header ab; das erschien als `model_unreachable`.
+- Ohne `maxLength` in der Grammatik schloss das Modell einen String nicht mehr (`vatId` endlos). 2000 sprengt die Grammatik von Ollama 0.34, 500 geht.
+- Nemotron las Text deutlich besser als qwen2.5vl (13/13 statt 12/13, 6 statt 16 min), folgte aber einer eingeschleusten „Systemanweisung“ bei Lieferant und IBAN — auch mit geschärftem Prompt.
+- Der Playwright-MCP schreibt nach `.playwright-mcp/` im Projekt; Turbopack baut bei jeder Logzeile neu, die Seite lädt alle 1–2 s neu.
+**Konsequenz:** Neue Bausteine erst als „fertig“ melden, wenn ein echter Lauf zeigt, dass sie greifen (Log-Feld `source`). Modellwechsel immer mit dem Injection-Test prüfen, nicht nur mit der Genauigkeit. Fixes in guidelines 034 (Punkte 1–9); Browser-Tests gegen `next dev` mit Claude in Chrome.
+
 ---
 
 ## 2026-10-26 — Exit-Code `null` heißt unter Windows nicht „hängt“

@@ -2,17 +2,26 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import { logImportEvent } from "@/lib/import/log";
+import { removeInstructionLines } from "@/lib/import/pdf-text";
 import { isExpectedSourcePath } from "@/lib/import/source";
 import { adaptLlmExtraction } from "@/lib/incoming/adapters/llm";
 import { extractIncomingXml } from "@/lib/incoming/adapters/zugferd";
 import { INCOMING_PROFILE } from "@/lib/incoming/extraction-profile";
 import { toPersistPayload } from "@/lib/incoming/persist";
 import { sha256Hex } from "@/lib/incoming/upload";
-import { extractInvoice, extractOptionsFromEnv, extractWithProfile } from "@/lib/llm/extract";
+import {
+  extractInvoice,
+  extractOptionsFromEnv,
+  extractWithProfile,
+  markInstructionRemoval,
+  modelFor,
+  OUTGOING_PROFILE,
+  type DocumentInput,
+} from "@/lib/llm/extract";
 import { OllamaUnreachableError, type OllamaConfig } from "@/lib/llm/ollama-client";
 import type { Database, Json, Tables } from "@/lib/supabase/types";
 
-import { renderPdfPages, RenderError } from "./render";
+import { readPdfText, renderPdfPages, RenderError } from "./render";
 import type { WorkerEnv } from "./env";
 
 /**
@@ -131,43 +140,72 @@ async function processJob(
     );
   }
 
-  let images: string[];
+  // guidelines 034: Traegt das PDF eine brauchbare Textebene, liest das Modell
+  // den Text statt der Pixel — genauer in Positionstabellen und auf schwacher
+  // Hardware um ein Vielfaches schneller. Gerendert wird nur ohne Textebene
+  // (Scan, Bild-PDF). `readPdfText` arbeitet auf einer Kopie der Bytes und
+  // endet bei jedem Fehler in `null`, nie in einem Fehlschlag.
+  // Punkt 9: Zeilen, die sich an ein Modell richten, gehen nicht ins Modell.
+  // Gezaehlt wird nur ihre Anzahl, nie ihr Inhalt.
+  const rawText = await readPdfText(bytes);
+  const cleaned = rawText === null ? null : removeInstructionLines(rawText);
+  const text = cleaned?.text ?? null;
+  const instructionLinesRemoved = cleaned?.removed ?? 0;
+  let input: DocumentInput;
 
-  try {
-    images = await renderPdfPages(bytes);
-  } catch (error) {
-    if (!(error instanceof RenderError)) throw error;
-    return fail(
-      supabase,
-      job,
-      "Das PDF liess sich nicht in Seiten umwandeln. Ist die Datei vollstaendig?",
-      "render_failed",
-    );
+  if (text) {
+    input = { text };
+  } else {
+    try {
+      input = await renderPdfPages(bytes);
+    } catch (error) {
+      if (!(error instanceof RenderError)) throw error;
+      return fail(
+        supabase,
+        job,
+        "Das PDF liess sich nicht in Seiten umwandeln. Ist die Datei vollstaendig?",
+        "render_failed",
+      );
+    }
   }
+
+  // Das Modell, das diese Eingabe tatsaechlich liest — Text oder Bild.
+  const model = modelFor(ollama, input);
 
   logImportEvent({
     event: "stage_started",
     organizationId: job.organization_id,
     jobId: job.id,
     fileType: "pdf",
-    model: ollama.model,
+    model,
+    source: text ? "text" : "image",
+    ...(instructionLinesRemoved > 0 ? { instructionLinesRemoved } : {}),
   });
 
   try {
     if (job.kind === "incoming_invoice") {
-      return await extractIncoming(supabase, ollama, job, workerId, fileSha256, images, startedAt);
+      return await extractIncoming(
+        supabase,
+        ollama,
+        job,
+        workerId,
+        fileSha256,
+        input,
+        startedAt,
+        instructionLinesRemoved > 0,
+      );
     }
 
     const outcome = await extractInvoice(
       ollama,
-      images,
+      input,
       extractOptionsFromEnv(),
       ({ pass, attempt }) =>
         logImportEvent({
           event: attempt === 0 ? "extraction_pass" : "extraction_retry",
           organizationId: job.organization_id,
           jobId: job.id,
-          model: ollama.model,
+          model,
           attempt: pass,
         }),
     );
@@ -177,7 +215,7 @@ async function processJob(
         event: "stage_failed",
         organizationId: job.organization_id,
         jobId: job.id,
-        model: ollama.model,
+        model,
         reason: outcome.reason === "schema_invalid" ? "schema_invalid" : "retries_exhausted",
         durationMs: Date.now() - startedAt,
         promptTokens: outcome.metrics.promptTokens,
@@ -197,7 +235,10 @@ async function processJob(
       .update({
         status: "extracted",
         extraction_result: outcome.result,
-        field_confidence: outcome.confidence,
+        field_confidence:
+          instructionLinesRemoved > 0
+            ? markInstructionRemoval(OUTGOING_PROFILE, outcome.confidence)
+            : outcome.confidence,
         error_text: null,
       })
       .eq("id", job.id)
@@ -221,7 +262,7 @@ async function processJob(
       organizationId: job.organization_id,
       jobId: job.id,
       fileType: "pdf",
-      model: ollama.model,
+      model,
       durationMs: Date.now() - startedAt,
       promptTokens: outcome.metrics.promptTokens,
       responseTokens: outcome.metrics.responseTokens,
@@ -319,13 +360,15 @@ async function extractIncoming(
   job: Job,
   workerId: string,
   fileSha256: string,
-  images: string[],
+  input: DocumentInput,
   startedAt: number,
+  instructionsRemoved: boolean,
 ): Promise<ProcessOutcome> {
+  const model = modelFor(ollama, input);
   const outcome = await extractWithProfile(
     ollama,
     INCOMING_PROFILE,
-    images,
+    input,
     extractOptionsFromEnv(),
     ({ pass, attempt }) =>
       logImportEvent({
@@ -333,7 +376,7 @@ async function extractIncoming(
         kind: "incoming_invoice",
         organizationId: job.organization_id,
         jobId: job.id,
-        model: ollama.model,
+        model,
         attempt: pass,
       }),
   );
@@ -344,7 +387,7 @@ async function extractIncoming(
       kind: "incoming_invoice",
       organizationId: job.organization_id,
       jobId: job.id,
-      model: ollama.model,
+      model,
       reason: outcome.reason === "schema_invalid" ? "schema_invalid" : "retries_exhausted",
       durationMs: Date.now() - startedAt,
       promptTokens: outcome.metrics.promptTokens,
@@ -358,7 +401,10 @@ async function extractIncoming(
     );
   }
 
-  const adapted = adaptLlmExtraction(outcome.result, outcome.confidence);
+  const adapted = adaptLlmExtraction(
+    outcome.result,
+    instructionsRemoved ? markInstructionRemoval(INCOMING_PROFILE, outcome.confidence) : outcome.confidence,
+  );
   if (!adapted.ok) {
     // `reason` ist ein fester Satz des Adapters bzw. eine zod-Meldung mit
     // Pfad — er zitiert das Dokument nicht.
@@ -412,7 +458,7 @@ async function extractIncoming(
     organizationId: job.organization_id,
     jobId: job.id,
     fileType: "pdf",
-    model: ollama.model,
+    model,
     durationMs: Date.now() - startedAt,
     promptTokens: outcome.metrics.promptTokens,
     responseTokens: outcome.metrics.responseTokens,

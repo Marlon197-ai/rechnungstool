@@ -214,6 +214,36 @@ async function main(): Promise<void> {
     const asZugferd = serializeCii({ ...input, profile: "zugferd_en16931" });
     check("als ZUGFeRD trotzdem erzeugbar", asZugferd.length > 0, true);
 
+    // XRechnung ohne E-Mail des Erwerbers (BT-49, PEPPOL-EN16931-R010):
+    // vorher meldete das erst KoSIT, englisch und nach dem Generatorlauf.
+    const withoutBuyerMail = invoiceDraftSchema.parse({
+      ...base.draft,
+      buyer: { ...base.draft.buyer, email: null },
+    });
+    const mailInput = {
+      ...input,
+      draft: withoutBuyerMail,
+      totals: calculateTotals(withoutBuyerMail),
+    };
+    let thrownMail: unknown = null;
+    try {
+      serializeCii(mailInput);
+    } catch (error) {
+      thrownMail = error;
+    }
+    check(
+      "XRechnung ohne BT-49 nennt das fehlende Feld",
+      thrownMail instanceof MissingProfileFieldError
+        ? thrownMail.missing.some((m) => m.includes("BT-49"))
+        : false,
+      true,
+    );
+    check(
+      "ohne BT-49 als ZUGFeRD trotzdem erzeugbar",
+      serializeCii({ ...mailInput, profile: "zugferd_en16931" }).length > 0,
+      true,
+    );
+
     // Kleinunternehmer ohne § 19-Hinweis (BR-E-10)
     const noNote = invoiceDraftSchema.parse({
       ...FIXTURES[2].draft,

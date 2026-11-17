@@ -96,7 +96,13 @@ export function assertProfileRequirements(input: GenerationInput): void {
 
   // Profilabhaengige Zusatzpflichten
   if (config.requiresBuyerReference && !draft.buyerReference?.trim()) {
-    missing.push("BT-10 Leitweg-ID (XRechnung BR-DE-15)");
+    missing.push(
+      "BT-10 Leitweg-ID / Käuferreferenz (bei XRechnung Pflicht, BR-DE-15 — an Firmen genügt z. B. die Bestellnummer)",
+    );
+  }
+
+  if (config.requiresBuyerElectronicAddress && !draft.buyer.email?.trim()) {
+    missing.push("BT-49 E-Mail des Rechnungsempfängers (bei XRechnung Pflicht, PEPPOL-EN16931-R010)");
   }
 
   if (config.requiresSellerContact) {

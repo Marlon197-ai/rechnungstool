@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+# Ausgaben des Playwright-MCP (Screenshots, Snapshots, Konsolen-Logs). Sie
+# enthalten Seiteninhalte, also Rechnungsdaten — nie einchecken. Befund
+# 08.11.2026: Die Dateien entstehen im Projekt, und Turbopack baut bei jeder
+# neuen Logzeile neu; der Playwright-MCP taugt daher nicht gegen `next dev`.
+/.playwright-mcp/
 
 # next.js
 /.next/

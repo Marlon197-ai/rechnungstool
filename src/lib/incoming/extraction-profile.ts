@@ -25,6 +25,7 @@ export const INCOMING_PROFILE: ExtractionProfile<IncomingExtraction> = {
   schema: incomingExtractionSchema,
   systemPrompt: INCOMING_EXTRACTION_SYSTEM_PROMPT,
   userPrompt: INCOMING_EXTRACTION_USER_PROMPT,
+  textPromptHint: "Der Absender des Dokuments ist der Lieferant, nicht der Empfaenger.",
   ruleConfidence: incomingRuleConfidence,
   scalarFields: incomingScalarFields,
   lineCount: (result) => result.lines.length,
@@ -33,4 +34,5 @@ export const INCOMING_PROFILE: ExtractionProfile<IncomingExtraction> = {
    * nicht, weil dort niemand einen ausgewiesenen Zeilenbetrag liefert.
    */
   lineFieldKeys: ["description", "quantity", "unitCode", "unitPrice", "taxRate", "lineNet"],
+  injectionTargets: ["supplier.name", "supplier.iban"],
 };

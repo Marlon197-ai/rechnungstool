@@ -417,10 +417,10 @@ export function InvoiceForm({ profile, initialValues, invoiceId }: Props) {
 
             <TextField
               name="buyerReference"
-              label="Leitweg-ID"
+              label="Leitweg-ID / Käuferreferenz"
               defaultValue={valueOf("buyerReference")}
               error={errorOf("buyerReference")}
-              hint="Nur für XRechnung an öffentliche Auftraggeber. Für ZUGFeRD nicht erforderlich."
+              hint="Bei XRechnung Pflicht: an Behörden die Leitweg-ID, an Firmen z. B. Bestell- oder Kundennummer. Bei ZUGFeRD freiwillig."
               className="font-mono"
             />
           </Section>
@@ -497,7 +497,7 @@ export function InvoiceForm({ profile, initialValues, invoiceId }: Props) {
               type="email"
               defaultValue={valueOf("buyerEmail")}
               error={errorOf("buyerEmail")}
-              hint="Für die XRechnung erforderlich."
+              hint="Bei XRechnung Pflicht (elektronische Adresse des Empfängers). Bei ZUGFeRD freiwillig."
             />
           </Section>
 

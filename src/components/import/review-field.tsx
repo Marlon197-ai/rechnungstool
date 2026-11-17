@@ -21,6 +21,10 @@ import { reasonText, type PendingField } from "@/lib/import/review";
  * editierbar und verlangen keine Bestätigung. Sonst wäre jedes Feld eine
  * Aufgabe, und das Gate verlöre seine Aussage.
  *
+ * **Kein Haken je Feld (guidelines 034).** Quittiert wird einmal für alle
+ * Markierungen, unten im Formular. Die Hülle zeigt nur noch an; `acknowledged`
+ * schaltet lediglich die Warnfarbe ab, sobald der Sammelhaken gesetzt ist.
+ *
  * **Warum die Hülle Platz einfordern darf** (`className` von außen). In der
  * vierspaltigen Positionszeile ist eine Zelle rund 100 px breit; Begründung
  * und Kandidat brachen dort auf ein Wort je Zeile um, und der Knopf „2.
@@ -33,8 +37,8 @@ import { reasonText, type PendingField } from "@/lib/import/review";
 
 type Props = {
   pending: PendingField;
+  /** Sammelhaken gesetzt — nur für die Darstellung. */
   acknowledged: boolean;
-  onAcknowledge: () => void;
   /** Übernimmt den Kandidaten aus Pass 2 in das Eingabefeld. */
   onUseAlternative: (value: string) => void;
   /** Der aktuell im Feld stehende Wert — für den Vergleich mit dem Kandidaten. */
@@ -47,7 +51,6 @@ type Props = {
 export function ReviewField({
   pending,
   acknowledged,
-  onAcknowledge,
   onUseAlternative,
   current,
   className,
@@ -86,8 +89,8 @@ export function ReviewField({
         <span>{reasonText(pending)}</span>
       </p>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {showAlternative && (
+      {showAlternative && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => onUseAlternative(alternative)}
@@ -98,35 +101,47 @@ export function ReviewField({
           >
             2. Leseversuch: <span className="font-medium tabular-nums">{alternative}</span>
           </button>
-        )}
-
-        <label
-          className={cn(
-            "ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs",
-            "focus-within:ring-ring/50 transition-colors duration-100 focus-within:ring-2",
-            acknowledged
-              ? "text-final"
-              : "text-foreground hover:bg-surface-2",
-          )}
-        >
-          <input
-            type="checkbox"
-            checked={acknowledged}
-            onChange={onAcknowledge}
-            className="sr-only"
-          />
-          <span
-            aria-hidden
-            className={cn(
-              "flex size-4 items-center justify-center rounded border transition-colors duration-100",
-              acknowledged ? "border-final bg-final/15" : "border-border",
-            )}
-          >
-            {acknowledged && <Check className="size-3" />}
-          </span>
-          {acknowledged ? "Geprüft" : "Als geprüft markieren"}
-        </label>
-      </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+/**
+ * Der eine Haken unter einem Review (guidelines 034): quittiert alle
+ * markierten Werte auf einmal. Vorher brauchte jedes markierte Feld einen
+ * eigenen Klick — bei einem Beleg mit zehn Positionen über 70.
+ */
+export function ReviewAllCheckbox({
+  count,
+  checked,
+  onChange,
+}: {
+  count: number;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="focus-within:ring-ring/50 hover:bg-surface-2 flex cursor-pointer items-start gap-2.5 rounded-md p-2 text-sm transition-colors duration-100 focus-within:ring-2">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="sr-only"
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "mt-px flex size-4 shrink-0 items-center justify-center rounded border transition-colors duration-100",
+          checked ? "border-final bg-final/15 text-final" : "border-border",
+        )}
+      >
+        {checked && <Check className="size-3" />}
+      </span>
+      <span>
+        Ich habe {count === 1 ? "den markierten Wert" : `alle ${count} markierten Werte`} gegen das
+        Dokument links geprüft.
+      </span>
+    </label>
   );
 }
