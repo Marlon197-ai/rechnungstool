@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
+import { convertGrossOutgoing } from "@/lib/import/gross-lines";
 import { logImportEvent } from "@/lib/import/log";
 import { removeInstructionLines } from "@/lib/import/pdf-text";
 import { isExpectedSourcePath } from "@/lib/import/source";
@@ -230,15 +231,23 @@ async function processJob(
       );
     }
 
+    // Punkt 9 (Anweisungszeilen) und Punkt 10 (Bruttopositionen), beides
+    // deterministisch und vor dem Speichern — das Review sieht nur das Ergebnis.
+    const marked =
+      instructionLinesRemoved > 0
+        ? markInstructionRemoval(OUTGOING_PROFILE, outcome.confidence)
+        : outcome.confidence;
+    const stored = convertGrossOutgoing(outcome.result, marked) ?? {
+      result: outcome.result,
+      confidence: marked,
+    };
+
     const { error: writeError } = await supabase
       .from("import_jobs")
       .update({
         status: "extracted",
-        extraction_result: outcome.result,
-        field_confidence:
-          instructionLinesRemoved > 0
-            ? markInstructionRemoval(OUTGOING_PROFILE, outcome.confidence)
-            : outcome.confidence,
+        extraction_result: stored.result,
+        field_confidence: stored.confidence,
         error_text: null,
       })
       .eq("id", job.id)
