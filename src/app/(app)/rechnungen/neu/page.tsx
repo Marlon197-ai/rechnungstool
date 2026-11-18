@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
 import type { FormInvoiceInput } from "@/lib/invoice/adapters/form";
-import { todayIso } from "@/lib/invoice/format";
+import { quoteToInvoiceFormInput } from "@/lib/invoice/adapters/quote";
+import { formatDate, todayIso } from "@/lib/invoice/format";
+import { isUuid } from "@/lib/invoice/selection";
+import { getQuote } from "@/lib/quote/queries";
 import { PageHeader } from "@/components/page-header";
 import { InvoiceForm } from "@/components/invoice/invoice-form";
 
@@ -28,7 +31,11 @@ function emptyInput(): FormInvoiceInput {
   };
 }
 
-export default async function NeueRechnungPage() {
+export default async function NeueRechnungPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const activeOrg = await requireActiveOrg();
   if (!activeOrg) return null;
 
@@ -41,6 +48,28 @@ export default async function NeueRechnungPage() {
 
   if (!profile) redirect("/stammdaten");
 
+  // Spec 23 A: `?angebot=<id>` befuellt das Formular aus einem Angebot vor.
+  // Nur ein Entwurf ist uebernehmbar; ist das Angebot schon in eine Rechnung
+  // uebernommen, fuehrt der Weg dorthin statt zu einem zweiten Formular.
+  const { angebot } = await searchParams;
+  let initialValues = emptyInput();
+  let fromQuote: { id: string; label: string } | undefined;
+
+  if (angebot !== undefined) {
+    const loaded = isUuid(angebot) ? await getQuote(angebot, activeOrg.id) : null;
+    if (!loaded) redirect("/angebote");
+    if (loaded.invoice) redirect(`/rechnungen/${loaded.invoice.id}`);
+    if (loaded.quote.status !== "draft") redirect(`/angebote/${loaded.quote.id}`);
+
+    initialValues = quoteToInvoiceFormInput(loaded.quote, loaded.items, todayIso());
+    fromQuote = {
+      id: loaded.quote.id,
+      label: loaded.quote.number
+        ? `Angebot ${loaded.quote.number}`
+        : `dem Angebot vom ${formatDate(loaded.quote.issue_date)}`,
+    };
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -51,7 +80,7 @@ export default async function NeueRechnungPage() {
       {/* Der Readiness-Banner steht seit Spec 13 im Formular: Welche
           Verkaeuferangaben Pflicht sind, haengt am gewaehlten Ausgabepfad, und
           den waehlt der Nutzer dort. */}
-      <InvoiceForm profile={profile} initialValues={emptyInput()} />
+      <InvoiceForm profile={profile} initialValues={initialValues} fromQuote={fromQuote} />
     </div>
   );
 }

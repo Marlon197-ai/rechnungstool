@@ -161,14 +161,15 @@ export async function updateQuote(
   redirect(`/angebote/${quoteId}`);
 }
 
-export async function deleteQuote(
-  _prev: QuoteFormState,
-  formData: FormData,
-): Promise<QuoteFormState> {
+/**
+ * Loescht einen nummernlosen Entwurf. Aufgerufen aus dem Bestaetigungsdialog,
+ * nicht als Form Action — deshalb die ID als Parameter (wie `deleteDrafts`).
+ * Bei Erfolg leitet sie auf die Liste um.
+ */
+export async function deleteQuote(quoteId: string): Promise<QuoteFormState> {
   const context = await resolveFormContext();
   if (isContextError(context)) return context;
 
-  const quoteId = formData.get("quoteId");
   if (!isUuid(quoteId)) {
     return { status: "error", message: "Kein Angebot ausgewählt." };
   }

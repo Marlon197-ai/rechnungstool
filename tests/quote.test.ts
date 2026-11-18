@@ -5,6 +5,7 @@ import { quoteToInvoiceFormInput } from "@/lib/invoice/adapters/quote";
 import { invoiceDraftSchema } from "@/lib/invoice/draft/schema";
 import { calculateTotals } from "@/lib/invoice/tax/engine";
 import {
+  addDaysIso,
   formDataToQuoteInput,
   quoteFormToDraft,
   storedQuoteToFormInput,
@@ -211,5 +212,14 @@ describe("Uebernahme in die Rechnung (quoteToInvoiceFormInput)", () => {
     expect(form.outputMode).toBe("erechnung");
     expect(form.buyerName).toBe("Kunde GmbH");
     expect(form.lines).toHaveLength(2);
+  });
+});
+
+describe("addDaysIso", () => {
+  test("ueber Monats-, Jahres- und Schaltjahresgrenzen", () => {
+    expect(addDaysIso("2026-11-18", 30)).toBe("2026-12-18");
+    expect(addDaysIso("2026-12-15", 30)).toBe("2027-01-14");
+    expect(addDaysIso("2028-02-28", 1)).toBe("2028-02-29");
+    expect(addDaysIso("2026-03-28", 2)).toBe("2026-03-30");
   });
 });

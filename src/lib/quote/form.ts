@@ -95,3 +95,16 @@ export function storedQuoteToFormInput(
       })),
   };
 }
+
+/** Vorgabe fuer die Bindefrist eines neuen Angebots. */
+export const DEFAULT_VALIDITY_DAYS = 30;
+
+/**
+ * ISO-Datum + Tage -> ISO-Datum. Ueber UTC gerechnet, damit Sommerzeit und
+ * Zeitzone des Servers keinen Tag verschieben.
+ */
+export function addDaysIso(iso: string, days: number): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
