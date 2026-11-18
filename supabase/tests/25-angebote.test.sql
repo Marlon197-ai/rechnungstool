@@ -26,7 +26,7 @@ declare
   q1 uuid; q2 uuid; q3 uuid; q4 uuid; qb uuid;
   inv1 uuid; inv2 uuid; inv3 uuid;
   ok boolean; blockiert boolean;
-  cnt int; v_status text; v_number text; v_number2 text; v_net numeric;
+  cnt int; v_status text; v_number text; v_number2 text; v_net numeric; v_name text;
 
   head jsonb := '{
     "issue_date": "2026-11-18", "valid_until": "2026-12-18", "currency": "EUR",
@@ -114,6 +114,12 @@ begin
     raise exception 'FAIL 3a: % / %', v_status, v_number;
   end if;
 
+  -- Verweis in BT-22, gesetzt vom Trigger (guidelines 035 P. 6)
+  select notes into v_name from public.invoices where id = inv1;
+  if v_name is distinct from 'Bezug: Angebot AN-2026-0001 vom 18.11.2026' then
+    raise exception 'FAIL 3b: Verweis in BT-22 = %', v_name;
+  end if;
+
   -- ==========================================================================
   -- 4 — Keine zweite Rechnung
   -- ==========================================================================
@@ -182,10 +188,17 @@ begin
   ok := public.update_quote_draft(q2, org_a, head, items);
   if not ok then raise exception 'FAIL 7b: zurueckgefallenes Angebot nicht bearbeitbar'; end if;
 
-  insert into public.invoices (organization_id, quote_id) values (org_a, q2) returning id into inv2;
+  insert into public.invoices (organization_id, quote_id, notes)
+  values (org_a, q2, '  Zahlbar in 14 Tagen ') returning id into inv2;
   select status, number into v_status, v_number from public.quotes where id = q2;
   if v_status <> 'invoiced' or v_number <> 'AN-2026-0002' then
     raise exception 'FAIL 7c: erneute Uebernahme % / %', v_status, v_number;
+  end if;
+  -- Vorhandene Nummer, vorhandene Bemerkung bleibt hinter dem Verweis.
+  select notes into v_name from public.invoices where id = inv2;
+  if v_name is distinct from
+     'Bezug: Angebot AN-2026-0002 vom 18.11.2026' || chr(10) || chr(10) || 'Zahlbar in 14 Tagen' then
+    raise exception 'FAIL 7e: Bemerkung = %', v_name;
   end if;
   -- quote_counters ist fuer authenticated nicht lesbar.
   blockiert := false;

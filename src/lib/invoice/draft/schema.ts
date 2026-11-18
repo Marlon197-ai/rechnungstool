@@ -121,7 +121,7 @@ const isoDate = z
   .refine(isRealCalendarDate, "Dieses Datum gibt es nicht");
 
 /** Aeusserer Rahmen fuer jedes Datum im Beleg — deckt sich mit dem DB-Check. */
-const boundedIsoDate = isoDate.refine((v) => {
+export const boundedIsoDate = isoDate.refine((v) => {
   const year = Number(v.slice(0, 4));
   return year >= 2000 && year < 2100;
 }, "Datum liegt außerhalb des zulässigen Zeitraums");
@@ -138,7 +138,7 @@ const ISSUE_DATE_YEARS_AHEAD = 1;
  * eroeffnet sonst einen eigenen Zaehler in einem Jahr, das es nicht gibt — und
  * die Zeile ist nach dem Finalisieren unveraenderbar.
  */
-const issueDateSchema = boundedIsoDate.refine((v) => {
+export const issueDateSchema = boundedIsoDate.refine((v) => {
   const currentYear = Number(todayIso().slice(0, 4));
   const year = Number(v.slice(0, 4));
   return (
@@ -168,7 +168,7 @@ const serviceDateSchema = boundedIsoDate.refine((v) => {
  * laesst also die Finalisierung stehen. Grosszuegig genug fuer jeden echten
  * Beleg, klein genug, dass daraus keine Last wird.
  */
-const LIMITS = {
+export const LIMITS = {
   name: 200,
   addressLine: 200,
   postalCode: 20,
@@ -183,7 +183,7 @@ const LIMITS = {
 } as const;
 
 /** Optionaler Freitext mit Obergrenze. */
-function boundedText(max: number, label: string) {
+export function boundedText(max: number, label: string) {
   return z.string().max(max, `${label} ist zu lang (max. ${max} Zeichen)`).nullable();
 }
 
@@ -340,6 +340,28 @@ export const draftLineSchema = z.object({
     .regex(/^[A-Z0-9]{1,3}$/, "Mengeneinheit muss ein UN/ECE-Rec-20-Code sein"),
 });
 
+/**
+ * Positionsliste und § 19-Zustand — geteilt mit `QuoteDraft` (Spec 23 A).
+ *
+ * Gleiche Schemas heisst: `calculateTotals` nimmt einen Angebotsentwurf ohne
+ * Umweg an (`TaxRelevantDraft`), und Angebot und Rechnung koennen bei
+ * identischen Positionen keine verschiedenen Summen ergeben.
+ */
+export const draftLinesSchema = z
+  .array(draftLineSchema)
+  .min(1, "Mindestens eine Position ist erforderlich")
+  .max(LIMITS.lines, `Mehr als ${LIMITS.lines} Positionen sind nicht möglich`);
+
+/**
+ * guidelines 011/019a. Ist der Modus aktiv, zwingt der Adapter alle Positionen
+ * auf `E`/0 % und der Hinweistext nach § 19 UStG wird zur Pflicht — er landet
+ * als BT-120 (Befreiungsgrund) im XML.
+ */
+export const draftSmallBusinessSchema = z.object({
+  active: z.boolean(),
+  note: boundedText(LIMITS.notes, "Kleinunternehmer-Hinweis"),
+});
+
 const invoiceDraftFields = z.object({
   documentType: documentTypeSchema,
   /** rules/invoicing.md: "Waehrung im MVP ausschliesslich EUR." */
@@ -366,19 +388,8 @@ const invoiceDraftFields = z.object({
   precedingInvoice: precedingInvoiceSchema.nullable(),
   seller: draftSellerSchema,
   buyer: draftBuyerSchema,
-  lines: z
-    .array(draftLineSchema)
-    .min(1, "Mindestens eine Position ist erforderlich")
-    .max(LIMITS.lines, `Mehr als ${LIMITS.lines} Positionen sind nicht möglich`),
-  /**
-   * guidelines 011/019a. Ist der Modus aktiv, zwingt der Adapter alle Positionen
-   * auf `E`/0 % und der Hinweistext nach § 19 UStG wird zur Pflicht — er landet
-   * als BT-120 (Befreiungsgrund) im XML.
-   */
-  smallBusiness: z.object({
-    active: z.boolean(),
-    note: boundedText(LIMITS.notes, "Kleinunternehmer-Hinweis"),
-  }),
+  lines: draftLinesSchema,
+  smallBusiness: draftSmallBusinessSchema,
   /**
    * Spec 13 / guidelines 019 — welcher Ausgabepfad fuer diesen Beleg gilt.
    *
@@ -396,9 +407,13 @@ const invoiceDraftFields = z.object({
 
 /**
  * Regeln, die eine einzelne Position nicht selbst pruefen kann, weil sie den
- * Beleg brauchen.
+ * Beleg brauchen. Geteilt mit `quoteDraftSchema` — ein Angebot ist dabei immer
+ * wie eine regulaere Rechnung (380) zu behandeln.
  */
-export const invoiceDraftSchema = invoiceDraftFields.superRefine((draft, ctx) => {
+export function checkDraftLines(
+  draft: { documentType: number; lines: DraftLine[] },
+  ctx: z.RefinementCtx,
+): void {
   draft.lines.forEach((line, index) => {
     // Negative Mengen sind die Form, in der ein Storno entsteht (BR-27 verbietet
     // den negativen Preis, nicht die negative Menge — siehe `storno.ts`). Auf
@@ -429,7 +444,9 @@ export const invoiceDraftSchema = invoiceDraftFields.superRefine((draft, ctx) =>
       });
     }
   });
-});
+}
+
+export const invoiceDraftSchema = invoiceDraftFields.superRefine(checkDraftLines);
 
 export type PrecedingInvoice = z.infer<typeof precedingInvoiceSchema>;
 export type DraftSeller = z.infer<typeof draftSellerSchema>;

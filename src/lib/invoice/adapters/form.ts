@@ -108,10 +108,6 @@ export function formToDraft(
   input: FormInvoiceInput,
   profile: Tables<"profiles">,
 ): unknown {
-  const smallBusiness = profile.is_small_business;
-  // guidelines 019a: Kleinunternehmer ist `E` (Exempt from VAT), nicht `Z`.
-  const taxCategory: TaxCategory = smallBusiness ? SMALL_BUSINESS_CATEGORY : "S";
-
   return {
     documentType: 380,
     currency: "EUR",
@@ -124,30 +120,61 @@ export function formToDraft(
     // nicht ueber dieses Formular.
     precedingInvoice: null,
     seller: sellerFromProfile(profile),
-    buyer: {
-      name: input.buyerName.trim(),
-      addressLine1: nullIfBlank(input.buyerAddressLine1),
-      addressLine2: nullIfBlank(input.buyerAddressLine2),
-      postalCode: nullIfBlank(input.buyerPostalCode),
-      city: nullIfBlank(input.buyerCity),
-      countryCode: (nullIfBlank(input.buyerCountryCode) ?? "DE").toUpperCase(),
-      vatId: nullIfBlank(input.buyerVatId),
-      email: nullIfBlank(input.buyerEmail),
-    },
-    lines: input.lines.map((line) => ({
-      description: line.description.trim(),
-      quantity: parseGermanDecimal(line.quantity),
-      unitPrice: parseGermanDecimal(line.unitPrice),
-      taxRate: smallBusiness ? "0" : parseGermanDecimal(line.taxRate),
-      taxCategory,
-      unitCode: (line.unitCode?.trim() || DEFAULT_UNIT_CODE).toUpperCase(),
-    })),
-    smallBusiness: {
-      active: smallBusiness,
-      note: smallBusiness ? nullIfBlank(profile.small_business_note) : null,
-    },
+    buyer: buyerFromForm(input),
+    lines: linesFromForm(input.lines, profile),
+    smallBusiness: smallBusinessFromProfile(profile),
     outputMode: input.outputMode,
   };
+}
+
+/** Die Kaeuferfelder des Formulars — geteilt mit dem Angebotsformular (Spec 23 A). */
+export type FormBuyerInput = Pick<
+  FormInvoiceInput,
+  | "buyerName"
+  | "buyerAddressLine1"
+  | "buyerAddressLine2"
+  | "buyerPostalCode"
+  | "buyerCity"
+  | "buyerCountryCode"
+  | "buyerVatId"
+  | "buyerEmail"
+>;
+
+export function buyerFromForm(input: FormBuyerInput) {
+  return {
+    name: input.buyerName.trim(),
+    addressLine1: nullIfBlank(input.buyerAddressLine1),
+    addressLine2: nullIfBlank(input.buyerAddressLine2),
+    postalCode: nullIfBlank(input.buyerPostalCode),
+    city: nullIfBlank(input.buyerCity),
+    countryCode: (nullIfBlank(input.buyerCountryCode) ?? "DE").toUpperCase(),
+    vatId: nullIfBlank(input.buyerVatId),
+    email: nullIfBlank(input.buyerEmail),
+  };
+}
+
+/**
+ * Positionen aus dem Formular. Die Steuerkategorie kommt aus dem Profil, nicht
+ * aus dem Request (siehe `formToDraft`).
+ */
+export function linesFromForm(lines: FormLineInput[], profile: Tables<"profiles">) {
+  const smallBusiness = profile.is_small_business;
+  // guidelines 019a: Kleinunternehmer ist `E` (Exempt from VAT), nicht `Z`.
+  const taxCategory: TaxCategory = smallBusiness ? SMALL_BUSINESS_CATEGORY : "S";
+
+  return lines.map((line) => ({
+    description: line.description.trim(),
+    quantity: parseGermanDecimal(line.quantity),
+    unitPrice: parseGermanDecimal(line.unitPrice),
+    taxRate: smallBusiness ? "0" : parseGermanDecimal(line.taxRate),
+    taxCategory,
+    unitCode: (line.unitCode?.trim() || DEFAULT_UNIT_CODE).toUpperCase(),
+  }));
+}
+
+export function smallBusinessFromProfile(profile: Tables<"profiles">) {
+  const active = profile.is_small_business;
+  return { active, note: active ? nullIfBlank(profile.small_business_note) : null };
 }
 
 /**

@@ -258,6 +258,7 @@ declare
   v_quote  public.quotes;
   v_year   int;
   v_n      bigint;
+  v_number text;
 begin
   if new.quote_id is null then
     return new;
@@ -292,22 +293,33 @@ begin
     do update set last_value = public.quote_counters.last_value + 1
     returning last_value into v_n;
 
+    v_number := 'AN-' || v_year::text || '-' || lpad(v_n::text, 4, '0');
+
     update public.quotes
        set status      = 'invoiced',
-           number      = 'AN-' || v_year::text || '-' || lpad(v_n::text, 4, '0'),
+           number      = v_number,
            numbered_at = now()
      where id = v_quote.id;
   else
+    v_number := v_quote.number;
     update public.quotes set status = 'invoiced' where id = v_quote.id;
   end if;
 
   perform set_config('quote.transition', '', true);
+
+  -- Verweis in BT-22 (guidelines 035 P. 6). Hier und nicht im Formular, weil
+  -- die Nummer erst in diesem Moment feststeht.
+  new.notes := 'Bezug: Angebot ' || v_number || ' vom '
+               || to_char(v_quote.issue_date, 'DD.MM.YYYY')
+               || coalesce(E'\n\n' || nullif(btrim(new.notes), ''), '');
   return new;
 end;
 $$;
 
+-- BEFORE, damit der Verweis in derselben Zeile landet. Scheitert der Insert
+-- danach (Constraint, RLS), rollt die Anweisung die Nummernvergabe mit zurueck.
 create trigger trg_invoices_link_quote
-  after insert on public.invoices
+  before insert on public.invoices
   for each row execute function private.link_quote_on_invoice_insert();
 
 -- Die Verknuepfung entsteht nur beim Anlegen (guidelines 035 P. 3).
