@@ -1120,6 +1120,7 @@ export type Database = {
           number: string | null
           organization_id: string
           output_mode: string
+          quote_id: string | null
           replaces_invoice_id: string | null
           seller_snapshot: Json | null
           service_date: string | null
@@ -1157,6 +1158,7 @@ export type Database = {
           number?: string | null
           organization_id: string
           output_mode?: string
+          quote_id?: string | null
           replaces_invoice_id?: string | null
           seller_snapshot?: Json | null
           service_date?: string | null
@@ -1194,6 +1196,7 @@ export type Database = {
           number?: string | null
           organization_id?: string
           output_mode?: string
+          quote_id?: string | null
           replaces_invoice_id?: string | null
           seller_snapshot?: Json | null
           service_date?: string | null
@@ -1226,6 +1229,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "organizations"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_quote_same_tenant"
+            columns: ["organization_id", "quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["organization_id", "id"]
           },
           {
             foreignKeyName: "invoices_replaces_invoice_id_fkey"
@@ -1615,6 +1625,187 @@ export type Database = {
           },
         ]
       }
+      quote_counters: {
+        Row: {
+          last_value: number
+          organization_id: string
+          year: number
+        }
+        Insert: {
+          last_value?: number
+          organization_id: string
+          year: number
+        }
+        Update: {
+          last_value?: number
+          organization_id?: string
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_counters_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quote_items: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          line_net: number
+          position: number
+          quantity: number
+          quote_id: string
+          tax_category: string
+          tax_rate: number
+          unit_code: string
+          unit_price: number
+        }
+        Insert: {
+          created_at?: string
+          description: string
+          id?: string
+          line_net?: number
+          position: number
+          quantity: number
+          quote_id: string
+          tax_category?: string
+          tax_rate: number
+          unit_code?: string
+          unit_price: number
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          line_net?: number
+          position?: number
+          quantity?: number
+          quote_id?: string
+          tax_category?: string
+          tax_rate?: number
+          unit_code?: string
+          unit_price?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_items_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quotes: {
+        Row: {
+          buyer_address_line1: string | null
+          buyer_address_line2: string | null
+          buyer_city: string | null
+          buyer_country_code: string
+          buyer_email: string | null
+          buyer_name: string | null
+          buyer_postal_code: string | null
+          buyer_reference: string | null
+          buyer_vat_id: string | null
+          created_at: string
+          currency: string
+          id: string
+          intro: string | null
+          is_small_business: boolean
+          issue_date: string
+          notes: string | null
+          number: string | null
+          numbered_at: string | null
+          organization_id: string
+          small_business_note: string | null
+          status: string
+          supersedes_quote_id: string | null
+          tax_breakdown: NonNullable<Json>
+          total_gross: number
+          total_net: number
+          total_tax: number
+          valid_until: string
+        }
+        Insert: {
+          buyer_address_line1?: string | null
+          buyer_address_line2?: string | null
+          buyer_city?: string | null
+          buyer_country_code?: string
+          buyer_email?: string | null
+          buyer_name?: string | null
+          buyer_postal_code?: string | null
+          buyer_reference?: string | null
+          buyer_vat_id?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          intro?: string | null
+          is_small_business?: boolean
+          issue_date?: string
+          notes?: string | null
+          number?: string | null
+          numbered_at?: string | null
+          organization_id: string
+          small_business_note?: string | null
+          status?: string
+          supersedes_quote_id?: string | null
+          tax_breakdown?: NonNullable<Json>
+          total_gross?: number
+          total_net?: number
+          total_tax?: number
+          valid_until: string
+        }
+        Update: {
+          buyer_address_line1?: string | null
+          buyer_address_line2?: string | null
+          buyer_city?: string | null
+          buyer_country_code?: string
+          buyer_email?: string | null
+          buyer_name?: string | null
+          buyer_postal_code?: string | null
+          buyer_reference?: string | null
+          buyer_vat_id?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          intro?: string | null
+          is_small_business?: boolean
+          issue_date?: string
+          notes?: string | null
+          number?: string | null
+          numbered_at?: string | null
+          organization_id?: string
+          small_business_note?: string | null
+          status?: string
+          supersedes_quote_id?: string | null
+          tax_breakdown?: NonNullable<Json>
+          total_gross?: number
+          total_net?: number
+          total_tax?: number
+          valid_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quotes_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quotes_supersedes_same_tenant"
+            columns: ["organization_id", "supersedes_quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
       supplier_accounts: {
         Row: {
           creditor_account: string
@@ -1862,6 +2053,10 @@ export type Database = {
         Args: { p_invoice_id: string; p_items: Json }
         Returns: number
       }
+      replace_quote_items: {
+        Args: { p_items: Json; p_quote_id: string }
+        Returns: number
+      }
       reserve_datev_export_upload: {
         Args: {
           p_export_id: string
@@ -1924,6 +2119,15 @@ export type Database = {
           p_invoice_id: string
           p_items: Json
           p_organization_id: string
+        }
+        Returns: boolean
+      }
+      update_quote_draft: {
+        Args: {
+          p_head: Json
+          p_items: Json
+          p_organization_id: string
+          p_quote_id: string
         }
         Returns: boolean
       }

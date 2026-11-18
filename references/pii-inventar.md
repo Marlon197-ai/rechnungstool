@@ -103,6 +103,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `number` | aufbewahren | Rechnungsnummer, §14 Abs. 4 Nr. 4 UStG. |
 | `organization_id` | aufbewahren | Zuordnung des aufbewahrungspflichtigen Belegs. |
 | `output_mode` | aufbewahren | Ausgabepfad des Belegs, Nachweis des angewandten Gates. |
+| `quote_id` | aufbewahren | Verweis auf das zugrunde liegende Angebot, Bestandteil des Belegs. |
 | `replaces_invoice_id` | aufbewahren | Neuausstellungs-Verkettung, GoBD-Nachvollziehbarkeit. |
 | `seller_snapshot` | aufbewahren | Eingefrorene Verkaeuferdaten des Belegs — genau die Daten, die in profiles anonymisiert werden, hier aber aufbewahrungspflichtig sind. |
 | `service_date` | aufbewahren | Leistungsdatum, §14 Abs. 4 Nr. 6 UStG. |
@@ -138,6 +139,69 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 | `organization_id` | aufbewahren | Nachweis der Lueckenlosigkeit des Nummernkreises (GoBD). |
 | `prefix` | aufbewahren | Nachweis der Lueckenlosigkeit des Nummernkreises (GoBD). |
 | `year` | aufbewahren | Nachweis der Lueckenlosigkeit des Nummernkreises (GoBD). |
+
+## `public.quotes`
+
+Vollständig `aufbewahren` (Spec 23 A, guidelines 035). Ein Angebot, auf das eine festgeschriebene oder stornierte Rechnung zeigt, ist deren Grundlage und Handelsbrief (§257 HGB). Alle anderen — Entwürfe und Angebote ohne festgeschriebene Rechnung — löscht der Lauf hart (Schritt B3a).
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `buyer_address_line1` | aufbewahren | Anschrift des Empfaengers, Handelsbrief. |
+| `buyer_address_line2` | aufbewahren | Anschrift des Empfaengers, Handelsbrief. |
+| `buyer_city` | aufbewahren | Anschrift des Empfaengers, Handelsbrief. |
+| `buyer_country_code` | aufbewahren | Anschrift des Empfaengers, Handelsbrief. |
+| `buyer_email` | aufbewahren | Zustelladresse, Handelsbrief. |
+| `buyer_name` | aufbewahren | Empfaenger des Angebots, Handelsbrief (§257 HGB) — PII eines Dritten. |
+| `buyer_postal_code` | aufbewahren | Anschrift des Empfaengers, Handelsbrief. |
+| `buyer_reference` | aufbewahren | Leitweg-ID oder Referenz des Empfaengers, Handelsbrief. |
+| `buyer_vat_id` | aufbewahren | USt-IdNr. des Empfaengers, Handelsbrief. |
+| `created_at` | aufbewahren | Entstehungszeitpunkt. |
+| `currency` | aufbewahren | Waehrung. |
+| `id` | aufbewahren | Technischer Schluessel; Anker der Rechnung (invoices.quote_id). |
+| `intro` | aufbewahren | Einleitungstext des Angebots, Handelsbrief. |
+| `is_small_business` | aufbewahren | Steuerlicher Status des Angebots. |
+| `issue_date` | aufbewahren | Angebotsdatum. |
+| `notes` | aufbewahren | Bemerkung des Angebots, Handelsbrief. |
+| `number` | aufbewahren | Angebotsnummer, Verweis in der Rechnung (BT-22). |
+| `numbered_at` | aufbewahren | Zeitpunkt der Nummernvergabe. |
+| `organization_id` | aufbewahren | Zuordnung zum Mandanten. |
+| `small_business_note` | aufbewahren | Hinweistext §19 UStG. |
+| `status` | aufbewahren | Bearbeitungsstand ohne Personenbezug. |
+| `supersedes_quote_id` | aufbewahren | Technischer Schluessel der Vorversion. |
+| `tax_breakdown` | aufbewahren | Steueraufschluesselung des Angebots. |
+| `total_gross` | aufbewahren | Angebotssumme. |
+| `total_net` | aufbewahren | Angebotssumme. |
+| `total_tax` | aufbewahren | Angebotssumme. |
+| `valid_until` | aufbewahren | Bindefrist des Angebots. |
+
+
+## `public.quote_items`
+
+Teilt das Schicksal des Angebots (cascade).
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | aufbewahren | Entstehungszeitpunkt der Position. |
+| `description` | aufbewahren | Leistungsbeschreibung des Angebots. |
+| `id` | aufbewahren | Positionen sind Bestandteil des Angebots. |
+| `line_net` | aufbewahren | Positionsbetrag. |
+| `position` | aufbewahren | Bestandteil des Angebots. |
+| `quantity` | aufbewahren | Menge. |
+| `quote_id` | aufbewahren | Zuordnung zum Angebot. |
+| `tax_category` | aufbewahren | Steuerkategorie. |
+| `tax_rate` | aufbewahren | Steuersatz. |
+| `unit_code` | aufbewahren | Einheit. |
+| `unit_price` | aufbewahren | Einzelpreis. |
+
+
+## `public.quote_counters`
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `last_value` | aufbewahren | Nachweis der vergebenen Angebotsnummern. |
+| `organization_id` | aufbewahren | Nachweis der vergebenen Angebotsnummern. |
+| `year` | aufbewahren | Nachweis der vergebenen Angebotsnummern. |
+
 
 ## `public.import_jobs`
 
@@ -581,6 +645,29 @@ Review 02.10.2026, B3a: Füllstand des Rate-Limiters je Nutzer und Zweck.
 | `tokens` | keine pii | Fuellstand des Zaehlers. |
 | `updated_at` | keine pii | Zeitpunkt der letzten Buchung. |
 | `user_id` | hart loeschen | Nutzerkennung des Zaehlers; ohne Aufbewahrungsgrund, faellt per Kaskade mit dem Konto weg. |
+
+## `private.auth_attempt_scopes`
+
+Security-Review M1 (Login-Drosselung, PR #36). Konfiguration ohne Personenbezug.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `max_tokens` | keine pii | Grenze je Zweck. |
+| `scope` | keine pii | Name des Zwecks. |
+| `window_seconds` | keine pii | Fenster je Zweck. |
+
+
+## `private.auth_attempt_buckets`
+
+Security-Review M1. Der Schlüssel ist ein Hash der E-Mail-Adresse (guidelines 028).
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `key_hash` | hart loeschen | SHA-256 der E-Mail-Adresse (pseudonym). Nur zur Drosselung; die Zeile verfaellt einen Tag nach dem letzten Versuch. |
+| `scope` | keine pii | Name des Zwecks. |
+| `tokens` | keine pii | Fuellstand des Zaehlers. |
+| `updated_at` | keine pii | Zeitpunkt des letzten Versuchs. |
+
 
 ## `private.pii_inventory`
 
