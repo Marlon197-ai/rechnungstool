@@ -61,6 +61,15 @@ export function formDataToQuoteInput(formData: FormData): FormQuoteInput {
 }
 
 /**
+ * `numeric` aus PostgREST -> Eingabeschreibweise mit deutschem Komma
+ * (`249.9` -> `"249,9"`). Kein Rechnen, nur das Trennzeichen; ohne
+ * Tausenderpunkt, damit `parseGermanDecimal` den Wert unveraendert zurueckliest.
+ */
+function toInputDecimal(value: number | string): string {
+  return String(value).replace(".", ",");
+}
+
+/**
  * Gespeichertes Angebot -> Formularwerte (Bearbeiten).
  *
  * Betraege kommen aus PostgREST als `number` und werden nur zu String gemacht,
@@ -88,9 +97,9 @@ export function storedQuoteToFormInput(
       .sort((a, b) => a.position - b.position)
       .map((item) => ({
         description: item.description,
-        quantity: String(item.quantity),
-        unitPrice: String(item.unit_price),
-        taxRate: String(item.tax_rate),
+        quantity: toInputDecimal(item.quantity),
+        unitPrice: toInputDecimal(item.unit_price),
+        taxRate: toInputDecimal(item.tax_rate),
         unitCode: item.unit_code,
       })),
   };

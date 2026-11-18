@@ -78,6 +78,15 @@ describe("quoteDraftSchema", () => {
     expect(parsed.data.notes).toBeNull();
   });
 
+  test("fehlender Empfaenger spricht vom Angebot", () => {
+    const parsed = quoteDraftSchema.safeParse(quoteFormToDraft(eingabe({ buyerName: " " }), profil()));
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+    expect(parsed.error.issues.find((i) => i.path.join(".") === "buyer.name")?.message).toBe(
+      "Name des Angebotsempfängers fehlt",
+    );
+  });
+
   test("Gueltig-bis vor dem Angebotsdatum zeigt aufs Feld", () => {
     const parsed = quoteDraftSchema.safeParse(
       quoteFormToDraft(eingabe({ validUntil: "2026-11-17" }), profil()),
@@ -172,6 +181,8 @@ describe("Zeilen und Gegenrichtung", () => {
       quoteFormToDraft(storedQuoteToFormInput(stored, items), profil()),
     );
     expect(calculateTotals(again)).toEqual(totals);
+    // Rueckweg mit deutschem Komma, wie der Nutzer es eingibt.
+    expect(storedQuoteToFormInput(stored, items).lines[0].unitPrice).toBe("120,50");
   });
 });
 

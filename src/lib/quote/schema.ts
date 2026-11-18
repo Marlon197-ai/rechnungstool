@@ -37,7 +37,13 @@ export const quoteDraftSchema = z
     buyerReference: boundedText(LIMITS.buyerReference, "Leitweg-ID / Käuferreferenz"),
     intro: boundedText(LIMITS.notes, "Einleitung"),
     notes: boundedText(LIMITS.notes, "Bemerkung"),
-    buyer: draftBuyerSchema,
+    // Gleiches Schema wie an der Rechnung, nur die Meldung spricht vom Angebot.
+    buyer: draftBuyerSchema.extend({
+      name: z
+        .string()
+        .min(1, "Name des Angebotsempfängers fehlt")
+        .max(LIMITS.name, `Name ist zu lang (max. ${LIMITS.name} Zeichen)`),
+    }),
     lines: draftLinesSchema,
     smallBusiness: draftSmallBusinessSchema,
   })

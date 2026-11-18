@@ -1,6 +1,6 @@
 # 23 A — Angebote: Datenmodell und Übernahme in die Rechnung
 
-**Status:** 🚧 (freigegeben 18.11.2026; Tasks 1–4 erledigt)
+**Status:** ✅ (18.11.2026)
 
 ## Ziel
 Ein Angebot wird in der App geschrieben, gespeichert und beliebig oft bearbeitet. Per Klick „Rechnung erstellen“ öffnet sich das vorhandene Rechnungsformular vorbefüllt; beim Speichern entsteht ein Rechnungsentwurf, das Angebot bekommt seine Nummer `AN-JJJJ-NNNN` und steht danach auf `invoiced`. Niemand tippt Positionen zweimal.
@@ -21,17 +21,17 @@ Ein Angebot wird in der App geschrieben, gespeichert und beliebig oft bearbeitet
 PDF des Angebots, Versenden/Einfrieren, Annahme/Ablehnung, „Neue Version“, Status-Chips/Filter (alles 23 B). Upload fremder Angebote, Teil-/Abschlagsrechnungen, Kundenstamm, Online-Annahme, BT-12.
 
 ## Akzeptanzkriterien
-- [ ] `/angebote` listet die Angebote des eigenen Mandanten (Nummer oder „Entwurf“, Käufer, Datum, Gültig bis, Netto, Status); leerer Zustand mit Aufruf „Angebot anlegen“.
-- [ ] `/angebote/neu` legt ein Angebot an; Pflichtfelder wie beim Rechnungsentwurf, plus `validUntil` (≥ Angebotsdatum) und optionaler Einleitungstext. Summen rechnet der Server mit `calculateTotals` neu — Client-Werte werden ignoriert.
-- [ ] `/angebote/[id]` zeigt das Angebot; im Status `draft` bearbeitbar, im Status `invoiced` nur lesbar mit Link zur Rechnung.
-- [ ] „Rechnung erstellen“ öffnet `/rechnungen/neu?angebot=<id>` mit Käufer, Positionen, Kleinunternehmer-Flag und BT-22-Verweis vorbefüllt; Summen im Formular identisch mit dem Angebot (Decimal-Vergleich).
-- [ ] Speichern legt genau einen Rechnungsentwurf mit `quote_id` an, vergibt die Angebotsnummer und setzt `invoiced`. Doppelklick bzw. zweiter Request erzeugt keine zweite Rechnung und keine zweite Nummer.
-- [ ] Nummern sind je Mandant und Jahr lückenlos fortlaufend, auch bei gleichzeitigen Übernahmen (SQL-Test).
-- [ ] Wird der verknüpfte Rechnungsentwurf gelöscht, steht das Angebot wieder auf `draft` (Nummer bleibt) und kann erneut übernommen werden.
-- [ ] Ein Angebot im Status `invoiced` ist auf DB-Ebene unveränderbar (Inhalt, Positionen, Nummer); Löschen nur im Status `draft` und ohne Nummer.
-- [ ] Fremder Mandant sieht und ändert weder Angebote noch Positionen noch Zähler (RLS-Test); `anon` hat keinerlei Rechte.
-- [ ] Finalisierte Rechnung aus einem Angebot besteht den KoSIT-Lauf (XRechnung + ZUGFeRD).
-- [ ] PII-Inventar und Löschlauf (Spec 14) decken `quotes`/`quote_items` ab; keine PII/Beträge in Logs.
+- [x] `/angebote` listet die Angebote des eigenen Mandanten (Nummer oder „Entwurf“, Käufer, Datum, Gültig bis, Netto, Status); leerer Zustand mit Aufruf „Angebot anlegen“.
+- [x] `/angebote/neu` legt ein Angebot an; Pflichtfelder wie beim Rechnungsentwurf, plus `validUntil` (≥ Angebotsdatum) und optionaler Einleitungstext. Summen rechnet der Server mit `calculateTotals` neu — Client-Werte werden ignoriert.
+- [x] `/angebote/[id]` zeigt das Angebot; im Status `draft` bearbeitbar, im Status `invoiced` nur lesbar mit Link zur Rechnung.
+- [x] „Rechnung erstellen“ öffnet `/rechnungen/neu?angebot=<id>` mit Käufer, Positionen, Kleinunternehmer-Flag und BT-22-Verweis vorbefüllt; Summen im Formular identisch mit dem Angebot (Decimal-Vergleich).
+- [x] Speichern legt genau einen Rechnungsentwurf mit `quote_id` an, vergibt die Angebotsnummer und setzt `invoiced`. Doppelklick bzw. zweiter Request erzeugt keine zweite Rechnung und keine zweite Nummer.
+- [x] Nummern sind je Mandant und Jahr lückenlos fortlaufend, auch bei gleichzeitigen Übernahmen (SQL-Test).
+- [x] Wird der verknüpfte Rechnungsentwurf gelöscht, steht das Angebot wieder auf `draft` (Nummer bleibt) und kann erneut übernommen werden.
+- [x] Ein Angebot im Status `invoiced` ist auf DB-Ebene unveränderbar (Inhalt, Positionen, Nummer); Löschen nur im Status `draft` und ohne Nummer.
+- [x] Fremder Mandant sieht und ändert weder Angebote noch Positionen noch Zähler (RLS-Test); `anon` hat keinerlei Rechte.
+- [x] Finalisierte Rechnung aus einem Angebot besteht den KoSIT-Lauf (XRechnung + ZUGFeRD).
+- [x] PII-Inventar und Löschlauf (Spec 14) decken `quotes`/`quote_items` ab; keine PII/Beträge in Logs.
 
 ## Tasks
 1. guidelines 035, Zeile 23 A in `implementierungsplan.md`.
@@ -53,4 +53,9 @@ PDF des Angebots, Versenden/Einfrieren, Annahme/Ablehnung, „Neue Version“, S
 `rules/invoicing.md`, `rules/code-conventions.md`, `rules/design-system.md`, `rules/security.md`, `rules/verification.md`.
 
 ## Debrief
-_Nach Abschluss ausfüllen._
+- **Länger als gedacht:** Der BT-22-Verweis. Die Nummer steht erst beim Insert fest, das Formular kennt sie beim Befüllen nicht. Lösung: Der Trigger läuft BEFORE INSERT und schreibt die Bezugszeile selbst (guidelines 035 P. 3/6). Der ursprünglich geplante RPC `link_quote_invoice` entfiel.
+- **Falsche Annahme:** `calculateTotals` müsse „auf die gemeinsame Zeilenform typisiert“ werden — sie nahm schon `Pick<InvoiceDraft, "lines" | "smallBusiness">`. Es genügte, Positionsliste und § 19-Schema zu exportieren.
+- **Nebenbefunde:** SQL-Test 24 (M1) lief nie in der CI; das PII-Dokument wich um die M1-Tabellen vom Inventar ab — beides behoben. Der PII-Parser liest nur Inserts mit fünf Werten je Tupel (`select … from (values …)` lehnt er ab).
+- **Visual Loop:** Claude in Chrome sprang bei localhost auf „Neuer Tab“ zurück; Playwright gegen `next start` lief stabil (learning.md 18.11.).
+- **Bekannte Grenze:** Der Rechnungsentwurfs-Editor zeigt gespeicherte Dezimalwerte weiter mit Punkt (`draftToFormInput`); beim Angebot jetzt mit Komma.
+- **Für 23 B:** Nummernvergabe rückt auf „Versenden“; Rückfall dann auf `accepted`; `link_quote_on_invoice_insert` muss `sent`/`accepted` zulassen.
