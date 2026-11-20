@@ -42,9 +42,17 @@ type Props = {
   quoteId?: string;
   /** Loeschbar sind nur Entwuerfe ohne Nummer (guidelines 035 P. 5). */
   deletable?: boolean;
+  /** „Neue Version“: Vorgaengerangebot (guidelines 035 P. 11). */
+  supersedesQuoteId?: string;
 };
 
-export function QuoteForm({ profile, initialValues, quoteId, deletable = false }: Props) {
+export function QuoteForm({
+  profile,
+  initialValues,
+  quoteId,
+  deletable = false,
+  supersedesQuoteId,
+}: Props) {
   const isEdit = quoteId !== undefined;
 
   const [state, action, pending] = useActionState<QuoteFormState, FormData>(
@@ -90,12 +98,15 @@ export function QuoteForm({ profile, initialValues, quoteId, deletable = false }
   return (
     <form action={action} className="flex flex-col gap-5">
       {isEdit && <input type="hidden" name="quoteId" value={quoteId} />}
+      {!isEdit && supersedesQuoteId && (
+        <input type="hidden" name="supersedesQuoteId" value={supersedesQuoteId} />
+      )}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="flex flex-col gap-5">
           <Section
             title="Angebotsdaten"
-            description="Angebotsdatum und Bindefrist. Die Angebotsnummer wird vergeben, sobald daraus eine Rechnung entsteht."
+            description="Angebotsdatum und Bindefrist. Die Angebotsnummer wird beim Versenden vergeben — oder wenn vorher schon eine Rechnung daraus entsteht."
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <TextField

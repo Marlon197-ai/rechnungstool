@@ -3,20 +3,39 @@ import { notFound, redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
 import { requireActiveOrg } from "@/lib/tenant/active-org";
-import { formatDate, formatEuro } from "@/lib/invoice/format";
+import { formatDate, formatEuro, todayIso } from "@/lib/invoice/format";
 import { isUuid } from "@/lib/invoice/selection";
 import { storedQuoteToFormInput } from "@/lib/quote/form";
 import { getQuote } from "@/lib/quote/queries";
+import { isExpired, isQuoteStatus, type QuoteStatus } from "@/lib/quote/status";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
+import { IssueQuoteButton, QuoteActions } from "@/components/quote/quote-actions";
 import { QuoteDetail } from "@/components/quote/quote-detail";
 import { QuoteForm } from "@/components/quote/quote-form";
 
 /**
  * Ein Angebot hat eine Adresse; welche Ansicht sie traegt, entscheidet sein
- * Zustand (wie bei Rechnungen): Entwurf -> Editor mit „Rechnung erstellen“,
- * uebernommen -> schreibgeschuetzte Ansicht mit Weg zur Rechnung.
+ * Zustand (wie bei Rechnungen): Entwurf -> Editor mit „Versenden“ und
+ * „Rechnung erstellen“; ab versendet -> schreibgeschuetzte Ansicht mit den
+ * Aktionen des Status (Spec 23 B).
  */
+function describe(status: QuoteStatus, validUntil: string, today: string): string {
+  switch (status) {
+    case "sent":
+      return isExpired(status, validUntil, today)
+        ? "Versendet, Frist abgelaufen — unveränderbar"
+        : "Versendet, Antwort offen — unveränderbar";
+    case "accepted":
+      return "Vom Kunden angenommen — unveränderbar";
+    case "declined":
+      return "Vom Kunden abgelehnt — unveränderbar";
+    case "invoiced":
+      return "In eine Rechnung übernommen — unveränderbar";
+    default:
+      return "";
+  }
+}
 export default async function AngebotPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
@@ -27,17 +46,32 @@ export default async function AngebotPage({ params }: { params: Promise<{ id: st
   const loaded = await getQuote(id, activeOrg.id);
   if (!loaded) notFound();
 
-  const { quote, items, invoice } = loaded;
+  const { quote, items, invoice, predecessor, successors } = loaded;
   const title = quote.number ? `Angebot ${quote.number}` : "Angebot";
+  const status: QuoteStatus = isQuoteStatus(quote.status) ? quote.status : "draft";
 
-  if (quote.status !== "draft") {
+  if (status !== "draft") {
     return (
       <div className="flex flex-col gap-5">
         <PageHeader
           title={title}
-          description={`${formatDate(quote.issue_date)} · ${formatEuro(String(quote.total_gross))} · in eine Rechnung übernommen, unveränderbar`}
+          description={`${formatDate(quote.issue_date)} · ${formatEuro(String(quote.total_gross))} · ${describe(status, quote.valid_until, todayIso())}`}
         />
-        <QuoteDetail quote={quote} items={items} invoice={invoice} />
+        <QuoteDetail
+          quote={quote}
+          items={items}
+          invoice={invoice}
+          predecessor={predecessor}
+          successors={successors}
+          actions={
+            <QuoteActions
+              quoteId={quote.id}
+              status={status}
+              pdfReady={quote.pdf_sha256 !== null}
+              pdfMissing={quote.pdf_path !== null && quote.pdf_sha256 === null}
+            />
+          }
+        />
       </div>
     );
   }
@@ -57,13 +91,16 @@ export default async function AngebotPage({ params }: { params: Promise<{ id: st
         title={title}
         description={
           quote.number
-            ? `Nummer vergeben, Rechnung verworfen oder storniert — erneut übernehmbar.`
+            ? `Nummer vergeben, Rechnung verworfen oder storniert — erneut bearbeitbar und übernehmbar.`
             : `Angelegt am ${formatDate(quote.created_at.slice(0, 10))}. Noch ohne Angebotsnummer.`
         }
         action={
-          <Button asChild>
-            <Link href={`/rechnungen/neu?angebot=${quote.id}`}>Rechnung erstellen</Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <IssueQuoteButton quoteId={quote.id} hasNumber={quote.number !== null} />
+            <Button asChild>
+              <Link href={`/rechnungen/neu?angebot=${quote.id}`}>Rechnung erstellen</Link>
+            </Button>
+          </div>
         }
       />
 

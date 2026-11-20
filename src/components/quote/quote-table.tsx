@@ -2,21 +2,23 @@ import Link from "next/link";
 
 import { formatDate, formatEuro } from "@/lib/invoice/format";
 import type { QuoteListRow } from "@/lib/quote/queries";
+import { isExpired, isQuoteStatus } from "@/lib/quote/status";
 import { cn } from "@/lib/utils";
 import { QuoteStatus } from "@/components/quote/quote-status";
 
 /**
- * Angebotsliste (Spec 23 A). Server Component — keine Auswahl, keine Filter;
- * Status-Chips und Filter bringt 23 B.
+ * Angebotsliste (Spec 23 A/B). Server Component — keine Auswahl; der Filter
+ * nach Status steht in `quote-toolbar.tsx` darueber. Versendete Angebote mit
+ * ueberschrittener Frist tragen den Hinweis „abgelaufen“ (nur Anzeige).
  *
  * Gleiches Raster und gleiche Zeilenlogik wie die Rechnungsliste: Die Zeile
  * ist ein Link (mittlerer Klick, Ziel in der Statusleiste), Betraege stehen
  * tabellarisch.
  */
 const GRID =
-  "grid grid-cols-[6.5rem_minmax(7rem,1fr)_5.5rem_6.5rem] items-center gap-x-3 md:grid-cols-[6.5rem_8rem_minmax(7rem,1fr)_5.5rem_5.5rem_6.5rem]";
+  "grid grid-cols-[6.5rem_minmax(7rem,1fr)_5.5rem_6.5rem] items-center gap-x-3 md:grid-cols-[6.5rem_8rem_minmax(7rem,1fr)_5.5rem_8.5rem_6.5rem]";
 
-export function QuoteTable({ rows }: { rows: QuoteListRow[] }) {
+export function QuoteTable({ rows, today }: { rows: QuoteListRow[]; today: string }) {
   return (
     <div className="border-border bg-surface-1 ring-elevated overflow-x-auto rounded-xl border">
       <div
@@ -57,6 +59,9 @@ export function QuoteTable({ rows }: { rows: QuoteListRow[] }) {
 
               <span className="text-muted-foreground hidden text-xs whitespace-nowrap tabular-nums md:block">
                 {formatDate(row.valid_until)}
+                {isQuoteStatus(row.status) && isExpired(row.status, row.valid_until, today) ? (
+                  <span className="text-destructive ml-1.5">abgelaufen</span>
+                ) : null}
               </span>
 
               <span className="text-right whitespace-nowrap tabular-nums">

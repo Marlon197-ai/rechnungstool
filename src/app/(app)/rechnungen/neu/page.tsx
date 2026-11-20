@@ -7,6 +7,7 @@ import { quoteToInvoiceFormInput } from "@/lib/invoice/adapters/quote";
 import { formatDate, todayIso } from "@/lib/invoice/format";
 import { isUuid } from "@/lib/invoice/selection";
 import { getQuote } from "@/lib/quote/queries";
+import { canInvoice, isQuoteStatus } from "@/lib/quote/status";
 import { PageHeader } from "@/components/page-header";
 import { InvoiceForm } from "@/components/invoice/invoice-form";
 
@@ -48,8 +49,9 @@ export default async function NeueRechnungPage({
 
   if (!profile) redirect("/stammdaten");
 
-  // Spec 23 A: `?angebot=<id>` befuellt das Formular aus einem Angebot vor.
-  // Nur ein Entwurf ist uebernehmbar; ist das Angebot schon in eine Rechnung
+  // Spec 23 A/B: `?angebot=<id>` befuellt das Formular aus einem Angebot vor.
+  // Uebernehmbar sind Entwurf, versendet und angenommen (guidelines 035
+  // P. 7/10), nie abgelehnt; ist das Angebot schon in eine Rechnung
   // uebernommen, fuehrt der Weg dorthin statt zu einem zweiten Formular.
   const { angebot } = await searchParams;
   let initialValues = emptyInput();
@@ -59,7 +61,9 @@ export default async function NeueRechnungPage({
     const loaded = isUuid(angebot) ? await getQuote(angebot, activeOrg.id) : null;
     if (!loaded) redirect("/angebote");
     if (loaded.invoice) redirect(`/rechnungen/${loaded.invoice.id}`);
-    if (loaded.quote.status !== "draft") redirect(`/angebote/${loaded.quote.id}`);
+    if (!isQuoteStatus(loaded.quote.status) || !canInvoice(loaded.quote.status)) {
+      redirect(`/angebote/${loaded.quote.id}`);
+    }
 
     initialValues = quoteToInvoiceFormInput(loaded.quote, loaded.items, todayIso());
     fromQuote = {

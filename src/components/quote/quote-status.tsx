@@ -4,8 +4,7 @@ import type { Tables } from "@/lib/supabase/types";
 /**
  * Angebotsstatus als Punkt + Label (`rules/design-system.md`).
  *
- * Alle fuenf Werte der Spalte sind hier schon benannt, damit 23 B nur die
- * Uebergaenge bauen muss. In 23 A kommen nur `draft` und `invoiced` vor.
+ * Alle fuenf Werte der Spalte (Spec 23 A/B):
  *
  *   ● Entwurf      neutral
  *   ● Versendet    Petrol
@@ -36,6 +35,16 @@ export function quoteStatusLabel(status: QuoteStatusValue): string {
   return LABEL[status] ?? status;
 }
 
+/** Nur der Punkt — fuer Filter-Chips, deren Label daneben steht. */
+export function QuoteStatusDot({ status }: { status: QuoteStatusValue }) {
+  return (
+    <span
+      className={cn("size-1.5 shrink-0 rounded-full", DOT[status] ?? DOT.draft)}
+      aria-hidden
+    />
+  );
+}
+
 export function QuoteStatus({
   status,
   className,
@@ -45,10 +54,7 @@ export function QuoteStatus({
 }) {
   return (
     <span className={cn("inline-flex items-center gap-2 text-xs", className)}>
-      <span
-        className={cn("size-1.5 shrink-0 rounded-full", DOT[status] ?? DOT.draft)}
-        aria-hidden
-      />
+      <QuoteStatusDot status={status} />
       <span className="text-muted-foreground">{quoteStatusLabel(status)}</span>
     </span>
   );

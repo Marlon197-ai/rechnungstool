@@ -1,27 +1,45 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 import { formatDate, formatEuro, formatRate } from "@/lib/invoice/format";
-import type { LinkedInvoice } from "@/lib/quote/queries";
+import type { LinkedInvoice, LinkedQuote } from "@/lib/quote/queries";
 import type { Tables } from "@/lib/supabase/types";
 import { Button } from "@/components/ui/button";
-import { QuoteStatus } from "@/components/quote/quote-status";
+import { QuoteStatus, quoteStatusLabel } from "@/components/quote/quote-status";
 
 /**
- * Schreibgeschuetzte Ansicht eines uebernommenen Angebots (Spec 23 A).
+ * Schreibgeschuetzte Ansicht eines Angebots ab „Versendet“ (Spec 23 A/B).
  *
- * Ein Angebot im Status `invoiced` ist auf DB-Ebene unveraenderbar — die
- * Seite zeigt deshalb keinen Editor, sondern den Inhalt und den Weg zur
- * Rechnung. Das Angebots-PDF kommt mit 23 B.
+ * Ab `sent` ist ein Angebot auf DB-Ebene unveraenderbar — die Seite zeigt
+ * deshalb keinen Editor, sondern den Inhalt, die Aktionen des Status
+ * (`actions`), den Weg zur Rechnung und die Versionskette.
  */
+function QuoteLink({ quote }: { quote: LinkedQuote }) {
+  return (
+    <Link
+      href={`/angebote/${quote.id}`}
+      className="text-primary focus-visible:ring-ring/50 rounded-sm font-mono text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-3"
+    >
+      {quote.number ?? "neue Version"}
+    </Link>
+  );
+}
+
 export function QuoteDetail({
   quote,
   items,
   invoice,
+  predecessor = null,
+  successors = [],
+  actions,
 }: {
   quote: Tables<"quotes">;
   items: Tables<"quote_items">[];
   invoice: LinkedInvoice | null;
+  predecessor?: LinkedQuote | null;
+  successors?: LinkedQuote[];
+  actions?: ReactNode;
 }) {
   const address = [
     quote.buyer_address_line1,
@@ -104,6 +122,24 @@ export function QuoteDetail({
             {formatEuro(String(quote.total_gross))}
           </dd>
         </dl>
+
+        {predecessor || successors.length > 0 ? (
+          <div className="border-border flex flex-col gap-1.5 border-t pt-3 text-sm">
+            {predecessor ? (
+              <p className="text-muted-foreground">
+                Ersetzt <QuoteLink quote={predecessor} />
+              </p>
+            ) : null}
+            {successors.map((next) => (
+              <p key={next.id} className="text-muted-foreground">
+                Ersetzt durch <QuoteLink quote={next} />{" "}
+                <span className="text-xs">({quoteStatusLabel(next.status)})</span>
+              </p>
+            ))}
+          </div>
+        ) : null}
+
+        {actions}
 
         {invoice ? (
           <Button asChild variant="outline">
