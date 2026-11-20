@@ -3,6 +3,7 @@ import { FileText, SearchX } from "lucide-react";
 
 import { requireActiveOrg } from "@/lib/tenant/active-org";
 import { hasAnyInvoice, listInvoicePage } from "@/lib/invoice/queries";
+import { sentInvoiceIds } from "@/lib/mail/queries";
 import { getRevenueTotals } from "@/lib/revenue/queries";
 import { parseInvoiceFilter } from "@/lib/invoice/filters";
 import { formatDate } from "@/lib/invoice/format";
@@ -47,6 +48,12 @@ export default async function RechnungenPage({
     }),
     hasAnyInvoice(activeOrg.id),
   ]);
+
+  // Spec 24 (Entscheidung B): Hinweis „versendet“ fuer die sichtbare Seite.
+  const sentIds = await sentInvoiceIds(
+    activeOrg.id,
+    page.rows.map((row) => row.id),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -94,7 +101,7 @@ export default async function RechnungenPage({
         />
       ) : (
         <>
-          <InvoiceTable rows={page.rows} />
+          <InvoiceTable rows={page.rows} sentIds={[...sentIds]} />
           <InvoicePagination
             filter={filter}
             page={page.page}

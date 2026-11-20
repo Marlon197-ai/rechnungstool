@@ -12,6 +12,10 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { IssueQuoteButton, QuoteActions } from "@/components/quote/quote-actions";
 import { QuoteDetail } from "@/components/quote/quote-detail";
+import { DispatchLog } from "@/components/mail/dispatch-log";
+import { SendMailDialog } from "@/components/mail/send-mail-dialog";
+import { loadQuoteMailDraft } from "@/lib/mail/document";
+import { getMailSettings, listDispatch } from "@/lib/mail/queries";
 import { QuoteForm } from "@/components/quote/quote-form";
 
 /**
@@ -51,6 +55,13 @@ export default async function AngebotPage({ params }: { params: Promise<{ id: st
   const status: QuoteStatus = isQuoteStatus(quote.status) ? quote.status : "draft";
 
   if (status !== "draft") {
+    // Spec 24: Mail-Entwurf nur mit abgelegtem PDF.
+    const [mailDraft, mailSettings, dispatch] = await Promise.all([
+      quote.pdf_sha256 ? loadQuoteMailDraft(quote.id, activeOrg.id) : Promise.resolve(null),
+      getMailSettings(activeOrg.id),
+      listDispatch("quote", quote.id, activeOrg.id),
+    ]);
+
     return (
       <div className="flex flex-col gap-5">
         <PageHeader
@@ -64,14 +75,28 @@ export default async function AngebotPage({ params }: { params: Promise<{ id: st
           predecessor={predecessor}
           successors={successors}
           actions={
-            <QuoteActions
-              quoteId={quote.id}
-              status={status}
-              pdfReady={quote.pdf_sha256 !== null}
-              pdfMissing={quote.pdf_path !== null && quote.pdf_sha256 === null}
-            />
+            <>
+              {mailDraft ? (
+                <SendMailDialog
+                  kind="quote"
+                  documentId={quote.id}
+                  preview={{ to: mailDraft.to, subject: mailDraft.subject, body: mailDraft.body }}
+                  defaultWay={mailSettings?.default_way === "eml" ? "eml" : "mailto"}
+                />
+              ) : null}
+              <QuoteActions
+                quoteId={quote.id}
+                status={status}
+                pdfReady={quote.pdf_sha256 !== null}
+                pdfMissing={quote.pdf_path !== null && quote.pdf_sha256 === null}
+              />
+            </>
           }
         />
+
+        {mailDraft || dispatch.length > 0 ? (
+          <DispatchLog kind="quote" documentId={quote.id} entries={dispatch} canConfirm={mailDraft !== null} />
+        ) : null}
       </div>
     );
   }

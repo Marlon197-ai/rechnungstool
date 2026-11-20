@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircleIcon, DownloadIcon, LoaderIcon, Trash2Icon } from "lucide-react";
+import { AlertCircleIcon, DownloadIcon, LoaderIcon, MailCheckIcon, Trash2Icon } from "lucide-react";
 
 import { deleteDrafts } from "@/lib/invoice/actions";
 import { formatDate, formatEuro } from "@/lib/invoice/format";
@@ -57,7 +57,15 @@ import { cn } from "@/lib/utils";
 const GRID =
   "grid grid-cols-[1.25rem_6.75rem_minmax(7rem,1fr)_5.5rem_6.5rem] items-center gap-x-3 md:grid-cols-[1.25rem_6.75rem_8rem_minmax(7rem,1fr)_5.5rem_6.5rem]";
 
-export function InvoiceTable({ rows }: { rows: InvoiceListRow[] }) {
+export function InvoiceTable({
+  rows,
+  sentIds = [],
+}: {
+  rows: InvoiceListRow[];
+  /** Spec 24 (Entscheidung B): als versendet bestaetigte Rechnungen. */
+  sentIds?: string[];
+}) {
+  const sent = useMemo(() => new Set(sentIds), [sentIds]);
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -278,7 +286,15 @@ export function InvoiceTable({ rows }: { rows: InvoiceListRow[] }) {
                     {row.number ?? "Entwurf"}
                   </span>
 
-                  <span className="truncate">{row.buyer_name ?? "Ohne Empfänger"}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate">{row.buyer_name ?? "Ohne Empfänger"}</span>
+                    {sent.has(row.id) ? (
+                      <span title="Als versendet markiert" className="text-muted-foreground shrink-0">
+                        <MailCheckIcon className="size-3.5" aria-hidden />
+                        <span className="sr-only">versendet</span>
+                      </span>
+                    ) : null}
+                  </span>
 
                   <span className="text-muted-foreground text-xs whitespace-nowrap tabular-nums">
                     {formatDate(row.issue_date)}
