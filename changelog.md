@@ -13,6 +13,20 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-11-18 — Angebote: Datenmodell und Übernahme in die Rechnung (Spec 23 A) ✅
+- **Gebaut** (guidelines 035):
+  - Migration `20261118120000_spec23a_quotes.sql`: `quotes`, `quote_items`, `quote_counters`, `invoices.quote_id`; RLS, Rechte nach M2, Unveränderbarkeit außer `draft`, RPCs `update_quote_draft`/`replace_quote_items`, PII-Inventar, Löschlauf Schritt B3a.
+  - Übernahme als Insert: BEFORE-INSERT-Trigger vergibt `AN-JJJJ-NNNN`, setzt `invoiced` und schreibt „Bezug: Angebot … vom …“ in BT-22; partieller Unique-Index gegen eine zweite Rechnung; Rückfall auf `draft` bei Löschen/Storno.
+  - Fachlogik `src/lib/quote/` (`QuoteDraft` aus denselben zod-Bausteinen wie `InvoiceDraft`), Adapter `quoteToInvoiceFormInput`, `createDraft` mit `quoteId` (Konflikt → vorhandene Rechnung), gemeinsamer `form-context.ts`.
+  - UI `/angebote`, `/angebote/neu`, `/angebote/[id]`, `/rechnungen/neu?angebot=`; Empfänger, Positionseditor und Feld-Hilfen nach `form-parts.tsx` herausgelöst.
+  - Nebenbei: SQL-Test 24 (M1) lief nie in der CI — ergänzt; PII-Dokument um die M1-Tabellen nachgezogen.
+- **Verifiziert:**
+  - SQL-Test 25 (12 Abschnitte inkl. Löschlauf) und alle 37 SQL-Tests lokal grün.
+  - `npm run typecheck`, `npm run lint` grün; `npm test` 663/663; `npm run build` nach `rm -rf .next` grün; `scripts/check-pii-inventar.ts` deckungsgleich.
+  - `scripts/e2e-quote-a.ts` gegen die laufende App: alle Prüfungen grün, Summen Angebot = Rechnung (1.544,36 €), Doppelklick abgewiesen, KoSIT XRechnung + ZUGFeRD und veraPDF gültig, fremder Mandant 404.
+  - Visual Loop (Playwright gegen `next start`): Liste, Formular inkl. Fehlerzustand, Detail Entwurf/übernommen, Übernahme mit Doppelklick über die echte Server Action (eine Rechnung, AN-2026-0003), Empty State, Fokus; Light + Dark.
+- **Entscheidungen:** guidelines 035 (eigenes Modell, Übernahme als Insert, Verweis per Trigger in BT-22, Nummer bei Übernahme).
+
 ## 2026-11-08 — PDF-Import über die Textebene, Nemotron als Textmodell, Bruttopositionen ✅
 - **Anlass:** Im Review der Lobomy-Rechnung waren Positionen falsch gelesen und über 70 Einzelquittungen nötig.
 - **Gebaut** (guidelines 034, Punkte 1–9):

@@ -341,3 +341,8 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 **Erwartet:** Der zod-Check auf `invoice_prefix` in der Server Action reicht, weil nur die App schreibt.
 **Tatsächlich:** Die Policy `profile_all` erlaubt jedes `update` auf die eigene Zeile — mit dem publishable Key und einer gültigen Session schreibt man direkt an der App vorbei. Gespeichert wurde `'  ../hack -- '`, und der Präfix landet unverändert in der Rechnungsnummer und im Zählerschlüssel.
 **Konsequenz:** Jede Feldregel, die eine fachliche Zusage trägt, gehört **zusätzlich** als CHECK in die Datenbank — zod ist die UX-Schicht, nicht die Durchsetzung. Betrifft ab Spec 05 alle Betrags-, Steuersatz- und Mengenfelder.
+
+## 2026-11-18 — Playwright-MCP gegen `next start`, nicht gegen `next dev`
+**Erwartet:** Der Visual Loop mit dem Playwright-MCP geht gegen den Dev-Server wie mit jedem anderen Browser.
+**Tatsächlich:** Das MCP schreibt Snapshots und Screenshots nach `.playwright-mcp/` im Projekt; Turbopack sieht die Änderung, baut neu, und die Seite lädt alle 1–2 s neu (08.11.). Gegen einen Produktions-Build (`next build` + `next start`) gibt es keinen Dateibeobachter — der Loop lief am 18.11. ohne einen einzigen Neuladen. Der Build muss dabei die lokalen `NEXT_PUBLIC_*`-Werte bekommen, weil sie beim Bauen eingesetzt werden.
+**Konsequenz:** Visual Loop mit Playwright immer gegen `next start`; das erledigt gleich den Build-Schritt der Checkliste. Das Theme wechselt die App per Klasse (Umschalter im Kopf), nicht über `prefers-color-scheme` — `emulateMedia` allein zeigt kein Light/Dark.

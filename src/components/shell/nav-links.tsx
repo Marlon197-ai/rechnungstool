@@ -2,11 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, FileText, FileUp, Inbox, LayoutDashboard, TrendingUp } from "lucide-react";
+import {
+  Building2,
+  FileSignature,
+  FileText,
+  FileUp,
+  Inbox,
+  LayoutDashboard,
+  TrendingUp,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/angebote", label: "Angebote", icon: FileSignature },
   { href: "/rechnungen", label: "Rechnungen", icon: FileText },
   { href: "/import", label: "Import", icon: FileUp },
   { href: "/eingang", label: "Eingang", icon: Inbox },

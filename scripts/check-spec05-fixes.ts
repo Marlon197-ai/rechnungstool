@@ -106,6 +106,7 @@ function invoiceRowFor(smallBusiness: boolean): Tables<"invoices"> {
     is_small_business: smallBusiness,
     small_business_note: smallBusiness ? "Gemäß § 19 UStG wird keine Umsatzsteuer berechnet." : null,
     output_mode: "erechnung",
+    quote_id: null,
     spec_version: null,
     cancels_invoice_id: null,
     cancelled_at: null,

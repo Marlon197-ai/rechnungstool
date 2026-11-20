@@ -3,8 +3,12 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 
-import { createClient } from "@/lib/supabase/server";
-import { getActiveOrg } from "@/lib/tenant/active-org";
+import {
+  fieldNameFromPath,
+  isContextError,
+  resolveFormContext,
+  type FormContext,
+} from "@/lib/tenant/form-context";
 import {
   formDataToInput,
   formToDraft,
@@ -32,57 +36,11 @@ import type { Tables } from "@/lib/supabase/types";
  *     POST direkt erreichbar, nicht nur ueber die eigene UI.
  */
 
-type Resolved = {
-  supabase: Awaited<ReturnType<typeof createClient>>;
-  organizationId: string;
-  profile: Tables<"profiles">;
-};
+type Resolved = FormContext;
 
-/** Authentifizierung + Mandant + Profil in einem Schritt. */
-async function resolveContext(): Promise<Resolved | InvoiceFormState> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return {
-      status: "error",
-      message: "Nicht angemeldet. Bitte neu anmelden und erneut speichern.",
-    };
-  }
-
-  const activeOrg = await getActiveOrg();
-
-  if (!activeOrg) {
-    return {
-      status: "error",
-      message:
-        "Kein Mandant aktiv. Bitte die Seite neu laden — ohne Mandant lässt sich keine Rechnung anlegen.",
-    };
-  }
-
-  const { data: profile, error } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("organization_id", activeOrg.id)
-    .maybeSingle();
-
-  if (error || !profile) {
-    return {
-      status: "error",
-      message:
-        "Zu diesem Mandanten existiert kein Profil. Bitte die Seite neu laden.",
-    };
-  }
-
-  return { supabase, organizationId: activeOrg.id, profile };
-}
-
-function isFormState(value: Resolved | InvoiceFormState): value is InvoiceFormState {
-  return "status" in value;
-}
+/** Authentifizierung + Mandant + Profil — gemeinsam mit den Angeboten (`form-context.ts`). */
+const resolveContext = resolveFormContext;
+const isFormState = isContextError;
 
 /**
  * Positionen einer Rechnung in **einer** Transaktion ersetzen.
@@ -156,26 +114,6 @@ function buildDraft(
   return { draft: parsed.data, totals };
 }
 
-function fieldNameFromPath(path: readonly PropertyKey[]): string | null {
-  if (path.length === 0) return null;
-
-  const [head, ...rest] = path;
-
-  if (head === "lines") {
-    const [index, field] = rest;
-    if (typeof index === "number" && typeof field === "string") {
-      return `lines[${index}].${field}`;
-    }
-    return "lines";
-  }
-
-  if (head === "buyer" && typeof rest[0] === "string") {
-    return `buyer${rest[0][0].toUpperCase()}${rest[0].slice(1)}`;
-  }
-
-  return typeof head === "string" ? head : null;
-}
-
 // ---------------------------------------------------------------------------
 
 export async function createDraft(
@@ -191,6 +129,17 @@ export async function createDraft(
 
   const { draft, totals } = built;
 
+  // Spec 23 A: Uebernahme aus einem Angebot. Die Verknuepfung ist Teil des
+  // Inserts — der Trigger vergibt die Angebotsnummer, setzt `invoiced` und
+  // schreibt den Verweis in BT-22 (guidelines 035 P. 3). Ein ungueltiger Wert
+  // wird abgewiesen statt ignoriert: Sonst entstuende still eine Rechnung ohne
+  // Angebotsbezug.
+  const rawQuoteId = formData.get("quoteId");
+  const quoteId: string | null = isUuid(rawQuoteId) ? rawQuoteId : null;
+  if (quoteId === null && rawQuoteId !== null && rawQuoteId !== "") {
+    return { status: "error", message: "Unbekanntes Angebot.", values: input };
+  }
+
   const { data: invoice, error } = await context.supabase
     .from("invoices")
     .insert({
@@ -200,14 +149,33 @@ export async function createDraft(
       // Finalisieren (rules/invoicing.md), und der DB-Check
       // invoices_draft_unnumbered wuerde alles andere ohnehin abweisen.
       ...invoiceRow(draft, totals),
+      quote_id: quoteId,
     })
     .select("id")
     .single();
 
   if (error || !invoice) {
+    // Doppelklick oder zweiter Tab: Das Angebot ist schon uebernommen. Dann
+    // fuehrt der Weg zur vorhandenen Rechnung statt zu einer Fehlermeldung —
+    // die Aktion ist damit idempotent.
+    if (quoteId !== null && error?.code === "23505") {
+      const { data: existing } = await context.supabase
+        .from("invoices")
+        .select("id")
+        .eq("organization_id", context.organizationId)
+        .eq("quote_id", quoteId)
+        .neq("status", "cancelled")
+        .maybeSingle();
+
+      if (existing) redirect(`/rechnungen/${existing.id}`);
+    }
+
     return {
       status: "error",
-      message: "Der Entwurf konnte nicht angelegt werden. Bitte erneut versuchen.",
+      message:
+        quoteId !== null && error?.code === "23503"
+          ? "Das Angebot wurde nicht gefunden."
+          : "Der Entwurf konnte nicht angelegt werden. Bitte erneut versuchen.",
       values: input,
     };
   }
