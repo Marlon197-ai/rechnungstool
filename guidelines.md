@@ -615,3 +615,22 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 10. **Statusablauf:** `draft → sent → accepted | declined`, `accepted ↔ declined` umkehrbar (Entscheidung C). Rückfall aus `invoiced` (P. 4) nach `accepted`, wenn das Angebot je versendet war (`sent_at`), sonst nach `draft`.
 11. **Neue Version** ist eine nummernlose Kopie mit `supersedes_quote_id`; das alte Angebot bleibt unverändert, einen Status `superseded` gibt es nicht.
 12. **Löschlauf (Entscheidung B):** Der Löschlauf aus Spec 14 löscht keine Angebote mehr, auch keine Entwürfe — Schritt B3a entfällt. Angebote bleiben samt Positionen und PDF. Das ersetzt die Regel aus P. 5 („der Löschlauf entfernt Angebote ohne festgeschriebene Rechnung“). Löschen eines nummernlosen Entwurfs durch den Nutzer bleibt erlaubt.
+
+## 036 — Versand als Mail-Entwurf: die App verschickt nichts, Anhang nur aus dem Archiv
+
+*Entscheidung vom 20.11.2026 zu Spec 24. Nutzerentscheidungen vom 17.11. (nur Kundeninstallation) und 20.11.2026 (Outlook, Vorgabe `mailto`, Versandhinweis in der Liste, Stornobeleg ja).*
+
+**Kontext:** Festgeschriebene Rechnungen und versendete Angebote müssen zum Kunden. Die App läuft beim Kunden; dessen Mailprogramm und Postfach existieren bereits.
+
+**Entscheidung:**
+
+1. **Kein Versand durch die App** — kein SMTP, kein Versanddienst, keine Postfach-Zugangsdaten. Die App erzeugt einen Entwurf, abgeschickt wird im Mailprogramm.
+2. **Zwei Wege:** `.eml` mit `X-Unsent: 1`, `Message-ID` und `X-Uniform-Type-Identifier: com.apple.mail-draft` (Outlook klassisch/neu bzw. Apple Mail öffnen sie als Entwurf), oder `mailto:` plus paralleler Download. Vorgabe je Mandant, Start `mailto` (Entscheidung A).
+3. **Anhang nur aus dem Archiv**, byte-gleich zum Festgeschriebenen; nie neu erzeugt.
+4. **Vorlagen mit festen Platzhaltern**, deterministisch ersetzt; unbekannte Platzhalter weist das Speichern ab. Keine Fälligkeit (kein BT-9 im Modell).
+5. **Versandprotokoll in eigener Tabelle** `document_dispatch_log`, nur Einfügen. `draft_created` automatisch, `sent_confirmed` per Knopf. Am Angebot ändert die Bestätigung den Status nicht (`sent` setzt seit 23 B das Festschreiben).
+6. **Header-Sicherheit:** Zeilenumbrüche aus Betreff, Namen und Dateinamen entfernen, bevor kodiert wird; Empfänger nur als gültige Adresse.
+
+**Warum:** Zu 1: kein Datenabfluss an Dritte, keine Zugangsdaten in der App, Zustellung und Ablage „Gesendet“ bleiben im Postfach des Kunden. Zu 3: Was beim Empfänger ankommt, muss das archivierte Original sein (GoBD). Zu 5: Rechnungen sind nach dem Festschreiben unveränderbar; ein Versandvermerk an der Zeile wäre eine Ausnahme von dieser Härte.
+
+**Alternativen:** SMTP über die App — verworfen (Zugangsdaten, Zustellbarkeit, Datenabfluss). Nur `.eml` — verworfen (Webmail, Thunderbird ohne Add-on). Nur `mailto` — verworfen (kein Anhang, Nutzer muss selbst anhängen).
