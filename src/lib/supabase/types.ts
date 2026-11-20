@@ -1701,6 +1701,48 @@ export type Database = {
           },
         ]
       }
+      quote_pdf_uploads: {
+        Row: {
+          id: number
+          organization_id: string
+          quote_id: string
+          reserved_at: string
+          reserved_by: string
+          sha256: string
+        }
+        Insert: {
+          id?: never
+          organization_id: string
+          quote_id: string
+          reserved_at?: string
+          reserved_by: string
+          sha256: string
+        }
+        Update: {
+          id?: never
+          organization_id?: string
+          quote_id?: string
+          reserved_at?: string
+          reserved_by?: string
+          sha256?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_pdf_uploads_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quote_pdf_uploads_quote_id_fkey"
+            columns: ["quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       quotes: {
         Row: {
           buyer_address_line1: string | null
@@ -1714,6 +1756,7 @@ export type Database = {
           buyer_vat_id: string | null
           created_at: string
           currency: string
+          decided_at: string | null
           id: string
           intro: string | null
           is_small_business: boolean
@@ -1722,6 +1765,9 @@ export type Database = {
           number: string | null
           numbered_at: string | null
           organization_id: string
+          pdf_path: string | null
+          pdf_sha256: string | null
+          sent_at: string | null
           small_business_note: string | null
           status: string
           supersedes_quote_id: string | null
@@ -1743,6 +1789,7 @@ export type Database = {
           buyer_vat_id?: string | null
           created_at?: string
           currency?: string
+          decided_at?: string | null
           id?: string
           intro?: string | null
           is_small_business?: boolean
@@ -1751,6 +1798,9 @@ export type Database = {
           number?: string | null
           numbered_at?: string | null
           organization_id: string
+          pdf_path?: string | null
+          pdf_sha256?: string | null
+          sent_at?: string | null
           small_business_note?: string | null
           status?: string
           supersedes_quote_id?: string | null
@@ -1772,6 +1822,7 @@ export type Database = {
           buyer_vat_id?: string | null
           created_at?: string
           currency?: string
+          decided_at?: string | null
           id?: string
           intro?: string | null
           is_small_business?: boolean
@@ -1780,6 +1831,9 @@ export type Database = {
           number?: string | null
           numbered_at?: string | null
           organization_id?: string
+          pdf_path?: string | null
+          pdf_sha256?: string | null
+          sent_at?: string | null
           small_business_note?: string | null
           status?: string
           supersedes_quote_id?: string | null
@@ -1988,6 +2042,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      confirm_quote_pdf: {
+        Args: { p_gate_token: string; p_quote_id: string; p_sha256: string }
+        Returns: undefined
+      }
       consume_auth_attempt: {
         Args: { p_key_hash: string; p_scope: string }
         Returns: Json
@@ -2023,6 +2081,7 @@ export type Database = {
         Returns: string
       }
       invoice_fingerprint: { Args: { p_invoice_id: string }; Returns: string }
+      issue_quote: { Args: { p_quote_id: string }; Returns: string }
       list_datev_orphan_uploads: {
         Args: { p_organization_id: string }
         Returns: string[]
@@ -2074,6 +2133,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      reserve_quote_pdf_upload: {
+        Args: { p_gate_token: string; p_quote_id: string; p_sha256: string }
+        Returns: undefined
+      }
       restart_import_job: { Args: { p_job_id: string }; Returns: string }
       revenue_series: {
         Args: { p_bucket: string; p_from: string; p_org: string; p_to: string }
@@ -2112,6 +2175,10 @@ export type Database = {
           p_lines: Json
         }
         Returns: Json
+      }
+      set_quote_decision: {
+        Args: { p_decision: string; p_quote_id: string }
+        Returns: undefined
       }
       update_invoice_draft: {
         Args: {
