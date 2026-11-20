@@ -13,6 +13,19 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-11-20 — Angebote: PDF und Statusablauf (Spec 23 B) ✅
+- **Gebaut** (guidelines 035 P. 7–12):
+  - Migration `20261120120000_spec23b_quote_status.sql`: Spalten `sent_at`, `decided_at`, `pdf_path`, `pdf_sha256`; RPCs `issue_quote` (Nummer + Festschreiben, idempotent) und `set_quote_decision` (`accepted ↔ declined` umkehrbar); Übernahme jetzt aus `draft|sent|accepted`, nie aus `declined`; Rückfall auf `accepted`, wenn versendet; PDF-Ablage mit Reservierung (`reserve_quote_pdf_upload`/`confirm_quote_pdf`, Policy `quote_pdf_insert`, Muster Review B4); Löschlauf löscht keine Angebote mehr (B3a entfällt).
+  - PDF-Builder: ein Blatt für Rechnung und Angebot (`SheetInput`), `generateQuotePdf` als PDF/A-3b ohne Anhang; Rechnungs-PDFs byte-gleich.
+  - `src/lib/quote/`: `pdf.ts` (Zeile → `QuotePdfInput`, Summenabgleich), `archive.ts` (Ablage), `status.ts` (Regeln), Server Actions `issueQuote`, `setQuoteDecision`, `regenerateQuotePdf`, „Neue Version“ über `createQuote` mit Vorgänger.
+  - UI: Aktionen je Status, Versenden-Dialog, Status-Chips und Filter, „abgelaufen“-Hinweis, Versionskette, Route `/api/quotes/[id]/pdf`, Rückverweis auf der Rechnungsdetailseite.
+- **Verifiziert:**
+  - SQL-Test 26 und alle 38 SQL-Tests lokal grün (Test 26 in der CI ergänzt).
+  - `tsc`, `eslint` grün; `npm test` 677/677; `npm run build` grün; `check-pii-inventar` deckungsgleich.
+  - `scripts/e2e-quote-b.ts`: alle Prüfungen grün — Doppelklick ohne zweite Nummer, PDF byte-identisch reproduzierbar, veraPDF gültig, abgelehnt → keine Rechnung, KoSIT + veraPDF der Rechnung gültig, Storno → `accepted`, fremder Mandant 404. `e2e-quote-a.ts` als Regression grün.
+  - Visual Loop (Playwright gegen `next start`, Light + Dark) über die echten Server Actions; vier Befunde behoben (siehe Debrief).
+- **Entscheidungen:** guidelines 035 Nachtrag P. 7–12 (Nutzerentscheidungen A–C vom 20.11.2026).
+
 ## 2026-11-18 — Angebote: Datenmodell und Übernahme in die Rechnung (Spec 23 A) ✅
 - **Gebaut** (guidelines 035):
   - Migration `20261118120000_spec23a_quotes.sql`: `quotes`, `quote_items`, `quote_counters`, `invoices.quote_id`; RLS, Rechte nach M2, Unveränderbarkeit außer `draft`, RPCs `update_quote_draft`/`replace_quote_items`, PII-Inventar, Löschlauf Schritt B3a.
