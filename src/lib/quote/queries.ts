@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/types";
+import type { QuoteStatus } from "@/lib/quote/status";
 
 /**
  * Lesezugriffe auf Angebote (Spec 23 A). Server-only (`createClient` liest
@@ -23,16 +24,22 @@ export type QuoteListRow = Pick<
   | "created_at"
 >;
 
-/** Obergrenze der Liste, bis 23 B Filter und Seiten bringt. */
+/** Obergrenze der Liste. Filter nach Status seit 23 B; Seiten folgen bei Bedarf. */
 export const QUOTE_LIST_LIMIT = 200;
 
-export async function listQuotes(organizationId: string): Promise<QuoteListRow[]> {
+export async function listQuotes(
+  organizationId: string,
+  status: QuoteStatus | null = null,
+): Promise<QuoteListRow[]> {
   const supabase = await createClient();
 
-  const { data } = await supabase
+  let query = supabase
     .from("quotes")
     .select(LIST_COLUMNS)
-    .eq("organization_id", organizationId)
+    .eq("organization_id", organizationId);
+  if (status) query = query.eq("status", status);
+
+  const { data } = await query
     .order("created_at", { ascending: false })
     .limit(QUOTE_LIST_LIMIT);
 
@@ -46,7 +53,13 @@ export type QuoteWithItems = {
   items: Tables<"quote_items">[];
   /** Die aktive (nicht stornierte) Rechnung aus diesem Angebot, falls es eine gibt. */
   invoice: LinkedInvoice | null;
+  /** Spec 23 B: das Angebot, das dieses ersetzt (Vorversion). */
+  predecessor: LinkedQuote | null;
+  /** Spec 23 B: neuere Versionen, die dieses Angebot ersetzen. */
+  successors: LinkedQuote[];
 };
+
+export type LinkedQuote = Pick<Tables<"quotes">, "id" | "number" | "status">;
 
 export async function getQuote(
   quoteId: string,
@@ -63,7 +76,12 @@ export async function getQuote(
 
   if (error || !quote) return null;
 
-  const [{ data: items }, { data: invoice }] = await Promise.all([
+  const [
+    { data: items },
+    { data: invoice },
+    { data: predecessor },
+    { data: successors },
+  ] = await Promise.all([
     supabase
       .from("quote_items")
       .select("*")
@@ -76,7 +94,27 @@ export async function getQuote(
       .eq("quote_id", quoteId)
       .neq("status", "cancelled")
       .maybeSingle(),
+    quote.supersedes_quote_id
+      ? supabase
+          .from("quotes")
+          .select("id, number, status")
+          .eq("organization_id", organizationId)
+          .eq("id", quote.supersedes_quote_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase
+      .from("quotes")
+      .select("id, number, status")
+      .eq("organization_id", organizationId)
+      .eq("supersedes_quote_id", quoteId)
+      .order("created_at", { ascending: true }),
   ]);
 
-  return { quote, items: items ?? [], invoice: invoice ?? null };
+  return {
+    quote,
+    items: items ?? [],
+    invoice: invoice ?? null,
+    predecessor: predecessor ?? null,
+    successors: successors ?? [],
+  };
 }
