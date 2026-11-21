@@ -516,11 +516,18 @@ jobs:
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/24-login-drosselung.test.sql
 
       # Spec 23 A: Angebote — Unveraenderbarkeit, Uebernahme per Insert,
-      # Nummern, Rueckfall, fremder Mandant, Loeschlauf B3a.
+      # Nummern, Rueckfall, fremder Mandant, Loeschlauf laesst Angebote stehen.
       - name: SQL-Test 25 — Angebote
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/25-angebote.test.sql
+
+      # Spec 23 B: Versenden, Einfrieren, Entscheidungen, Rueckfall auf
+      # accepted, PDF-Ablage mit Reservierung, Loeschlauf ohne Angebote.
+      - name: SQL-Test 26 — Angebote Status und PDF
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/26-angebote-status.test.sql
 
       - name: Supabase stoppen
         if: always()

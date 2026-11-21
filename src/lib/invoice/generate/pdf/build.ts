@@ -10,8 +10,13 @@ import {
   type PDFPage,
 } from "@cantoo/pdf-lib";
 
+import type { InvoiceDraft } from "@/lib/invoice/draft/schema";
 import { formatDate, formatEuro, formatRate } from "@/lib/invoice/format";
-import { UNTAXED_CATEGORIES, showsTaxAmounts } from "@/lib/invoice/tax/engine";
+import {
+  UNTAXED_CATEGORIES,
+  showsTaxAmounts,
+  type InvoiceTotals,
+} from "@/lib/invoice/tax/engine";
 import {
   PROFILE_CONFIG,
   ZUGFERD_ATTACHMENT_NAME,
@@ -76,6 +81,69 @@ function asset(name: string): Uint8Array {
 }
 
 type Fonts = { regular: PDFFont; bold: PDFFont };
+
+/**
+ * Was das Blatt zeichnet — fuer Rechnung und Angebot gleich (Spec 23 B,
+ * guidelines 035 P. 9).
+ *
+ * Ein Builder, zwei Belegarten: Layout, Schriften, Umbruch und Summenblock
+ * kommen aus demselben Code, nur Beschriftung und Kopfangaben unterscheiden
+ * sich. Die Belegart entscheidet der Aufrufer (`invoiceSheet`, `quoteSheet`),
+ * nicht das Layout. In die **XML**-Erzeugung geht weiterhin nur `InvoiceDraft`.
+ */
+type SheetDraft = Pick<InvoiceDraft, "seller" | "buyer" | "lines" | "notes" | "smallBusiness">;
+
+type SheetInput = {
+  draft: SheetDraft;
+  totals: InvoiceTotals;
+  /** Grosser Titel rechts oben, z. B. „RECHNUNG“. */
+  title: string;
+  /** Kopfangaben rechts unter dem Titel, Paare aus Bezeichnung und Wert. */
+  meta: Array<[string, string]>;
+  /** Ueberschrift ueber der Empfaengeranschrift. */
+  recipientLabel: string;
+  /** Kennung auf Folgeblaettern, z. B. „Rechnung RE-2026-0001“. */
+  runningHead: string;
+  /** Bezeichnung der letzten Summenzeile. */
+  grandTotalLabel: string;
+  /** Fliesstext zwischen Anschrift und Positionen (Angebot: Einleitung). */
+  intro: string | null;
+};
+
+/** Die Rechnung als Blatt — Werte und Reihenfolge wie vor Spec 23 B. */
+function invoiceSheet(input: GenerationInput): SheetInput {
+  const { draft, invoiceNumber } = input;
+  const isStorno = draft.documentType === 384;
+
+  const meta: Array<[string, string]> = [
+    [isStorno ? "Stornonummer" : "Rechnungsnummer", invoiceNumber],
+    ["Rechnungsdatum", formatDate(draft.issueDate)],
+  ];
+  // BT-25/BT-26 auch sichtbar, nicht nur maschinenlesbar — sonst stuende die
+  // Zuordnung zum Original ausschliesslich im eingebetteten XML.
+  if (draft.precedingInvoice) {
+    meta.push(["Storno zu Rechnung", draft.precedingInvoice.number]);
+    if (draft.precedingInvoice.issueDate) {
+      meta.push(["Original vom", formatDate(draft.precedingInvoice.issueDate)]);
+    }
+  }
+  if (draft.serviceDate) meta.push(["Leistungsdatum", formatDate(draft.serviceDate)]);
+  if (draft.buyerReference) meta.push(["Leitweg-ID", draft.buyerReference]);
+
+  // Die Belegart steht im Titel, nicht nur im TypeCode des XML: Ein Mensch,
+  // der das Blatt in der Hand haelt, muss auf den ersten Blick sehen, dass es
+  // ein Gegenbeleg ist (Spec 08).
+  return {
+    draft,
+    totals: input.totals,
+    title: isStorno ? "STORNORECHNUNG" : "RECHNUNG",
+    meta,
+    recipientLabel: "Rechnungsempfänger",
+    runningHead: `${isStorno ? "Stornorechnung" : "Rechnung"} ${invoiceNumber}`,
+    grandTotalLabel: isStorno ? "Stornobetrag" : "Gesamtbetrag",
+    intro: null,
+  };
+}
 
 /** Spaltenraster der Positionstabelle, in Punkt ab dem linken Rand. */
 const COL = {
@@ -224,7 +292,13 @@ function splitLongWord(
  * ist die ehrliche Absage der bessere Weg: Der Nutzer erfaehrt, welches Zeichen
  * das Problem ist, und kann den Namen transliterieren.
  */
-function assertRenderable(input: GenerationInput, fonts: Fonts): void {
+function assertRenderable(texts: readonly NamedText[], fonts: Fonts): void {
+  const problems = collectUnrenderable(texts, [fonts.regular, fonts.bold]);
+  if (problems.length > 0) throw new UnsupportedGlyphError(problems);
+}
+
+/** Alle Freitexte einer Rechnung, die auf dem Blatt stehen. */
+function invoiceTexts(input: GenerationInput): NamedText[] {
   const { draft } = input;
 
   const texts: NamedText[] = [
@@ -254,8 +328,7 @@ function assertRenderable(input: GenerationInput, fonts: Fonts): void {
     texts.push({ field: `Position ${index + 1}, Beschreibung`, value: line.description });
   });
 
-  const problems = collectUnrenderable(texts, [fonts.regular, fonts.bold]);
-  if (problems.length > 0) throw new UnsupportedGlyphError(problems);
+  return texts;
 }
 
 /** Erste Fehlstelle je Feld — gesammelt, damit der Nutzer einmal korrigieren kann. */
@@ -287,8 +360,8 @@ function collectUnrenderable(texts: readonly NamedText[], fonts: readonly PDFFon
   return problems;
 }
 
-function drawHeader(page: PDFPage, fonts: Fonts, input: GenerationInput): number {
-  const { draft, invoiceNumber } = input;
+function drawHeader(page: PDFPage, fonts: Fonts, input: SheetInput): number {
+  const { draft, meta } = input;
   let y = A4.height - MARGIN;
 
   // Verkaeufer als Absenderzeile
@@ -313,26 +386,8 @@ function drawHeader(page: PDFPage, fonts: Fonts, input: GenerationInput): number
     sellerY -= 11;
   }
 
-  // Belegkopf rechts. Die Belegart steht im Titel, nicht nur im TypeCode des
-  // XML: Ein Mensch, der das Blatt in der Hand haelt, muss auf den ersten Blick
-  // sehen, dass es ein Gegenbeleg ist (Spec 08).
-  const isStorno = draft.documentType === 384;
-  drawRight(page, isStorno ? "STORNORECHNUNG" : "RECHNUNG", COL.net, y - 10, fonts.bold, 16);
-
-  const meta: Array<[string, string]> = [
-    [isStorno ? "Stornonummer" : "Rechnungsnummer", invoiceNumber],
-    ["Rechnungsdatum", formatDate(draft.issueDate)],
-  ];
-  // BT-25/BT-26 auch sichtbar, nicht nur maschinenlesbar — sonst stuende die
-  // Zuordnung zum Original ausschliesslich im eingebetteten XML.
-  if (draft.precedingInvoice) {
-    meta.push(["Storno zu Rechnung", draft.precedingInvoice.number]);
-    if (draft.precedingInvoice.issueDate) {
-      meta.push(["Original vom", formatDate(draft.precedingInvoice.issueDate)]);
-    }
-  }
-  if (draft.serviceDate) meta.push(["Leistungsdatum", formatDate(draft.serviceDate)]);
-  if (draft.buyerReference) meta.push(["Leitweg-ID", draft.buyerReference]);
+  // Belegkopf rechts: Belegart als Titel, darunter die Kopfangaben.
+  drawRight(page, input.title, COL.net, y - 10, fonts.bold, 16);
 
   let metaY = y - 34;
   for (const [label, value] of meta) {
@@ -352,7 +407,7 @@ function drawHeader(page: PDFPage, fonts: Fonts, input: GenerationInput): number
   y = Math.min(sellerY, metaY) - 26;
 
   // Empfaenger
-  page.drawText("Rechnungsempfänger", {
+  page.drawText(input.recipientLabel, {
     x: MARGIN,
     y,
     size: 8,
@@ -406,7 +461,7 @@ class Sheet {
   constructor(
     private readonly pdf: PDFDocument,
     private readonly fonts: Fonts,
-    private readonly input: GenerationInput,
+    private readonly input: SheetInput,
   ) {
     this.page = this.newPage();
     this.y = drawHeader(this.page, fonts, input);
@@ -439,7 +494,7 @@ class Sheet {
     this.y = A4.height - MARGIN;
     drawRight(
       this.page,
-      `${this.input.draft.documentType === 384 ? "Stornorechnung" : "Rechnung"} ${this.input.invoiceNumber}`,
+      this.input.runningHead,
       COL.net,
       this.y,
       this.fonts.regular,
@@ -472,7 +527,7 @@ class Sheet {
  * Regel, und weil `Z` per BR-Z-10 keinen Befreiungsgrund tragen darf, sagte das
  * Blatt zur Umsatzsteuer am Ende gar nichts mehr (Befund S2).
  */
-function showsTax(totals: GenerationInput["totals"]): boolean {
+function showsTax(totals: InvoiceTotals): boolean {
   return showsTaxAmounts(totals.groups);
 }
 
@@ -500,7 +555,7 @@ function drawTableHead(page: PDFPage, fonts: Fonts, startY: number, withTax: boo
   return y - 15;
 }
 
-function drawLineTable(sheet: Sheet, fonts: Fonts, input: GenerationInput): void {
+function drawLineTable(sheet: Sheet, fonts: Fonts, input: SheetInput): void {
   const { draft, totals } = input;
   const descriptionWidth = COL.quantity - COL.description - 50;
   const withTax = showsTax(totals);
@@ -548,7 +603,7 @@ function drawLineTable(sheet: Sheet, fonts: Fonts, input: GenerationInput): void
   sheet.y -= 12;
 }
 
-function drawTotals(sheet: Sheet, fonts: Fonts, input: GenerationInput): void {
+function drawTotals(sheet: Sheet, fonts: Fonts, input: SheetInput): void {
   const { totals, draft } = input;
   const labelX = COL.net - 150;
   // Auf einem ausschliesslich befreiten Beleg entfaellt die Steuerzeile
@@ -600,7 +655,7 @@ function drawTotals(sheet: Sheet, fonts: Fonts, input: GenerationInput): void {
   });
   y -= 10;
 
-  drawRight(page, draft.documentType === 384 ? "Stornobetrag" : "Gesamtbetrag", labelX, y, fonts.bold, 11);
+  drawRight(page, input.grandTotalLabel, labelX, y, fonts.bold, 11);
   drawRight(page, formatEuro(totals.grandTotal), COL.net, y, fonts.bold, 11);
   y -= 26;
 
@@ -649,7 +704,7 @@ function drawFlow(
 function drawFooter(
   page: PDFPage,
   fonts: Fonts,
-  input: GenerationInput,
+  input: SheetInput,
   pageNumber: number,
   pageCount: number,
 ): void {
@@ -694,12 +749,34 @@ function drawFooter(
 }
 
 /**
- * Erzeugt das ZUGFeRD-PDF.
- *
- * Bekommt das bereits serialisierte XML uebergeben, statt es selbst zu bauen:
- * So ist garantiert, dass genau das XML eingebettet wird, das auch geprueft
- * wurde — und der Assembler bleibt die einzige Stelle, die beide Teile kennt.
+ * Das Blatt selbst: Kopf, Einleitung, Positionen, Summen, Fusszeilen.
+ * Gemeinsam fuer Rechnung und Angebot.
  */
+function renderSheet(pdf: PDFDocument, fonts: Fonts, input: SheetInput): void {
+  const sheet = new Sheet(pdf, fonts, input);
+
+  // Einleitung (nur Angebot). Eine Rechnung hat keine — dort bleibt das Blatt
+  // byte-gleich zum Stand vor Spec 23 B.
+  // Zeilenumbrueche des Nutzers bleiben stehen (Anrede, Absatz) — `wrap` allein
+  // wuerde sie wie Leerzeichen behandeln.
+  if (input.intro) {
+    const lines = input.intro
+      .split(/\r?\n/)
+      .flatMap((paragraph) => wrap(paragraph, fonts.regular, 9, CONTENT_WIDTH));
+    drawFlow(sheet, lines, fonts, INK);
+    sheet.y -= 14;
+  }
+
+  drawLineTable(sheet, fonts, input);
+  drawTotals(sheet, fonts, input);
+
+  // Fusszeilen zuletzt: Die Gesamtzahl der Blaetter steht erst fest, wenn alles
+  // gesetzt ist.
+  sheet.pages.forEach((p, index) => {
+    drawFooter(p, fonts, input, index + 1, sheet.pages.length);
+  });
+}
+
 /**
  * Das Beleg-PDF.
  *
@@ -736,17 +813,9 @@ export async function generateInvoicePdf(
 
   // Kann die Schrift ueberhaupt jedes Zeichen zeigen? Vor dem Layout, nicht
   // danach — ein halb gezeichnetes Blatt waere nichts wert.
-  assertRenderable(input, fonts);
+  assertRenderable(invoiceTexts(input), fonts);
 
-  const sheet = new Sheet(pdf, fonts, input);
-  drawLineTable(sheet, fonts, input);
-  drawTotals(sheet, fonts, input);
-
-  // Fusszeilen zuletzt: Die Gesamtzahl der Blaetter steht erst fest, wenn alles
-  // gesetzt ist.
-  sheet.pages.forEach((p, index) => {
-    drawFooter(p, fonts, input, index + 1, sheet.pages.length);
-  });
+  renderSheet(pdf, fonts, invoiceSheet(input));
 
   // --- Anhang: das CII-XML ------------------------------------------------
   const issued = new Date(`${input.draft.issueDate}T00:00:00Z`);
@@ -813,5 +882,122 @@ export async function generateInvoicePdf(
 
   // Object Streams aus: In PDF/A-3 erlaubt, aber sie verstecken die
   // Objektstruktur vor jedem Werkzeug, das man zur Fehlersuche braucht.
+  return pdf.save({ useObjectStreams: false });
+}
+
+/**
+ * Eingabe des Angebots-PDF (Spec 23 B, guidelines 035 P. 9).
+ *
+ * Bewusst **keine** `GenerationInput`: Ein Angebot ist keine Rechnung, hat
+ * kein Profil und kein XML. Die Felder sind dieselben Bausteine wie im
+ * `InvoiceDraft` (Kaeufer, Positionen, § 19), damit das Blatt dasselbe ist.
+ */
+export type QuotePdfInput = {
+  draft: SheetDraft & {
+    issueDate: string;
+    validUntil: string;
+    buyerReference: string | null;
+    intro: string | null;
+  };
+  totals: InvoiceTotals;
+  /** `AN-JJJJ-NNNN` — ein Angebots-PDF gibt es nur mit vergebener Nummer. */
+  number: string;
+};
+
+function quoteSheet(input: QuotePdfInput): SheetInput {
+  const { draft, number } = input;
+
+  const meta: Array<[string, string]> = [
+    ["Angebotsnummer", number],
+    ["Angebotsdatum", formatDate(draft.issueDate)],
+    ["Gültig bis", formatDate(draft.validUntil)],
+  ];
+  if (draft.buyerReference) meta.push(["Ihre Referenz", draft.buyerReference]);
+
+  return {
+    draft,
+    totals: input.totals,
+    title: "ANGEBOT",
+    meta,
+    recipientLabel: "Angebotsempfänger",
+    runningHead: `Angebot ${number}`,
+    grandTotalLabel: "Gesamtbetrag",
+    intro: draft.intro,
+  };
+}
+
+function quoteTexts(input: QuotePdfInput): NamedText[] {
+  const { draft } = input;
+
+  const texts: NamedText[] = [
+    { field: "Angebotsnummer", value: input.number },
+    { field: "Referenz", value: draft.buyerReference },
+    { field: "Einleitung", value: draft.intro },
+    { field: "Bemerkung", value: draft.notes },
+    { field: "Name des Verkäufers", value: draft.seller.legalName },
+    { field: "Anschrift des Verkäufers", value: draft.seller.addressLine1 },
+    { field: "Adresszusatz des Verkäufers", value: draft.seller.addressLine2 },
+    { field: "Ort des Verkäufers", value: draft.seller.city },
+    { field: "Postleitzahl des Verkäufers", value: draft.seller.postalCode },
+    { field: "USt-IdNr. des Verkäufers", value: draft.seller.vatId },
+    { field: "Steuernummer des Verkäufers", value: draft.seller.taxNumber },
+    { field: "Kontaktname", value: draft.seller.contactName },
+    { field: "Telefon", value: draft.seller.contactPhone },
+    { field: "E-Mail", value: draft.seller.contactEmail },
+    { field: "Name des Empfängers", value: draft.buyer.name },
+    { field: "Anschrift des Empfängers", value: draft.buyer.addressLine1 },
+    { field: "Adresszusatz des Empfängers", value: draft.buyer.addressLine2 },
+    { field: "Ort des Empfängers", value: draft.buyer.city },
+    { field: "Postleitzahl des Empfängers", value: draft.buyer.postalCode },
+    { field: "USt-IdNr. des Empfängers", value: draft.buyer.vatId },
+    { field: "§ 19-Hinweis", value: draft.smallBusiness.note },
+  ];
+
+  draft.lines.forEach((line, index) => {
+    texts.push({ field: `Position ${index + 1}, Beschreibung`, value: line.description });
+  });
+
+  return texts;
+}
+
+/**
+ * Das Angebots-PDF: dasselbe Blatt wie die Rechnung, als PDF/A-3b **ohne**
+ * Anhang, ohne XML und ohne KoSIT-Gate (guidelines 035 P. 9).
+ *
+ * Byte-stabil wie die Rechnung: alle Zeitstempel aus dem Angebotsdatum, die
+ * Datei-ID aus der Nummer. Ein zweiter Lauf mit denselben Daten ergibt
+ * dieselben Bytes — darauf baut „PDF erzeugen“ nach einem gescheiterten Upload.
+ */
+export async function generateQuotePdf(input: QuotePdfInput): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.registerFontkit(fontkit);
+
+  const fonts: Fonts = {
+    regular: await pdf.embedFont(asset("NotoSans-Regular.ttf"), { subset: true }),
+    bold: await pdf.embedFont(asset("NotoSans-Bold.ttf"), { subset: true }),
+  };
+
+  assertRenderable(quoteTexts(input), fonts);
+  renderSheet(pdf, fonts, quoteSheet(input));
+
+  setOutputIntent(pdf, asset("sRGB-IEC61966-2.1.icc"));
+
+  const issued = new Date(`${input.draft.issueDate}T00:00:00Z`);
+  const title = `Angebot ${input.number}`;
+  const author = input.draft.seller.legalName ?? "";
+  const creator = "E-Rechnung (Rechnungserstellung-Tool)";
+  const subject = `Angebot (PDF/A-3b) · ${input.number}`;
+
+  pdf.setTitle(title);
+  pdf.setAuthor(author);
+  pdf.setSubject(subject);
+  pdf.setCreator(creator);
+  pdf.setProducer(creator);
+  pdf.setCreationDate(issued);
+  pdf.setModificationDate(issued);
+
+  setXmpMetadata(pdf, { title, author, subject, creator, date: issued, embeddedXml: false });
+  setTrailerId(pdf, `${input.number}|0|quote`);
+
   return pdf.save({ useObjectStreams: false });
 }

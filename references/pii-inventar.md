@@ -142,7 +142,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 
 ## `public.quotes`
 
-Vollständig `aufbewahren` (Spec 23 A, guidelines 035). Ein Angebot, auf das eine festgeschriebene oder stornierte Rechnung zeigt, ist deren Grundlage und Handelsbrief (§257 HGB). Alle anderen — Entwürfe und Angebote ohne festgeschriebene Rechnung — löscht der Lauf hart (Schritt B3a).
+Vollständig `aufbewahren` (Spec 23 A/B, guidelines 035). Versendete Angebote sind Handelsbriefe (§257 HGB), Angebote mit Rechnung deren Grundlage. Seit Spec 23 B (Entscheidung B, guidelines 035 P. 12) löscht der Lauf **keine** Angebote mehr, auch keine Entwürfe — Schritt B3a entfällt; Angebote bleiben samt Positionen und abgelegtem PDF.
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
@@ -157,6 +157,7 @@ Vollständig `aufbewahren` (Spec 23 A, guidelines 035). Ein Angebot, auf das ein
 | `buyer_vat_id` | aufbewahren | USt-IdNr. des Empfaengers, Handelsbrief. |
 | `created_at` | aufbewahren | Entstehungszeitpunkt. |
 | `currency` | aufbewahren | Waehrung. |
+| `decided_at` | aufbewahren | Zeitpunkt der Kundenentscheidung. |
 | `id` | aufbewahren | Technischer Schluessel; Anker der Rechnung (invoices.quote_id). |
 | `intro` | aufbewahren | Einleitungstext des Angebots, Handelsbrief. |
 | `is_small_business` | aufbewahren | Steuerlicher Status des Angebots. |
@@ -165,6 +166,9 @@ Vollständig `aufbewahren` (Spec 23 A, guidelines 035). Ein Angebot, auf das ein
 | `number` | aufbewahren | Angebotsnummer, Verweis in der Rechnung (BT-22). |
 | `numbered_at` | aufbewahren | Zeitpunkt der Nummernvergabe. |
 | `organization_id` | aufbewahren | Zuordnung zum Mandanten. |
+| `pdf_path` | aufbewahren | Ablagepfad des versendeten Angebots (Handelsbrief, §257 HGB). |
+| `pdf_sha256` | aufbewahren | Pruefsumme des versendeten Angebots. |
+| `sent_at` | aufbewahren | Zeitpunkt des Versendens, Handelsbrief. |
 | `small_business_note` | aufbewahren | Hinweistext §19 UStG. |
 | `status` | aufbewahren | Bearbeitungsstand ohne Personenbezug. |
 | `supersedes_quote_id` | aufbewahren | Technischer Schluessel der Vorversion. |
@@ -177,7 +181,7 @@ Vollständig `aufbewahren` (Spec 23 A, guidelines 035). Ein Angebot, auf das ein
 
 ## `public.quote_items`
 
-Teilt das Schicksal des Angebots (cascade).
+Teilt das Schicksal des Angebots (cascade); seit Spec 23 B löscht der Lauf auch sie nicht mehr.
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
@@ -201,6 +205,20 @@ Teilt das Schicksal des Angebots (cascade).
 | `last_value` | aufbewahren | Nachweis der vergebenen Angebotsnummern. |
 | `organization_id` | aufbewahren | Nachweis der vergebenen Angebotsnummern. |
 | `year` | aufbewahren | Nachweis der vergebenen Angebotsnummern. |
+
+
+## `public.quote_pdf_uploads`
+
+Spec 23 B: Reservierung eines Angebots-PDF-Uploads samt erwartetem SHA-256 (Muster Review B4). Unveränderbar.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `id` | keine pii | Technischer Schluessel. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `quote_id` | keine pii | Technischer Schluessel. |
+| `reserved_at` | keine pii | Zeitpunkt der Reservierung. |
+| `reserved_by` | aufbewahren | Nutzerkennung der ausloesenden Person; pseudonym. Nachvollziehbarkeit der Ablage. |
+| `sha256` | keine pii | Pruefsumme des erzeugten Dokuments. |
 
 
 ## `public.import_jobs`

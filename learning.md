@@ -346,3 +346,13 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 **Erwartet:** Der Visual Loop mit dem Playwright-MCP geht gegen den Dev-Server wie mit jedem anderen Browser.
 **Tatsächlich:** Das MCP schreibt Snapshots und Screenshots nach `.playwright-mcp/` im Projekt; Turbopack sieht die Änderung, baut neu, und die Seite lädt alle 1–2 s neu (08.11.). Gegen einen Produktions-Build (`next build` + `next start`) gibt es keinen Dateibeobachter — der Loop lief am 18.11. ohne einen einzigen Neuladen. Der Build muss dabei die lokalen `NEXT_PUBLIC_*`-Werte bekommen, weil sie beim Bauen eingesetzt werden.
 **Konsequenz:** Visual Loop mit Playwright immer gegen `next start`; das erledigt gleich den Build-Schritt der Checkliste. Das Theme wechselt die App per Klasse (Umschalter im Kopf), nicht über `prefers-color-scheme` — `emulateMedia` allein zeigt kein Light/Dark.
+
+## 2026-11-20 — Umbau am PDF-Builder: Bytes vorher festhalten
+**Erwartet:** Ein reiner Umbau (Belegart als Parameter statt fest verdrahteter Beschriftung) ändert am Rechnungs-PDF nichts, die Fixture-Tests merken es sonst.
+**Tatsächlich:** Die Fixtures decken weder Storno noch mehrseitige Belege ab, und kein Test vergleicht Bytes. Eine verschobene Zeichenreihenfolge oder ein zusätzlicher Abstand fiele erst bei einer Kunden-Rechnung auf.
+**Konsequenz:** Vor jedem Eingriff in `build.ts` SHA-256 aller Fixture-PDFs plus Storno- und 45-Positionen-Variante festhalten und nachher vergleichen (23 B: alle fünf byte-gleich). Neue Belegart-Features nur hinter Feldern, die bei der Rechnung leer bleiben (`intro: null`).
+
+## 2026-11-20 — `npx prettier` ist kein Projektwerkzeug
+**Erwartet:** `npx prettier --write` formatiert im Projektstil.
+**Tatsächlich:** Prettier ist keine Abhängigkeit; `npx` lädt es ungefragt nach und formatiert mit Standardbreite 80 — fremde Zeilen wurden umbrochen.
+**Konsequenz:** Kein Prettier; Format von Hand halten, `eslint` ist der Check.

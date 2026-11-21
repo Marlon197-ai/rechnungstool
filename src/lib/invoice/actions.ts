@@ -175,7 +175,9 @@ export async function createDraft(
       message:
         quoteId !== null && error?.code === "23503"
           ? "Das Angebot wurde nicht gefunden."
-          : "Der Entwurf konnte nicht angelegt werden. Bitte erneut versuchen.",
+          : quoteId !== null && error?.code === "42501"
+            ? "Aus diesem Angebot lässt sich keine Rechnung erstellen — es ist als abgelehnt markiert."
+            : "Der Entwurf konnte nicht angelegt werden. Bitte erneut versuchen.",
       values: input,
     };
   }

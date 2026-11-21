@@ -12,6 +12,7 @@ import { invoiceStatusInfo } from "@/components/invoice/invoice-status";
 import { InvoiceDetail } from "@/components/invoice/invoice-detail";
 import { DownloadMenu } from "@/components/invoice/download-menu";
 import { Button } from "@/components/ui/button";
+import { QuoteBacklink } from "@/components/quote/quote-backlink";
 
 export default async function RechnungPage({
   params,
@@ -73,6 +74,8 @@ export default async function RechnungPage({
           }
         />
 
+        <QuoteBacklink quoteId={invoice.quote_id} organizationId={activeOrg.id} />
+
         <InvoiceDetail invoice={invoice} items={draft.items} related={related} />
       </div>
     );
@@ -91,6 +94,8 @@ export default async function RechnungPage({
           </Button>
         }
       />
+
+      <QuoteBacklink quoteId={draft.invoice.quote_id} organizationId={activeOrg.id} />
 
       {/* Readiness- und Pflichtangaben-Banner stehen im Formular (Spec 13) —
           beide haengen an Werten, die dort gerade bearbeitet werden. */}
