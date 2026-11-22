@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,7 +30,7 @@ describe("INCOMING_FOLDERS", () => {
 
   it("liest mehrere Mandanten, Windows-Pfade und Anfuehrungszeichen", () => {
     const other = "22222222-2222-4222-8222-222222222222";
-    const r = parseIncomingFolders(`${ORG}=C:\\Belege\\Eingang; ${other}="D:\\Scan=1"`);
+    const r = parseIncomingFolders(`${ORG}=C:\\Belege\\Eingang; ${other}="D:\\Scan=1"`, win32);
     expect(r).toEqual({
       ok: true,
       folders: [
@@ -50,10 +50,23 @@ describe("INCOMING_FOLDERS", () => {
       `${ORG}=C:\\a;22222222-2222-4222-8222-222222222222=c:\\A\\`,
       "path_duplicate",
     ],
-  ])("lehnt ab: %s", (_name, raw, code) => {
-    const r = parseIncomingFolders(raw);
+  ])("lehnt ab (Windows): %s", (_name, raw, code) => {
+    const r = parseIncomingFolders(raw, win32);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.code).toBe(code);
+  });
+
+  it("POSIX: absolute Pfade gelten, Windows-Pfade nicht, Schreibweise zaehlt", () => {
+    const other = "22222222-2222-4222-8222-222222222222";
+    expect(parseIncomingFolders(`${ORG}=/srv/belege; ${other}=/srv/Belege`, posix)).toEqual({
+      ok: true,
+      folders: [
+        { organizationId: ORG, path: "/srv/belege" },
+        { organizationId: other, path: "/srv/Belege" },
+      ],
+    });
+    expect(parseIncomingFolders(`${ORG}=C:\\Belege`, posix)).toMatchObject({ ok: false, code: "path_not_absolute" });
+    expect(parseIncomingFolders(`${ORG}=/srv/a;${other}=/srv/a/`, posix)).toMatchObject({ ok: false, code: "path_duplicate" });
   });
 
   it("nennt in der Ablehnung keinen Pfad", () => {

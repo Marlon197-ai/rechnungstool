@@ -1,4 +1,4 @@
-import { isAbsolute, normalize } from "node:path";
+import nodePath from "node:path";
 
 /**
  * Konfiguration des Ordner-Imports (Spec 25, guidelines 037).
@@ -27,7 +27,18 @@ export type FolderConfig =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function parseIncomingFolders(raw: string | undefined): FolderConfig {
+/**
+ * `pathApi` ist die Pfadlogik des Betriebssystems, auf dem der Worker laeuft
+ * (Standard). Tests reichen `path.win32` bzw. `path.posix` ausdruecklich
+ * herein, damit sie unter Windows und in der Linux-CI dasselbe pruefen.
+ */
+export function parseIncomingFolders(
+  raw: string | undefined,
+  pathApi: Pick<typeof nodePath, "isAbsolute" | "normalize" | "sep"> = nodePath,
+): FolderConfig {
+  const { isAbsolute, normalize } = pathApi;
+  // Windows unterscheidet Gross-/Kleinschreibung in Pfaden nicht, POSIX schon.
+  const caseInsensitive = pathApi.sep === "\\";
   const text = raw?.trim() ?? "";
   if (text === "") return { ok: true, folders: [] };
 
@@ -50,7 +61,8 @@ export function parseIncomingFolders(raw: string | undefined): FolderConfig {
 
     if (orgs.has(organizationId)) return { ok: false, code: "organization_duplicate", entry: index + 1 };
     // Zwei Mandanten im selben Ordner wuerden sich die Dateien streitig machen.
-    const key = normalize(path).replace(/[\\/]+$/, "").toLowerCase();
+    const trimmed = normalize(path).replace(/[\\/]+$/, "");
+    const key = caseInsensitive ? trimmed.toLowerCase() : trimmed;
     if (paths.has(key)) return { ok: false, code: "path_duplicate", entry: index + 1 };
 
     orgs.add(organizationId);
