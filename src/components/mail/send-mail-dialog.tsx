@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { CircleAlert, LoaderIcon, Mail } from "lucide-react";
+import { CircleAlert, LoaderIcon, Mail, TriangleAlert } from "lucide-react";
 
 import { prepareMailto } from "@/lib/mail/actions";
 import type { MailKind } from "@/lib/mail/template";
@@ -40,7 +40,7 @@ export function SendMailDialog({
 }: {
   kind: MailKind;
   documentId: string;
-  preview: { to: string | null; subject: string; body: string };
+  preview: { to: string | null; subject: string; body: string; recipientFromImport?: boolean };
   defaultWay: Way;
   /** Nur Rechnungen: waehlbare Anhangsformate (bei `pdf_only` nur ZUGFeRD-PDF). */
   formats?: Format[];
@@ -119,6 +119,14 @@ export function SendMailDialog({
                   Keine E-Mail-Adresse am Beleg — bitte im Mailprogramm eintragen.
                 </span>
               )}
+              {/* Review N1 (Spec 24): Eine Adresse aus einem importierten Dokument hat ein
+                  Modell gelesen — eine eingeschleuste Anweisung koennte sie gesetzt haben. */}
+              {preview.to && preview.recipientFromImport ? (
+                <p role="status" className="mt-1 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-500">
+                  <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+                  Diese Adresse stammt aus einem importierten Dokument. Bitte vor dem Senden prüfen, ob sie zum Kunden gehört.
+                </p>
+              ) : null}
             </dd>
             <dt className="text-muted-foreground">Betreff</dt>
             <dd>{preview.subject}</dd>

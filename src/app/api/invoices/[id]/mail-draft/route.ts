@@ -1,6 +1,7 @@
 import { isArtifactFormat, type ArtifactFormat } from "@/lib/invoice/artifacts";
 import { isUuid } from "@/lib/invoice/selection";
-import { mailDraftResponse } from "@/lib/mail/response";
+import { guardMailDraftRequest, mailDraftResponse } from "@/lib/mail/response";
+import { isForeignOrigin } from "@/lib/mail/guards";
 import { loadInvoiceMailDraft } from "@/lib/mail/document";
 import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 
@@ -17,6 +18,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/invoices/[id
 
   const org = await requireActiveOrgForApi();
   if (org.response) return org.response;
+
+  const blocked = await guardMailDraftRequest(isForeignOrigin(request));
+  if (blocked) return blocked;
 
   if (!isUuid(id)) {
     return Response.json({ error: "Diese Rechnung existiert nicht." }, { status: 404 });

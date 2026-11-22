@@ -80,7 +80,12 @@ export default async function AngebotPage({ params }: { params: Promise<{ id: st
                 <SendMailDialog
                   kind="quote"
                   documentId={quote.id}
-                  preview={{ to: mailDraft.to, subject: mailDraft.subject, body: mailDraft.body }}
+                  preview={{
+                    to: mailDraft.to,
+                    subject: mailDraft.subject,
+                    body: mailDraft.body,
+                    recipientFromImport: mailDraft.recipientFromImport,
+                  }}
                   defaultWay={mailSettings?.default_way === "eml" ? "eml" : "mailto"}
                 />
               ) : null}

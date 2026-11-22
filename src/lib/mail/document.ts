@@ -34,10 +34,13 @@ export type MailDraft = {
   kind: MailKind;
   documentId: string;
   to: string | null;
+  /** Review N1 (Spec 24): Der Beleg stammt aus einem Datei-Import — die Adresse hat ein Modell gelesen. */
+  recipientFromImport: boolean;
   subject: string;
   body: string;
   format: MailFormat;
-  attachment: { filename: string; contentType: string; path: string };
+  /** `sha256`: gespeicherte Pruefsumme des Anhangs, falls es eine gibt (Review I1). */
+  attachment: { filename: string; contentType: string; path: string; sha256: string | null };
   /** Download-Adresse fuer den `mailto`-Weg (paralleler Download). */
   downloadHref: string;
 };
@@ -98,7 +101,14 @@ export async function loadInvoiceMailDraft(
   if (!path) return null;
 
   const seller = draftSellerSchema.safeParse(invoice.seller_snapshot);
-  const settings = await loadSettings(supabase, organizationId);
+  const [settings, { count: importCount }] = await Promise.all([
+    loadSettings(supabase, organizationId),
+    supabase
+      .from("import_jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("organization_id", organizationId)
+      .eq("invoice_id", invoice.id),
+  ]);
 
   const { subject, body } = fill(settings, "invoice", {
     nummer: invoice.number,
@@ -112,6 +122,7 @@ export async function loadInvoiceMailDraft(
     kind: "invoice",
     documentId: invoice.id,
     to: validEmail(invoice.buyer_email),
+    recipientFromImport: (importCount ?? 0) > 0,
     subject,
     body,
     format,
@@ -119,6 +130,8 @@ export async function loadInvoiceMailDraft(
       filename: artifactFileName(invoice.number, format),
       contentType: format === "zugferd" ? "application/pdf" : "application/xml",
       path,
+      // Rechnungs-Artefakte haben noch keine gespeicherte Pruefsumme (A-M1).
+      sha256: null,
     },
     downloadHref: `/api/invoices/${invoice.id}/download?format=${format}`,
   };
@@ -158,6 +171,7 @@ export async function loadQuoteMailDraft(
     kind: "quote",
     documentId: quote.id,
     to: validEmail(quote.buyer_email),
+    recipientFromImport: false,
     subject,
     body,
     format: "pdf",
@@ -165,6 +179,7 @@ export async function loadQuoteMailDraft(
       filename: quotePdfFileName(quote.number),
       contentType: "application/pdf",
       path: quote.pdf_path,
+      sha256: quote.pdf_sha256,
     },
     downloadHref: `/api/quotes/${quote.id}/pdf?download=1`,
   };

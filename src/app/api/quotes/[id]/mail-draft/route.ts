@@ -1,6 +1,7 @@
 import { isUuid } from "@/lib/invoice/selection";
 import { loadQuoteMailDraft } from "@/lib/mail/document";
-import { mailDraftResponse } from "@/lib/mail/response";
+import { guardMailDraftRequest, mailDraftResponse } from "@/lib/mail/response";
+import { isForeignOrigin } from "@/lib/mail/guards";
 import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 
 /**
@@ -10,11 +11,14 @@ import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, ctx: RouteContext<"/api/quotes/[id]/mail-draft">) {
+export async function GET(request: Request, ctx: RouteContext<"/api/quotes/[id]/mail-draft">) {
   const { id } = await ctx.params;
 
   const org = await requireActiveOrgForApi();
   if (org.response) return org.response;
+
+  const blocked = await guardMailDraftRequest(isForeignOrigin(request));
+  if (blocked) return blocked;
 
   if (!isUuid(id)) {
     return Response.json({ error: "Dieses Angebot existiert nicht." }, { status: 404 });

@@ -5,6 +5,30 @@ import {
   renderEml,
   type MailDraft,
 } from "@/lib/mail/document";
+import { attachmentMatches } from "@/lib/mail/guards";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+/**
+ * Review M1/N2 (Spec 24): Vor jedem Storage-Zugriff — Herkunft der Anfrage und
+ * Zaehler je Nutzer (Reihenfolge nach Befund R6: Die Meldung des Zaehlers steht
+ * vor jeder anderen, weil er sein Token ohnehin zieht). `null` heisst: weiter.
+ */
+export async function guardMailDraftRequest(foreign: boolean): Promise<Response | null> {
+  if (foreign) {
+    return Response.json(
+      { error: "Mail-Entwürfe lassen sich nur aus der App heraus erzeugen." },
+      { status: 403 },
+    );
+  }
+  const limit = await checkRateLimit("mail-draft");
+  if (!limit.allowed) {
+    return Response.json(
+      { error: `Zu viele Mail-Entwürfe in kurzer Folge. Bitte in ${limit.retryAfterSeconds} Sekunden erneut versuchen.` },
+      { status: 429, headers: { "retry-after": String(limit.retryAfterSeconds) } },
+    );
+  }
+  return null;
+}
 
 /**
  * Gemeinsame Antwort der beiden `mail-draft`-Routen: Anhang aus dem Archiv,
@@ -17,6 +41,14 @@ export async function mailDraftResponse(draft: MailDraft, organizationId: string
   const bytes = await readAttachment(draft.attachment.path);
   if (!bytes) {
     return Response.json({ error: "Der archivierte Beleg ist nicht abrufbar." }, { status: 404 });
+  }
+
+  // Review I1: Was angehaengt wird, muss das Festgeschriebene sein.
+  if (!attachmentMatches(bytes, draft.attachment.sha256)) {
+    return Response.json(
+      { error: "Der archivierte Beleg weicht von der festgeschriebenen Prüfsumme ab. Es wird kein Entwurf erzeugt." },
+      { status: 409 },
+    );
   }
 
   const logged = await logDispatch({

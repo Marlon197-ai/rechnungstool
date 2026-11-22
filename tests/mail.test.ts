@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 
 import { buildEml, encodeHeaderWord } from "@/lib/mail/eml";
+import { attachmentMatches, isForeignOrigin } from "@/lib/mail/guards";
+import { OUTGOING_PROFILE } from "@/lib/llm/extract";
 import { MAILTO_MAX_LENGTH, buildMailto } from "@/lib/mail/mailto";
 import {
   DEFAULT_TEMPLATES,
@@ -185,5 +187,34 @@ describe("buildMailto", () => {
     const { href, truncated } = buildMailto({ to: null, subject: "s", body: "ä".repeat(3000) });
     expect(truncated).toBe(true);
     expect(href.length).toBeLessThanOrEqual(MAILTO_MAX_LENGTH);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Security-Review Spec 24 (22.11.2026): N1, N2, I1
+// ---------------------------------------------------------------------------
+describe("Review Spec 24", () => {
+  test("N2: Mail-Entwurf nur auf Anfragen aus der eigenen Seite", () => {
+    const req = (site?: string) =>
+      new Request("http://localhost/api/x", site ? { headers: { "sec-fetch-site": site } } : undefined);
+    expect(isForeignOrigin(req("cross-site"))).toBe(true);
+    expect(isForeignOrigin(req("same-site"))).toBe(true);
+    expect(isForeignOrigin(req("same-origin"))).toBe(false);
+    expect(isForeignOrigin(req("none"))).toBe(false);
+    // Ohne Header (kein Browser) gibt es auch keine mitgeschickte Sitzung durch eine fremde Seite.
+    expect(isForeignOrigin(req())).toBe(false);
+  });
+
+  test("I1: Anhang nur, wenn er zur gespeicherten Pruefsumme passt", () => {
+    const bytes = new TextEncoder().encode("%PDF-echt");
+    const sha = createHash("sha256").update(bytes).digest("hex");
+    expect(attachmentMatches(bytes, sha)).toBe(true);
+    expect(attachmentMatches(bytes, "0".repeat(64))).toBe(false);
+    // Rechnungen haben (noch) keine gespeicherte Pruefsumme: kein Vergleich moeglich.
+    expect(attachmentMatches(bytes, null)).toBe(true);
+  });
+
+  test("N1: entfernte Anweisungszeilen markieren auch die Empfaenger-Adresse", () => {
+    expect(OUTGOING_PROFILE.injectionTargets).toContain("buyer.email");
   });
 });

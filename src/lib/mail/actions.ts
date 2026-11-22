@@ -8,6 +8,7 @@ import { loadInvoiceMailDraft, loadQuoteMailDraft, logDispatch } from "@/lib/mai
 import { buildMailto } from "@/lib/mail/mailto";
 import type { MailSettingsState, MailtoResult } from "@/lib/mail/state";
 import { unknownPlaceholders, type MailKind } from "@/lib/mail/template";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { isContextError, resolveFormContext } from "@/lib/tenant/form-context";
 
 /**
@@ -29,6 +30,15 @@ export async function prepareMailto(
   if (isContextError(context)) return { status: "error", message: context.message };
   if ((kind !== "invoice" && kind !== "quote") || !isUuid(documentId)) {
     return { status: "error", message: "Ungültige Anfrage." };
+  }
+
+  // Review M1 (Spec 24): derselbe Zaehler wie die `.eml`-Route.
+  const limit = await checkRateLimit("mail-draft");
+  if (!limit.allowed) {
+    return {
+      status: "error",
+      message: `Zu viele Mail-Entwürfe in kurzer Folge. Bitte in ${limit.retryAfterSeconds} Sekunden erneut versuchen.`,
+    };
   }
 
   const draft =

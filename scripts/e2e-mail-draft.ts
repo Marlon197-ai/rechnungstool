@@ -269,6 +269,30 @@ async function main(): Promise<void> {
   const { data: foreignSettings } = await b.supabase.from("mail_settings").select("organization_id").eq("organization_id", organizationId);
   check("B sieht keine Vorlagen", (foreignSettings ?? []).length === 0);
 
+  // ==========================================================================
+  console.log("\n7 — Review Spec 24: fremde Herkunft (N2), Massen-Insert (M1)");
+  // ==========================================================================
+  const logBefore = await countLog(a, "invoice_id", final.id);
+
+  const crossSite = await fetch(`${BASE}/api/invoices/${final.id}/mail-draft`, {
+    headers: { cookie: a.cookie, "sec-fetch-site": "cross-site" },
+    redirect: "manual",
+  });
+  check("N2: Aufruf von fremder Seite → 403", crossSite.status === 403, `HTTP ${crossSite.status}`);
+  check("N2: dabei kein Protokolleintrag", (await countLog(a, "invoice_id", final.id)) === logBefore);
+
+  const flood = await a.supabase.from("document_dispatch_log").insert(
+    Array.from({ length: 100 }, () => ({
+      organization_id: organizationId,
+      invoice_id: final.id,
+      event: "draft_created",
+      way: "eml",
+      format: "zugferd",
+    })),
+  );
+  check("M1: Massen-Insert per PostgREST abgewiesen (54000)", flood.error?.code === "54000", flood.error?.code ?? "angenommen");
+  check("M1: dabei nichts geschrieben", (await countLog(a, "invoice_id", final.id)) === logBefore);
+
   console.log(failures === 0 ? "\nAlles gruen." : `\n${failures} Pruefung(en) rot.`);
   process.exit(failures === 0 ? 0 : 1);
 }

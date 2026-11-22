@@ -79,7 +79,12 @@ export default async function RechnungPage({
                 <SendMailDialog
                   kind="invoice"
                   documentId={invoice.id}
-                  preview={{ to: mailDraft.to, subject: mailDraft.subject, body: mailDraft.body }}
+                  preview={{
+                    to: mailDraft.to,
+                    subject: mailDraft.subject,
+                    body: mailDraft.body,
+                    recipientFromImport: mailDraft.recipientFromImport,
+                  }}
                   defaultWay={mailSettings?.default_way === "eml" ? "eml" : "mailto"}
                   formats={invoice.output_mode === "pdf_only" ? ["zugferd"] : ["zugferd", "xrechnung"]}
                 />
