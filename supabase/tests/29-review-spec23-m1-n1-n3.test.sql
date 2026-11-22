@@ -1,5 +1,5 @@
--- 29 — Security-Review Spec 23 (22.11.2026): Befunde M1, N1, N3
--- (Migration 20261122120000_review_spec23_m1_n1_n3)
+-- 29 — Security-Review Spec 23 (22.11.2026): Befunde M1, N1, N2, N3
+-- (Migrationen 20261122120000_review_spec23_m1_n1_n3, 20261122130000_review_spec23_n2)
 --
 -- Reines SQL ohne psql-Metakommandos, eine Transaktion mit ROLLBACK. Jede
 -- Pruefung wirft bei Fehlschlag.
@@ -198,7 +198,29 @@ begin
   end if;
 
   reset role;
-  raise notice 'OK — Review Spec 23: M1, N1, N3';
+
+  -- ==========================================================================
+  -- N2 — Rueckweg im Reservierungsfenster (Migration 20261122130000)
+  -- ==========================================================================
+  -- Verhalten (Loeschen ueber die Storage-API, bestaetigtes PDF bleibt) prueft
+  -- scripts/e2e-quote-b.ts Abschnitt 7; direktes SQL-DELETE auf
+  -- storage.objects sperrt Supabase selbst. Hier: Die einzige DELETE-Policy
+  -- fuer Angebots-PDFs haengt an derselben Bedingung wie das Ablegen.
+  if not exists (
+    select 1 from pg_policies
+     where schemaname = 'storage' and tablename = 'objects'
+       and policyname = 'quote_pdf_unconfirmed_delete' and cmd = 'DELETE'
+       and roles = '{authenticated}' and qual like '%is_quote_pdf_path%')
+  then
+    raise exception 'FAIL N2a: DELETE-Policy fuer unbestaetigte Angebots-PDFs fehlt';
+  end if;
+  if (select count(*) from pg_policies
+       where schemaname = 'storage' and tablename = 'objects' and cmd = 'DELETE'
+         and qual like '%quote%') <> 1 then
+    raise exception 'FAIL N2b: mehr als eine DELETE-Policy auf Angebots-PDFs';
+  end if;
+
+  raise notice 'OK — Review Spec 23: M1, N1, N2, N3';
 end;
 $$;
 
