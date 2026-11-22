@@ -16,6 +16,7 @@ import { RecentInvoices } from "@/components/revenue/recent-invoices";
 import { RevenueChart } from "@/components/revenue/revenue-chart";
 import { RevenueKpis } from "@/components/revenue/revenue-kpis";
 import { RevenueToolbar } from "@/components/revenue/revenue-toolbar";
+import { countIncomingWaiting } from "@/lib/incoming/queries";
 
 /** Genug, um den Faden aufzunehmen; zu wenig, um eine zweite Liste zu sein. */
 const RECENT_LIMIT = 8;
@@ -49,7 +50,8 @@ export default async function DashboardPage({
   const previous = previousWindow(window);
   const bucket = deriveBucket(window);
 
-  const [hasAny, recent, series, totals, previousSeries, previousTotals] = await Promise.all([
+  const [waiting, hasAny, recent, series, totals, previousSeries, previousTotals] = await Promise.all([
+    countIncomingWaiting(activeOrg.id),
     hasAnyInvoice(activeOrg.id),
     listRecentInvoices(activeOrg.id, RECENT_LIMIT),
     getRevenueSeries(activeOrg.id, window, bucket),
@@ -77,6 +79,16 @@ export default async function DashboardPage({
           </Button>
         }
       />
+
+      {/* Spec 25: Was auf die Prüfung durch den Menschen wartet — unabhängig
+          vom Umsatzzeitraum, daher außerhalb der Umsatz-Kacheln. */}
+      <Link
+        href="/eingang?wartet=1"
+        className="border-border bg-surface-1 hover:border-border-hover ring-elevated flex items-baseline justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        <span className="text-muted-foreground">Eingangsrechnungen: wartet auf Prüfung</span>
+        <span className="text-lg font-medium tabular-nums">{waiting}</span>
+      </Link>
 
       {/* Der frische Account bekommt keine Kacheln voller Nullen: "0,00 €" ist
           hier keine Information, sondern Rauschen vor der eigentlichen Aufgabe

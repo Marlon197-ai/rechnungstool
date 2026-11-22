@@ -1,16 +1,9 @@
 import { requireActiveOrgForApi } from "@/lib/tenant/active-org";
 import { getSessionUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
-import {
-  MAX_UPLOAD_BYTES,
-  SOURCE_CONTENT_TYPE,
-  sanitizeFilename,
-  sourcePath,
-} from "@/lib/import/source";
-import { detectIncomingUpload, sha256Hex } from "@/lib/incoming/upload";
+import { MAX_UPLOAD_BYTES } from "@/lib/import/source";
+import { intakeIncomingFile, type IntakeExisting } from "@/lib/incoming/intake";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { logImportEvent } from "@/lib/import/log";
 
 /**
  * Upload einer Eingangsrechnung (Spec 18, Stufe 0).
@@ -70,121 +63,31 @@ export async function POST(request: Request) {
   }
   if (file.size > MAX_UPLOAD_BYTES) return tooLarge();
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const detection = detectIncomingUpload(bytes);
-
-  if (!detection.ok) {
-    logImportEvent({
-      event: "upload_rejected",
-      kind: "incoming_invoice",
-      organizationId: activeOrg.id,
-      bytes: bytes.length,
-      errorCode: detection.code,
-    });
-    return Response.json({ code: detection.code, error: detection.reason }, { status: 415 });
-  }
-
-  const { fileType } = detection;
-  const fileSha256 = sha256Hex(bytes);
-  const supabase = await createClient();
-
-  const duplicate = await existingForHash(supabase, activeOrg.id, fileSha256);
-  if (duplicate) return duplicateResponse(duplicate);
-
-  const { data: job, error: jobError } = await supabase
-    .from("import_jobs")
-    .insert({
-      organization_id: activeOrg.id,
-      kind: "incoming_invoice",
-      file_type: fileType,
-      file_sha256: fileSha256,
-      original_filename: sanitizeFilename(file.name),
-    })
-    .select("id")
-    .single();
-
-  if (jobError || !job) {
-    // Zwei gleichzeitige Uploads derselben Datei: Der Unique-Index am Job
-    // entscheidet, der Verlierer bekommt denselben Verweis wie oben.
-    if (jobError?.code === "23505") {
-      const winner = await existingForHash(supabase, activeOrg.id, fileSha256);
-      if (winner) return duplicateResponse(winner);
-    }
-    return Response.json({ error: "Der Upload konnte nicht angelegt werden." }, { status: 500 });
-  }
-
-  const path = sourcePath(activeOrg.id, job.id, fileType);
-  const { error: uploadError } = await supabase.storage
-    .from(ARTIFACT_BUCKET)
-    .upload(path, bytes, { contentType: SOURCE_CONTENT_TYPE[fileType], upsert: false });
-
-  if (uploadError) {
-    // Anders als im Ausgangs-Import (Spec 10) bleibt der Job hier nicht
-    // stehen: Er traegt den Fingerabdruck, und der Unique-Index wuerde jeden
-    // erneuten Versuch mit derselben Datei als Duplikat abweisen. `uploaded →
-    // failed` kennt die Statusmaschine nicht; der Job hat ohnehin keine Datei,
-    // es gibt keine Spur zu bewahren.
-    await supabase
-      .from("import_jobs")
-      .delete()
-      .eq("id", job.id)
-      .eq("organization_id", activeOrg.id);
-    logImportEvent({ event: "upload_failed", kind: "incoming_invoice", organizationId: activeOrg.id, jobId: job.id });
-    return Response.json({ error: "Die Datei konnte nicht abgelegt werden." }, { status: 502 });
-  }
-
-  const { error: pathError } = await supabase
-    .from("import_jobs")
-    .update({ source_path: path })
-    .eq("id", job.id)
-    .eq("organization_id", activeOrg.id);
-
-  if (pathError) {
-    return Response.json({ error: "Der Upload konnte nicht angelegt werden." }, { status: 500 });
-  }
-
-  logImportEvent({
-    event: "uploaded",
-    kind: "incoming_invoice",
+  const result = await intakeIncomingFile({
+    supabase: await createClient(),
     organizationId: activeOrg.id,
-    jobId: job.id,
-    fileType,
-    bytes: bytes.length,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+    filename: file.name,
+    origin: "upload",
   });
 
-  return Response.json({ id: job.id, fileType, status: "uploaded" }, { status: 201 });
+  if (result.ok) {
+    return Response.json({ id: result.jobId, fileType: result.fileType, status: "uploaded" }, { status: 201 });
+  }
+
+  switch (result.reason) {
+    case "rejected":
+      return Response.json({ code: result.code, error: result.message }, { status: 415 });
+    case "duplicate":
+      return duplicateResponse(result);
+    case "failed":
+      return result.code === "storage_failed"
+        ? Response.json({ error: "Die Datei konnte nicht abgelegt werden." }, { status: 502 })
+        : Response.json({ error: "Der Upload konnte nicht angelegt werden." }, { status: 500 });
+  }
 }
 
-type Existing = { invoiceId: string | null; jobId: string | null };
-
-/** Gibt es diese Datei im Mandanten schon — als Beleg oder als laufender Job? */
-async function existingForHash(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  organizationId: string,
-  fileSha256: string,
-): Promise<Existing | null> {
-  const { data: invoice } = await supabase
-    .from("incoming_invoices")
-    .select("id")
-    .eq("organization_id", organizationId)
-    .eq("file_sha256", fileSha256)
-    .maybeSingle();
-
-  if (invoice) return { invoiceId: invoice.id, jobId: null };
-
-  const { data: running } = await supabase
-    .from("import_jobs")
-    .select("id, incoming_invoice_id")
-    .eq("organization_id", organizationId)
-    .eq("kind", "incoming_invoice")
-    .eq("file_sha256", fileSha256)
-    .neq("status", "failed")
-    .maybeSingle();
-
-  return running ? { invoiceId: running.incoming_invoice_id, jobId: running.id } : null;
-}
-
-function duplicateResponse(existing: Existing): Response {
+function duplicateResponse(existing: IntakeExisting): Response {
   return Response.json(
     {
       code: "duplicate_file",

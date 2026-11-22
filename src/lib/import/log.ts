@@ -26,6 +26,7 @@ export type ImportLogEvent = {
     | "stage_failed"
     | "claimed"
     | "claim_missed"
+    | "folder_file"
     | "extraction_pass"
     | "extraction_retry";
   organizationId?: string;

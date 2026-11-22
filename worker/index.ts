@@ -2,7 +2,10 @@ import { logImportEvent } from "@/lib/import/log";
 import { ollamaConfigFromEnv, ping } from "@/lib/llm/ollama-client";
 
 import { createWorkerClient, readWorkerEnv } from "./env";
+import { driveFolderJob, resumeFolderJobs } from "./folder-pipeline";
+import { parseIncomingFolders, type IncomingFolder } from "./folders-config";
 import { claimAndProcess } from "./process";
+import { checkFolder, nodeFolderFs, startFolderWatchers, type FolderWatcher } from "./watch-folder";
 
 /**
  * Der lokale Extraktions-Worker (guidelines 008).
@@ -80,6 +83,19 @@ function enqueue(jobId: string): void {
       if (outcome === "deferred") {
         deferredUntil.set(jobId, Date.now() + DEFER_COOLDOWN_MS);
       }
+
+      // Spec 25: Ein Ordner-Beleg hat kein Browserfenster, das Stufe 2
+      // anstoesst — der Worker faehrt sie nach seiner eigenen Extraktion.
+      // Fuer Uploads geschieht nichts (nur `origin = 'folder'`).
+      if (outcome === "extracted") {
+        const { data: done } = await supabase
+          .from("import_jobs")
+          .select("organization_id")
+          .eq("id", jobId)
+          .eq("origin", "folder")
+          .maybeSingle();
+        if (done) await driveFolderJob(supabase, jobId, done.organization_id);
+      }
     } catch (error) {
       // Ein unerwarteter Fehler darf die Schlange nicht abreissen lassen. Die
       // Meldung kann Dokumentinhalt tragen, deshalb geht nur die Klasse ins
@@ -150,6 +166,47 @@ function isWorkerJob(job: JobEvent): boolean {
   );
 }
 
+/**
+ * Ordner-Import (Spec 25): Konfiguration lesen und pruefen, dann ueberwachen.
+ * Jeder Fehler schaltet nur den Ordner-Import ab — der Worker laeuft weiter.
+ * Gemeldet wird der Grund, nie ein Pfad.
+ */
+async function startFolderImport(): Promise<{ watcher: FolderWatcher; folders: IncomingFolder[] } | null> {
+  const config = parseIncomingFolders(env.incomingFolders);
+  if (!config.ok) {
+    console.error(`[worker] Ordner-Import aus: INCOMING_FOLDERS ungueltig (${config.code}, Eintrag ${config.entry}).`);
+    return null;
+  }
+  if (config.folders.length === 0) return null;
+
+  if (!env.incomingGateSecretSet) {
+    console.error("[worker] Ordner-Import aus: INCOMING_CHECKS_GATE_SECRET fehlt in der Worker-Umgebung.");
+    return null;
+  }
+
+  for (const folder of config.folders) {
+    const check = await checkFolder(supabase, nodeFolderFs, folder);
+    if (!check.ok) {
+      console.error(`[worker] Ordner-Import aus: Mandant ${folder.organizationId}, Grund ${check.code}.`);
+      return null;
+    }
+  }
+
+  const watcher = startFolderWatchers(
+    {
+      supabase,
+      fs: nodeFolderFs,
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      now: () => new Date(),
+      drive: (jobId, organizationId) => driveFolderJob(supabase, jobId, organizationId),
+    },
+    config.folders,
+    env.sweepIntervalMs,
+  );
+  console.log(`[worker] Ordner-Import aktiv fuer ${config.folders.length} Mandant(en)`);
+  return { watcher, folders: config.folders };
+}
+
 async function main(): Promise<void> {
   console.log(`[worker] ${env.workerId} startet`);
 
@@ -198,8 +255,17 @@ async function main(): Promise<void> {
       console.log(`[worker] Realtime: ${status}`);
     });
 
+  const folderImport = await startFolderImport();
+  const resume = () => {
+    if (folderImport) void resumeFolderJobs(supabase, folderImport.folders.map((f) => f.organizationId));
+  };
+
   await sweep();
-  const timer = setInterval(() => void sweep(), env.sweepIntervalMs);
+  resume();
+  const timer = setInterval(() => {
+    void sweep();
+    resume();
+  }, env.sweepIntervalMs);
 
   const shutdown = async (): Promise<void> => {
     if (stopping) return;
@@ -207,6 +273,7 @@ async function main(): Promise<void> {
 
     console.log("[worker] beendet sich, laufender Job wird abgewartet");
     clearInterval(timer);
+    folderImport?.watcher.stop();
     await running;
     await supabase.removeChannel(channel);
     process.exit(0);

@@ -34,6 +34,10 @@ export type WorkerEnv = {
   leaseSeconds: number;
   /** Abstand der Aufraeum-Runde (verpasste Events, abgelaufene Leases). */
   sweepIntervalMs: number;
+  /** Rohwert von `INCOMING_FOLDERS` (Spec 25); geparst wird in `folders-config.ts`. */
+  incomingFolders: string | undefined;
+  /** Ob das Gate-Secret `incoming_checks` gesetzt ist; der Wert selbst bleibt in der Umgebung. */
+  incomingGateSecretSet: boolean;
 };
 
 export function readWorkerEnv(): WorkerEnv {
@@ -61,6 +65,8 @@ export function readWorkerEnv(): WorkerEnv {
     workerId: process.env.WORKER_ID?.trim() || `${hostname()}-${process.pid}`,
     leaseSeconds: Number(process.env.WORKER_LEASE_SECONDS ?? 0) || 900,
     sweepIntervalMs: Number(process.env.WORKER_SWEEP_MS ?? 0) || 30_000,
+    incomingFolders: process.env.INCOMING_FOLDERS,
+    incomingGateSecretSet: Boolean(process.env.INCOMING_CHECKS_GATE_SECRET?.trim()),
   };
 }
 

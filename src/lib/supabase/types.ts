@@ -351,6 +351,7 @@ export type Database = {
           invoice_id: string | null
           kind: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
+          origin: string
           original_filename: string | null
           restart_count: number
           retry_count: number
@@ -373,6 +374,7 @@ export type Database = {
           invoice_id?: string | null
           kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id: string
+          origin?: string
           original_filename?: string | null
           restart_count?: number
           retry_count?: number
@@ -395,6 +397,7 @@ export type Database = {
           invoice_id?: string | null
           kind?: Database["public"]["Enums"]["import_job_kind"]
           organization_id?: string
+          origin?: string
           original_filename?: string | null
           restart_count?: number
           retry_count?: number

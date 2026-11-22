@@ -48,6 +48,6 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/incoming/[
     return Response.json({ error: "Dieser Upload existiert nicht." }, { status: 404 });
   }
 
-  const outcome = await advanceIncomingJob(job, activeOrg.id);
+  const outcome = await advanceIncomingJob(supabase, job, activeOrg.id);
   return Response.json(outcome, { status: outcome.status === "failed" ? 422 : 200 });
 }
