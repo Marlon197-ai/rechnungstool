@@ -36,6 +36,7 @@ Schnitt und Reihenfolge beruhen auf den Findings aus `references/discovery.md` u
 | 23 A | Angebote: Datenmodell und Übernahme in die Rechnung | `specs/23a-angebote-modell.md` | 05, 06, 07, 14 | ✅ (18.11.2026: verifiziert nach `rules/verification.md` — SQL-Test 25, E2E `scripts/e2e-quote-a.ts` inkl. KoSIT, Visual Loop Light/Dark) |
 | 23 B | Angebote: PDF und Statusablauf | `specs/23b-angebote-pdf-status.md` | 23 A | ✅ (20.11.2026: verifiziert nach `rules/verification.md` — SQL-Test 26, E2E `scripts/e2e-quote-b.ts` inkl. veraPDF/KoSIT, Visual Loop Light/Dark) |
 | 24 | Versand als Mail-Entwurf (.eml und mailto, Vorlagen, Versandprotokoll) | `specs/24-versand-mail-entwurf.md` | 07, 09, 13, 23 B | 🚧 (20.11.2026: gebaut, SQL-Test 27, E2E `scripts/e2e-mail-draft.ts`, Visual Loop grün — offen: Outlook-Prüfung) |
+| 25 | Eingang: Rechnungen aus überwachtem Ordner (Worker, gemeinsamer Eingang mit dem Upload) | `specs/25-eingang-ordner-import.md` | 10, 18, 19, 20 | ✅ (22.11.2026: E2E 28/28, Visual Loop; guidelines 037) |
 
 **Eingangsrechnungen (17–22, geplant 16.09.2026):** Erweiterung um eine Pipeline für eingehende Rechnungen — eigenes Modell nach guidelines 027. Nutzerentscheidungen: Bestellungen aus einer ERP-API (System offen → abstraktes `PurchaseOrderSource`, erste Implementierung CSV), Übergabe als DATEV-Export, E-Mail-Eingang später (nach 22, ggf. nach 16), Phase 1 nur XRechnung-XML, ZUGFeRD-PDF und normales PDF.
 

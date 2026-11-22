@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { parseIncomingFilter } from "@/lib/incoming/filter";
+import { parseIncomingFilter, WAITING_STATUSES } from "@/lib/incoming/filter";
 import { findingText, INCOMING_STATUS_LABEL, REJECTION_REASONS } from "@/lib/incoming/labels";
 import { INCOMING_STATUSES } from "@/lib/incoming/schema";
 import { Constants } from "@/lib/supabase/types";
@@ -13,14 +13,21 @@ import { Constants } from "@/lib/supabase/types";
  */
 describe("parseIncomingFilter", () => {
   test("leer → alle", () => {
-    expect(parseIncomingFilter({})).toEqual({ status: null, withErrors: false });
+    expect(parseIncomingFilter({})).toEqual({ status: null, withErrors: false, waiting: false });
   });
 
   test("bekannter Status und Fehlerfilter", () => {
     expect(parseIncomingFilter({ status: "needs_review", fehler: "1" })).toEqual({
       status: "needs_review",
       withErrors: true,
+      waiting: false,
     });
+  });
+
+  test("wartet=1 → Filter „wartet auf Prüfung“", () => {
+    expect(parseIncomingFilter({ wartet: "1" }).waiting).toBe(true);
+    expect(parseIncomingFilter({ wartet: "0" }).waiting).toBe(false);
+    expect(WAITING_STATUSES).toEqual(["checked", "needs_review"]);
   });
 
   test.each([["approved,rejected"], ["status.eq.approved"], ["DROP"], [""]])("unbekannter Status %s → alle", (status) => {

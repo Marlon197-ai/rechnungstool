@@ -13,6 +13,19 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-11-22 — Eingang: Rechnungen aus überwachtem Ordner (Spec 25) ✅
+- **Gebaut** (guidelines 037):
+  - Migration `20261121120000_spec25_folder_origin.sql`: `import_jobs.origin` (`upload | folder`), unveränderbar, `folder` nur ohne angemeldeten Nutzer; `route_incoming_job_to_worker` ohne Nutzer nur für die Service-Rolle und `origin = 'folder'`.
+  - `src/lib/incoming/intake.ts`: Prüfungen des Uploads (Inhalt → Fingerabdruck → Duplikat → Job → Storage) als gemeinsame Funktion mit Client-Parameter; Upload-Route und Ordner-Import rufen sie beide. `advanceIncomingJob`/Prüfstufe mit Client-Parameter, Org-Filter in jeder Abfrage (Unit-Test).
+  - Worker: `INCOMING_FOLDERS` (`<org>=<pfad>;…`, beim Start geprüft), `watch-folder.ts` (fs.watch + Durchlauf, Stabilitätsprüfung, Unterordner `importiert/`/`duplikat/`/`abgelehnt/`, Absturz-Wiederanlauf, 20 Dateien je Runde), `folder-pipeline.ts` treibt Ordner-Jobs bis `checked`/`needs_review`.
+  - UI: Kennzeichen „Ordner“, Filter „wartet auf Prüfung“, Dashboard-Kachel.
+- **Verifiziert:**
+  - SQL-Test 28 lokal grün (in der CI ergänzt).
+  - `tsc`, `eslint` grün; `npm test` 706/706; `npm run build` grün.
+  - `scripts/e2e-folder-import.ts` gegen lokalen Stack mit echtem Worker und Ollama: erster Lauf 26/27 (Duplikat-Fall, siehe Debrief), nach Fix 28/28 — XRechnung, ZUGFeRD, reines PDF ohne Browser; halb geschriebene Datei; Duplikat; abgelehnt mit Grund; Neustart ohne Doppel; Mandant B sieht nichts; Logs ohne Dateinamen/Pfade.
+  - Visual Loop (Playwright gegen `next start`, Hell + Dunkel): Kennzeichen, Filter, Dashboard-Zähler, leerer Zustand — keine Befunde.
+- **Entscheidungen:** guidelines 037 (A–C vom 21.11.2026); Nachtrag P. 5 zum Wiederanlauf.
+
 ## 2026-11-20 — Versand als Mail-Entwurf (Spec 24) 🚧
 - **Gebaut** (guidelines 036):
   - Migration `20261121090000_spec24_mail_draft.sql`: `mail_settings` (Vorlagen, Vorgabe `mailto`), `document_dispatch_log` (nur Einfügen, nur festgeschriebene Rechnung/Stornobeleg bzw. Angebot mit PDF); Löschlauf entfernt die Vorlagen (B4a).

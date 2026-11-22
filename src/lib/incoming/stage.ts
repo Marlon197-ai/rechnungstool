@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
 import { logImportEvent } from "@/lib/import/log";
@@ -19,7 +20,7 @@ import {
 } from "@/lib/incoming/validation";
 import { getValidator } from "@/lib/validation";
 import { ValidatorUnavailableError } from "@/lib/validation/types";
-import type { Tables } from "@/lib/supabase/types";
+import type { Database, Tables } from "@/lib/supabase/types";
 
 /**
  * Die Stufen der Eingangs-Pipeline (Spec 18, guidelines 003: eine Stufe pro
@@ -37,7 +38,13 @@ import type { Tables } from "@/lib/supabase/types";
  * Lieferantendaten oder Betraege (Spec 18, `rules/security.md`).
  */
 
-type Supabase = Awaited<ReturnType<typeof createClient>>;
+/**
+ * Der Client kommt vom Aufrufer (Spec 25): die Route uebergibt den
+ * Sitzungs-Client, der Worker seinen Service-Client. Weil der Service-Client
+ * RLS umgeht, filtert jede Abfrage in diesem Modul ausdruecklich auf
+ * `organization_id`.
+ */
+type Supabase = SupabaseClient<Database>;
 export type IncomingJob = Tables<"import_jobs">;
 
 export type IncomingAdvanceOutcome = {
@@ -51,6 +58,7 @@ export type IncomingAdvanceOutcome = {
 };
 
 export async function advanceIncomingJob(
+  supabase: Supabase,
   job: IncomingJob,
   organizationId: string,
 ): Promise<IncomingAdvanceOutcome> {
@@ -64,12 +72,10 @@ export async function advanceIncomingJob(
     // Nicht bei Gruenden, die an der Datei liegen und beim naechsten Lauf
     // dieselben waeren.
     if (job.worker_route === "full" && !job.incoming_invoice_id && !FINAL_WORKER_CODES.has(job.error_code ?? "")) {
-      return retryWorkerJob(job);
+      return retryWorkerJob(supabase, job);
     }
     return outcome("failed", job.incoming_invoice_id, null, job.error_code, job.error_text);
   }
-
-  const supabase = await createClient();
 
   if (job.status === "extracted" && job.incoming_invoice_id) {
     const { data: invoice } = await supabase
@@ -218,8 +224,7 @@ const FINAL_WORKER_CODES: ReadonlySet<string> = new Set([
  * den Neustart, laesst hoechstens drei zu und gibt die Lease frei. Die Route
  * bleibt gesetzt, und das UPDATE erreicht den Worker ueber Realtime.
  */
-async function retryWorkerJob(job: IncomingJob): Promise<IncomingAdvanceOutcome> {
-  const supabase = await createClient();
+async function retryWorkerJob(supabase: Supabase, job: IncomingJob): Promise<IncomingAdvanceOutcome> {
   const { data: result, error } = await supabase.rpc("restart_import_job", { p_job_id: job.id });
 
   if (error) return outcome("failed", null, null, job.error_code, job.error_text);

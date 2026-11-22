@@ -34,7 +34,7 @@ export default async function EingangPage({
   if (!activeOrg) return null;
 
   const filter = parseIncomingFilter(await searchParams);
-  const filtered = filter.status !== null || filter.withErrors;
+  const filtered = filter.status !== null || filter.withErrors || filter.waiting;
 
   const [invoices, uploads] = await Promise.all([
     listIncomingInvoices(activeOrg.id, filter),
@@ -133,6 +133,10 @@ export default async function EingangPage({
           </select>
         </label>
         <label className="flex h-8 items-center gap-2">
+          <input type="checkbox" name="wartet" value="1" defaultChecked={filter.waiting} className="accent-primary" />
+          wartet auf Prüfung
+        </label>
+        <label className="flex h-8 items-center gap-2">
           <input type="checkbox" name="fehler" value="1" defaultChecked={filter.withErrors} className="accent-primary" />
           nur mit Fehlerbefunden
         </label>
@@ -153,7 +157,7 @@ export default async function EingangPage({
         <EmptyState
           icon={Inbox}
           title="Keine Belege zu diesem Filter"
-          description="Mit dem gewählten Status bzw. Fehlerfilter gibt es keinen Eingangsbeleg."
+          description="Mit den gewählten Filtern gibt es keinen Eingangsbeleg."
           action={
             <Link href="/eingang" className="text-sm underline underline-offset-2 hover:no-underline">
               Filter zurücksetzen
@@ -193,6 +197,14 @@ export default async function EingangPage({
                     >
                       {invoice.supplierName ?? "Unbekannter Lieferant"}
                     </Link>
+                    {invoice.fromFolder && (
+                      <span
+                        className="border-border text-muted-foreground ml-2 inline-flex items-center rounded-md border px-1.5 py-0.5 align-middle text-xs"
+                        title="Aus dem überwachten Ordner eingegangen"
+                      >
+                        Ordner
+                      </span>
+                    )}
                   </td>
                   <td className="text-muted-foreground px-4 py-2.5">{invoice.externalNumber ?? "—"}</td>
                   <td className="text-muted-foreground px-4 py-2.5 tabular-nums">

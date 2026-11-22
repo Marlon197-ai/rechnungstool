@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import type { Tables } from "@/lib/supabase/types";
-import type { IncomingListFilter } from "@/lib/incoming/filter";
+import { WAITING_STATUSES, type IncomingListFilter } from "@/lib/incoming/filter";
 
 /**
  * Lesende Abfragen der Eingangsseite (Spec 18). Jede filtert zusaetzlich zur
@@ -18,11 +18,13 @@ export type IncomingListRow = {
   grandTotal: number | null;
   findingCount: number;
   errorCount: number;
+  /** Aus dem überwachten Ordner des Workers eingegangen (Spec 25). */
+  fromFolder: boolean;
 };
 
 export async function listIncomingInvoices(
   organizationId: string,
-  filter: IncomingListFilter = { status: null, withErrors: false },
+  filter: IncomingListFilter = { status: null, withErrors: false, waiting: false },
 ): Promise<IncomingListRow[]> {
   const supabase = await createClient();
 
@@ -42,10 +44,26 @@ export async function listIncomingInvoices(
 
   query = query.eq("organization_id", organizationId);
   if (filter.status) query = query.eq("status", filter.status);
+  if (filter.waiting) query = query.in("status", [...WAITING_STATUSES]);
 
   const { data, error } = await query.order("received_at", { ascending: false }).limit(100);
 
   if (error) throw new Error("Eingangsbelege konnten nicht geladen werden.");
+
+  // Herkunft aus dem Job des Belegs (Spec 25); eine eigene Abfrage statt Embed.
+  const ids = (data ?? []).map((row) => row.id);
+  const { data: folderJobs, error: folderError } =
+    ids.length === 0
+      ? { data: [], error: null }
+      : await supabase
+          .from("import_jobs")
+          .select("incoming_invoice_id")
+          .eq("organization_id", organizationId)
+          .eq("kind", "incoming_invoice")
+          .eq("origin", "folder")
+          .in("incoming_invoice_id", ids);
+  if (folderError) throw new Error("Eingangsbelege konnten nicht geladen werden.");
+  const fromFolder = new Set((folderJobs ?? []).map((job) => job.incoming_invoice_id));
 
   return (data ?? []).map((row) => ({
     id: row.id,
@@ -56,7 +74,20 @@ export async function listIncomingInvoices(
     grandTotal: row.document_grand_total,
     findingCount: row.findings.length,
     errorCount: row.findings.filter((finding) => finding.severity === "error").length,
+    fromFolder: fromFolder.has(row.id),
   }));
+}
+
+/** Belege, die auf die Prüfung durch den Menschen warten (Dashboard-Zähler, Spec 25). */
+export async function countIncomingWaiting(organizationId: string): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("incoming_invoices")
+    .select("id", { count: "exact", head: true })
+    .eq("organization_id", organizationId)
+    .in("status", [...WAITING_STATUSES]);
+  if (error) throw new Error("Eingangsbelege konnten nicht gezählt werden.");
+  return count ?? 0;
 }
 
 /** Uploads, aus denen (noch) kein Beleg geworden ist — laufend oder gescheitert. */

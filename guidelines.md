@@ -634,3 +634,23 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 **Warum:** Zu 1: kein Datenabfluss an Dritte, keine Zugangsdaten in der App, Zustellung und Ablage „Gesendet“ bleiben im Postfach des Kunden. Zu 3: Was beim Empfänger ankommt, muss das archivierte Original sein (GoBD). Zu 5: Rechnungen sind nach dem Festschreiben unveränderbar; ein Versandvermerk an der Zeile wäre eine Ausnahme von dieser Härte.
 
 **Alternativen:** SMTP über die App — verworfen (Zugangsdaten, Zustellbarkeit, Datenabfluss). Nur `.eml` — verworfen (Webmail, Thunderbird ohne Add-on). Nur `mailto` — verworfen (kein Anhang, Nutzer muss selbst anhängen).
+
+## 037 — Ordner-Import: derselbe Weg wie der Upload, der Worker treibt, die Freigabe bleibt beim Menschen
+
+*Entscheidung vom 21.11.2026 zu Spec 25. Nutzerfreigabe vom 21.11.2026 (Punkte A–C der Spec). Nummer 036 vergibt Spec 24 (PR #42).*
+
+**Kontext:** Die App läuft nur als Kundeninstallation (Nutzerentscheidung 17.11.2026). Eingangsrechnungen sollen ohne Upload hereinkommen; der Worker läuft ohnehin auf dem Rechner des Kunden.
+
+**Entscheidung:**
+
+1. **Überwachter Ordner im Worker** (`worker/watch-folder.ts`): Dateisystem-Ereignis plus periodischer Durchlauf, wie Realtime plus Aufräum-Runde. Ein Ordner je Mandant, konfiguriert in der Worker-Umgebung (`INCOMING_FOLDERS`); mehrere Mandanten möglich (A).
+2. **Ein Eingang, zwei Auslöser:** Upload-Route und Ordner-Import rufen dieselbe Funktion (`src/lib/incoming/intake.ts`) mit dem Client als Parameter. Pipeline-Stufen (`advanceIncomingJob`) nehmen ebenfalls den Client als Parameter; jede Abfrage filtert ausdrücklich auf den Mandanten, weil der Worker-Client RLS umgeht.
+3. **Kein Stufen-Sprung:** Ein Ordner-Job wird ohne Route angelegt und nimmt Stufe 1 → ggf. Worker-Extraktion → Stufe 2 wie ein Upload. Der Guard für `worker_route` bleibt unverändert. Ordner-Jobs treibt der Worker bis `checked`/`needs_review`; Uploads weiter das Frontend.
+4. **Herkunft `import_jobs.origin`** (`upload | folder`), unveränderbar; `folder` nur ohne angemeldeten Nutzer.
+5. **Die Datei wandert erst, wenn Job und Storage-Objekt stehen**, nach `importiert/`, `duplikat/` oder `abgelehnt/` (Grund im Namen). Die App löscht nie Dateien des Kunden (B). Ein nach Absturz liegengebliebener eigener Import wird am Fingerabdruck erkannt und nur noch verschoben — aber nur, solange in `importiert/` keine gleichnamige Datei liegt; sonst ist es ein erneut abgelegtes Duplikat (Nachtrag 22.11.2026, gefunden im E2E).
+6. **Dateien sind Daten:** nur reguläre Dateien direkt im Ordner, erst nach stabiler Größe und exklusivem Öffnen gelesen, Größengrenze vor dem Lesen, höchstens 20 Dateien je Durchlauf. Logs ohne Dateinamen und Pfade.
+7. **Keine automatische Freigabe.**
+
+**Warum:** Zu 2/3: Ein zweiter Eingangsweg mit eigenen Prüfungen wäre die Stelle, an der Upload und Ordner auseinanderlaufen; ein gemeinsamer Eingang hält Typprüfung, Fingerabdruck und Routing an einem Ort. Zu 5: Der Ordner zeigt jederzeit, was noch nicht verarbeitet ist, und keine Datei geht verloren. Zu 7: Die Prüfung bleibt Aufgabe des Menschen.
+
+**Alternativen:** Ordner-Import in der Web-App — verworfen, sie hat bei der Kundeninstallation keinen festen Prozess und keinen Zugriff auf den Ordner des Worker-Rechners. Technischer Nutzer je Mandant als Urheber — entfällt, `import_jobs` kennt keinen Urheber. Löschen nach Import — verworfen (B).

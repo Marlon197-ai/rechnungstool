@@ -356,3 +356,8 @@ Debriefs-Log. Nur Überraschendes — was anders war als erwartet, was Zeit geko
 **Erwartet:** `npx prettier --write` formatiert im Projektstil.
 **Tatsächlich:** Prettier ist keine Abhängigkeit; `npx` lädt es ungefragt nach und formatiert mit Standardbreite 80 — fremde Zeilen wurden umbrochen.
 **Konsequenz:** Kein Prettier; Format von Hand halten, `eslint` ist der Check.
+
+## 2026-11-22 — Wiederanlauf-Erkennung kollidiert mit dem Duplikat
+**Erwartet:** Ordner-Import (Spec 25) fertig — 705 Unit-Tests grün, Duplikat und Absturz-Wiederanlauf je einzeln getestet.
+**Tatsächlich:** Der echte E2E-Lauf legte dieselbe Datei erneut ab, und sie landete in `importiert/` statt `duplikat/`. Die Wiederanlauf-Regel (Mandant + Fingerabdruck + Dateiname) trifft auch eine bewusst wiederholte Datei. Die Unit-Tests stellten beide Fälle mit getrennten Fakes nach und haben die Überschneidung nie gesehen.
+**Konsequenz:** Wenn eine Regel einen Sonderfall an Merkmalen erkennt, den Normalfall mit genau denselben Merkmalen als eigenen Test führen. Unterscheiden lassen sich die Fälle oft am Zustand außerhalb der DB (hier: liegt die Datei schon in `importiert/`?).

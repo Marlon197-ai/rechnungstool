@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import type { createClient } from "@/lib/supabase/server";
 import { GateSecretMissingError, incomingChecksGateToken } from "@/lib/invoice/gate";
 import { applyPurchaseOrderMatch } from "@/lib/incoming/checks/po";
 import { runIncomingChecks } from "@/lib/incoming/checks/run";
