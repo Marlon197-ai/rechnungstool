@@ -1,6 +1,6 @@
 # 25 — Eingangsrechnungen aus einem überwachten Ordner
 
-**Status:** 🚧 (Spec freigegeben 21.11.2026, Punkte A–C wie vorgeschlagen)
+**Status:** ✅ (Spec freigegeben 21.11.2026, Punkte A–C wie vorgeschlagen; abgeschlossen 22.11.2026)
 
 ## Ziel
 Eine Rechnung, die in einen festgelegten Ordner auf dem Rechner des Workers gelegt wird, erscheint ohne weiteres Zutun in `/eingang` — gelesen, geprüft und mit dem Kennzeichen „Ordner“, bereit zur Prüfung durch den Menschen. Die Datei selbst wandert danach in einen Unterordner, der sagt, was mit ihr geschah. Freigegeben oder gebucht wird nichts automatisch.
@@ -30,7 +30,7 @@ Eine Rechnung, die in einen festgelegten Ordner auf dem Rechner des Workers gele
    - Fingerabdruck schon vorhanden → `duplikat/`
    - Typ/Größe/Inhalt abgewiesen → `abgelehnt/` mit Grund als Suffix (`rechnung.pdf` → `rechnung.abgelehnt-typ.pdf`), Codes wie `detectIncomingUpload`.
    Namenskollision im Ziel → Zeitstempel-Suffix. Der Ordner selbst ist damit immer „noch nicht verarbeitet“. Die App löscht nie Dateien des Kunden. *(Freigabepunkt B)*
-10. **Absturzsicherheit:** Bricht der Worker zwischen Anlegen und Verschieben ab, findet der nächste Durchlauf dieselbe Datei. Gehört der vorhandene Fingerabdruck zu einem Ordner-Job desselben Mandanten mit gleichem Dateinamen, ist das kein Duplikat, sondern der eigene, nicht fertig verschobene Import → `importiert/`. Nichts wird doppelt angelegt (Unique-Index auf dem Fingerabdruck bleibt der Riegel).
+10. **Absturzsicherheit:** Bricht der Worker zwischen Anlegen und Verschieben ab, findet der nächste Durchlauf dieselbe Datei. Gehört der vorhandene Fingerabdruck zu einem Ordner-Job desselben Mandanten mit gleichem Dateinamen, ist das kein Duplikat, sondern der eigene, nicht fertig verschobene Import → `importiert/`. Nichts wird doppelt angelegt (Unique-Index auf dem Fingerabdruck bleibt der Riegel). **Nachtrag 22.11.2026:** Das gilt nur, solange in `importiert/` keine gleichnamige Datei liegt — sonst hat der Kunde dieselbe Datei erneut abgelegt → `duplikat/`. Restfall: Hat der Kunde `importiert/` geleert, landet eine erneut abgelegte Datei wieder in `importiert/` statt in `duplikat/`; ein zweiter Beleg entsteht auch dann nicht.
 11. **Grenze pro Durchlauf:** höchstens 20 Dateien je Ordner und Durchlauf; der Rest kommt in der nächsten Runde. Verhindert, dass ein voll kopierter Ordner Storage und GPU auf einmal belegt.
 12. **Logs:** Job-ID, Mandanten-ID, Ergebnis-Code, Bytes, Dauer. **Keine Dateinamen und keine Pfade** — Dateinamen tragen oft Lieferantennamen (Kernprinzip 5).
 13. **UI `/eingang`:** Kennzeichen „Ordner“ an der Zeile, Filter „Wartet auf Prüfung“ (geprüft oder zu prüfen, noch nicht freigegeben/abgelehnt), Zähler „Wartet auf Prüfung“ im Dashboard. Keine automatische Freigabe.
@@ -44,19 +44,19 @@ Eine Rechnung, die in einen festgelegten Ordner auf dem Rechner des Workers gele
 E-Mail-Postfach als Quelle, automatische Freigabe oder Buchung, mehrere Ordner je Mandant, Unterordner, Ordner-Import für Ausgangsrechnungen (`kind = invoice`), Löschen von Kundendateien, Einrichtung des Ordners über die Web-Oberfläche.
 
 ## Akzeptanzkriterien
-- [ ] Eine XRechnung, ein ZUGFeRD-PDF und ein reines PDF im Ordner landen je als Beleg in `/eingang` mit Kennzeichen „Ordner“ und Status `checked` oder `needs_review` — ohne geöffnetes Browserfenster.
-- [ ] Danach liegen die drei Dateien in `importiert/`; der Ordner ist leer.
-- [ ] Dieselbe Datei ein zweites Mal → kein zweiter Beleg, Datei in `duplikat/`.
-- [ ] Datei mit falschem Typ oder über der Größengrenze → `abgelehnt/` mit Grund-Suffix, kein Job, kein Storage-Objekt.
-- [ ] Eine Datei, in die noch geschrieben wird, wird nicht gelesen, bis sie stabil ist.
-- [ ] Worker-Neustart zwischen Anlegen und Verschieben → Datei landet in `importiert/`, kein zweiter Job.
-- [ ] Unterordner, Symlinks und temporäre Dateien werden nicht angefasst.
-- [ ] Ein angemeldeter Nutzer kann `origin = 'folder'` weder anlegen noch nachträglich setzen (SQL-Test); `origin` ist unveränderbar.
-- [ ] Ordner-Jobs erscheinen nur im konfigurierten Mandanten; ein fremder Mandant sieht nichts.
-- [ ] Upload über die Web-Oberfläche verhält sich unverändert (bestehende Tests und E2E grün).
-- [ ] Ungültige Konfiguration (unbekannter Mandant, kein Verzeichnis) → Ordner-Import aus, Worker läuft, Log nennt den Grund ohne Pfad.
-- [ ] Keine Dateinamen, Pfade, Lieferantendaten oder Beträge in Logs.
-- [ ] Dashboard zeigt „Wartet auf Prüfung“, `/eingang` filtert danach.
+- [x] Eine XRechnung, ein ZUGFeRD-PDF und ein reines PDF im Ordner landen je als Beleg in `/eingang` mit Kennzeichen „Ordner“ und Status `checked` oder `needs_review` — ohne geöffnetes Browserfenster. *(E2E Abschnitt 2)*
+- [x] Danach liegen die drei Dateien in `importiert/`; der Ordner ist leer. *(E2E 2)*
+- [x] Dieselbe Datei ein zweites Mal → kein zweiter Beleg, Datei in `duplikat/`. *(E2E 3, nach Fix — siehe Debrief)*
+- [x] Datei mit falschem Typ oder über der Größengrenze → `abgelehnt/` mit Grund-Suffix, kein Job, kein Storage-Objekt. *(E2E 4; Größe ohne Lesen: Unit-Test)*
+- [x] Eine Datei, in die noch geschrieben wird, wird nicht gelesen, bis sie stabil ist. *(E2E 1b, Unit-Tests „wächst“/„in Benutzung“)*
+- [x] Worker-Neustart zwischen Anlegen und Verschieben → Datei landet in `importiert/`, kein zweiter Job. *(E2E 6)*
+- [x] Unterordner, Symlinks und temporäre Dateien werden nicht angefasst. *(E2E 5; Symlinks: Unit-Test)*
+- [x] Ein angemeldeter Nutzer kann `origin = 'folder'` weder anlegen noch nachträglich setzen (SQL-Test); `origin` ist unveränderbar. *(SQL-Test 28)*
+- [x] Ordner-Jobs erscheinen nur im konfigurierten Mandanten; ein fremder Mandant sieht nichts. *(E2E 7, angemeldet als Mandant B)*
+- [x] Upload über die Web-Oberfläche verhält sich unverändert (bestehende Tests und E2E grün). *(706 Unit-Tests; Upload-Route nutzt denselben Intake)*
+- [x] Ungültige Konfiguration (unbekannter Mandant, kein Verzeichnis) → Ordner-Import aus, Worker läuft, Log nennt den Grund ohne Pfad. *(Unit-Tests `INCOMING_FOLDERS`)*
+- [x] Keine Dateinamen, Pfade, Lieferantendaten oder Beträge in Logs. *(E2E 7 prüft die echten Worker-Logs; Unit-Test)*
+- [x] Dashboard zeigt „Wartet auf Prüfung“, `/eingang` filtert danach. *(Visual Loop)*
 
 ## Tasks
 1. guidelines 037, Zeile 25 in `implementierungsplan.md`.
@@ -77,4 +77,8 @@ E-Mail-Postfach als Quelle, automatische Freigabe oder Buchung, mehrere Ordner j
 `rules/security.md` (Dateien sind Daten, Service-Rolle nur im Worker, Logs), `rules/code-conventions.md`, `rules/design-system.md`, `rules/verification.md`, `rules/tech-stack.md`.
 
 ## Debrief
-_Nach Abschluss ausfüllen._
+- **E2E fand einen echten Fehler, den die Unit-Tests nicht sahen.** Erster Lauf 26/27: Die erneut abgelegte, gleichnamige Datei landete in `importiert/` statt `duplikat/`. Die Wiederherstellung nach P. 10 erkennt den eigenen Import an Mandant + Fingerabdruck + Dateiname — genau daran gleicht eine bewusst erneut abgelegte Datei einem abgebrochenen Import. Unterscheidungsmerkmal ist der Ordner selbst: Nach einem fertigen Import liegt die Datei in `importiert/`. Fix in `worker/watch-folder.ts`, Unit-Test dazu, P. 10 nachgeschärft. Zweiter Lauf 28/28.
+- **Abgebrochene Prüfstufe wird nachgeholt.** Im E2E endet der Worker 12 s nach dem Verschieben, die KoSIT-Prüfung braucht ~30 s; der Neustart-Beleg blieb auf `extracted`. Der nächste Worker hat ihn in seiner Aufräum-Runde bis `needs_review` getrieben (DB: `validated_at` aus dem Folgelauf) — kein Hänger, aber bis zum nächsten Worker-Start sichtbar als „Eingelesen“.
+- **Visual Loop** (Playwright gegen `next start`, Hell + Dunkel): Kennzeichen „Ordner“, Filter „wartet auf Prüfung“ (7 Belege, `extracted` korrekt ausgeschlossen), Dashboard-Kachel (7, verlinkt auf `/eingang?wartet=1`), leerer Filterzustand. Keine Befunde.
+- **Altbefund, nicht Spec 25:** Lokal blockiert die CSP den Realtime-Websocket (`connect-src` ohne `ws://127.0.0.1:54321`); `favicon.ico` fehlt (404).
+- **Offen:** Migration `20261121120000` ist lokal angewendet, aber nicht in `schema_migrations` vermerkt; den Lauf von Null übernimmt der CI-Job `db`. Stand auf der Entwicklungsinstanz am 22.11. nicht prüfbar (Supabase-MCP: Connection timeout) — vor dem Einspielen dort nachsehen.

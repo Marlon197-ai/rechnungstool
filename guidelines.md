@@ -628,7 +628,7 @@ Unverändert gelten: Kein LLM rechnet — gelieferte Summen werden deterministis
 2. **Ein Eingang, zwei Auslöser:** Upload-Route und Ordner-Import rufen dieselbe Funktion (`src/lib/incoming/intake.ts`) mit dem Client als Parameter. Pipeline-Stufen (`advanceIncomingJob`) nehmen ebenfalls den Client als Parameter; jede Abfrage filtert ausdrücklich auf den Mandanten, weil der Worker-Client RLS umgeht.
 3. **Kein Stufen-Sprung:** Ein Ordner-Job wird ohne Route angelegt und nimmt Stufe 1 → ggf. Worker-Extraktion → Stufe 2 wie ein Upload. Der Guard für `worker_route` bleibt unverändert. Ordner-Jobs treibt der Worker bis `checked`/`needs_review`; Uploads weiter das Frontend.
 4. **Herkunft `import_jobs.origin`** (`upload | folder`), unveränderbar; `folder` nur ohne angemeldeten Nutzer.
-5. **Die Datei wandert erst, wenn Job und Storage-Objekt stehen**, nach `importiert/`, `duplikat/` oder `abgelehnt/` (Grund im Namen). Die App löscht nie Dateien des Kunden (B). Ein nach Absturz liegengebliebener eigener Import wird am Fingerabdruck erkannt und nur noch verschoben.
+5. **Die Datei wandert erst, wenn Job und Storage-Objekt stehen**, nach `importiert/`, `duplikat/` oder `abgelehnt/` (Grund im Namen). Die App löscht nie Dateien des Kunden (B). Ein nach Absturz liegengebliebener eigener Import wird am Fingerabdruck erkannt und nur noch verschoben — aber nur, solange in `importiert/` keine gleichnamige Datei liegt; sonst ist es ein erneut abgelegtes Duplikat (Nachtrag 22.11.2026, gefunden im E2E).
 6. **Dateien sind Daten:** nur reguläre Dateien direkt im Ordner, erst nach stabiler Größe und exklusivem Öffnen gelesen, Größengrenze vor dem Lesen, höchstens 20 Dateien je Durchlauf. Logs ohne Dateinamen und Pfade.
 7. **Keine automatische Freigabe.**
 

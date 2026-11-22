@@ -254,7 +254,14 @@ async function handleFile(deps: ScanDeps, folder: IncomingFolder, first: FolderE
     origin: "folder",
   });
 
-  if (!result.ok && result.reason === "duplicate") {
+  // Spec 25, P. 10: Wiederanlauf nur, wenn die Datei nie verschoben wurde. Liegt
+  // eine gleichnamige Datei schon in importiert/, hat der Kunde sie erneut
+  // abgelegt — das ist ein Duplikat, auch wenn der Job von diesem Ordner stammt.
+  if (
+    !result.ok &&
+    result.reason === "duplicate" &&
+    !(await fs.exists(join(folder.path, OUTCOME_DIRS.imported, first.name)))
+  ) {
     const own = await ownFolderImport(supabase, folder.organizationId, result.fileSha256, first.name);
 
     if (own?.orphan) {

@@ -144,6 +144,22 @@ describe("Ordner-Durchlauf", () => {
     expect(d.drive).toHaveBeenCalledWith("job-7", ORG);
   });
 
+  it("dieselbe Datei erneut abgelegt (schon in importiert/) → duplikat/, kein Wiederanlauf", async () => {
+    await mkdir(join(dir, "importiert"));
+    await writeFile(join(dir, "importiert", "a.pdf"), "%PDF");
+    await writeFile(join(dir, "a.pdf"), "%PDF");
+    intake.mockResolvedValue({ ok: false, reason: "duplicate", fileSha256: "h", invoiceId: "i", jobId: "job-7" });
+    const d = deps({ supabase: fakeSupabase({ id: "job-7", source_path: "p", incoming_invoice_id: "i", status: "checked" }) });
+
+    const result = await scanFolder(d, folder());
+
+    expect(result.duplicate).toBe(1);
+    expect(await readdir(join(dir, "duplikat"))).toEqual(["a.pdf"]);
+    expect(await readdir(join(dir, "importiert"))).toEqual(["a.pdf"]);
+    expect(intake).toHaveBeenCalledTimes(1);
+    expect(d.drive).not.toHaveBeenCalled();
+  });
+
   it("Job ohne Datei (Abbruch vor dem Storage) wird entfernt und neu angelegt", async () => {
     await writeFile(join(dir, "a.pdf"), "%PDF");
     intake
