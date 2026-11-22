@@ -529,10 +529,22 @@ jobs:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/26-angebote-status.test.sql
 
+      # Spec 24: Mail-Vorlagen, Versandprotokoll (nur festgeschriebene Belege,
+      # unveraenderbar), fremder Mandant, Loeschlauf entfernt Vorlagen.
+      - name: SQL-Test 27 — Versand als Mail-Entwurf
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/27-versand.test.sql
+
       - name: SQL-Test 29 — Review Spec 23 (M1, N1, N3)
         env:
           PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
         run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/29-review-spec23-m1-n1-n3.test.sql
+
+      - name: SQL-Test 30 — Review Spec 24 (M1)
+        env:
+          PGURL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: psql "$PGURL" -v ON_ERROR_STOP=1 -f supabase/tests/30-review-spec24-m1.test.sql
 
       - name: Supabase stoppen
         if: always()

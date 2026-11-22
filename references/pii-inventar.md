@@ -221,6 +221,37 @@ Spec 23 B: Reservierung eines Angebots-PDF-Uploads samt erwartetem SHA-256 (Must
 | `sha256` | keine pii | Pruefsumme des erzeugten Dokuments. |
 
 
+## `public.mail_settings`
+
+Spec 24 (guidelines 036): Mail-Vorlagen je Mandant. Keine Aufbewahrungspflicht; Vorlagentexte können Namen enthalten (Grußformel). Der Lauf löscht die Zeile hart (Schritt B4a).
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `default_way` | hart loeschen | Einstellung, faellt mit der Zeile. |
+| `invoice_body` | hart loeschen | Vorlagentext, kann Namen enthalten (Grussformel); keine Aufbewahrungspflicht. |
+| `invoice_subject` | hart loeschen | Vorlagentext, kann Namen enthalten; keine Aufbewahrungspflicht. |
+| `organization_id` | hart loeschen | Vorlagen ohne Aufbewahrungspflicht; der Loeschlauf entfernt die Zeile. |
+| `quote_body` | hart loeschen | Vorlagentext, kann Namen enthalten (Grussformel); keine Aufbewahrungspflicht. |
+| `quote_subject` | hart loeschen | Vorlagentext, kann Namen enthalten; keine Aufbewahrungspflicht. |
+| `updated_at` | hart loeschen | Zeitstempel, faellt mit der Zeile. |
+
+
+## `public.document_dispatch_log`
+
+Spec 24 (guidelines 036): Versandprotokoll je Beleg, nur Einfügen. Nachweis zum aufbewahrten Beleg; enthält weder Empfänger noch Betreff.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | aufbewahren | Zeitpunkt des Versandereignisses, Nachweis zum Beleg. |
+| `created_by` | aufbewahren | Nutzerkennung der handelnden Person; pseudonym. Nachweis des Versands zum aufbewahrten Beleg. |
+| `event` | keine pii | Ereignisart. |
+| `format` | keine pii | Format des Anhangs. |
+| `id` | keine pii | Technischer Schluessel. |
+| `invoice_id` | keine pii | Technischer Schluessel des Belegs. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `quote_id` | keine pii | Technischer Schluessel des Belegs. |
+| `way` | keine pii | Versandweg. |
+
 ## `public.import_jobs`
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |

@@ -13,6 +13,10 @@ import { InvoiceDetail } from "@/components/invoice/invoice-detail";
 import { DownloadMenu } from "@/components/invoice/download-menu";
 import { Button } from "@/components/ui/button";
 import { QuoteBacklink } from "@/components/quote/quote-backlink";
+import { DispatchLog } from "@/components/mail/dispatch-log";
+import { SendMailDialog } from "@/components/mail/send-mail-dialog";
+import { loadInvoiceMailDraft } from "@/lib/mail/document";
+import { getMailSettings, listDispatch } from "@/lib/mail/queries";
 
 export default async function RechnungPage({
   params,
@@ -47,6 +51,17 @@ export default async function RechnungPage({
     const related = await getRelatedInvoice(invoice, activeOrg.id);
     const canCancel = stornoGuard(invoice).ok;
 
+    // Spec 24: Mail-Entwurf nur fuer festgeschriebene, nicht stornierte Belege
+    // (Rechnung oder Stornobeleg, Entscheidung C). Der Entwurf ist zugleich
+    // die Vorschau im Dialog.
+    const [mailDraft, mailSettings, dispatch] = await Promise.all([
+      invoice.status === "finalized"
+        ? loadInvoiceMailDraft(invoice.id, activeOrg.id, "zugferd")
+        : Promise.resolve(null),
+      getMailSettings(activeOrg.id),
+      listDispatch("invoice", invoice.id, activeOrg.id),
+    ]);
+
     return (
       <div className="flex flex-col gap-5">
         <PageHeader
@@ -59,7 +74,21 @@ export default async function RechnungPage({
                 : `${formatDate(invoice.issue_date)} · ${formatEuro(String(invoice.total_gross))} · festgeschrieben, unveränderbar`
           }
           action={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {mailDraft ? (
+                <SendMailDialog
+                  kind="invoice"
+                  documentId={invoice.id}
+                  preview={{
+                    to: mailDraft.to,
+                    subject: mailDraft.subject,
+                    body: mailDraft.body,
+                    recipientFromImport: mailDraft.recipientFromImport,
+                  }}
+                  defaultWay={mailSettings?.default_way === "eml" ? "eml" : "mailto"}
+                  formats={invoice.output_mode === "pdf_only" ? ["zugferd"] : ["zugferd", "xrechnung"]}
+                />
+              ) : null}
               <DownloadMenu
                 invoiceId={invoice.id}
                 outputMode={invoice.output_mode}
@@ -77,6 +106,15 @@ export default async function RechnungPage({
         <QuoteBacklink quoteId={invoice.quote_id} organizationId={activeOrg.id} />
 
         <InvoiceDetail invoice={invoice} items={draft.items} related={related} />
+
+        {mailDraft || dispatch.length > 0 ? (
+          <DispatchLog
+            kind="invoice"
+            documentId={invoice.id}
+            entries={dispatch}
+            canConfirm={invoice.status === "finalized"}
+          />
+        ) : null}
       </div>
     );
   }

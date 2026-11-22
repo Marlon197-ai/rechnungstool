@@ -61,12 +61,14 @@ export default async function StammdatenPage() {
         title="Stammdaten"
         description="Verkäuferangaben dieses Mandanten — Grundlage jeder Rechnung."
         action={
-          <Link
-            href="/stammdaten/datev"
-            className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
-          >
-            DATEV-Einstellungen
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/stammdaten/versand" className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2">
+              Versand per E-Mail
+            </Link>
+            <Link href="/stammdaten/datev" className="border-border hover:border-border-hover bg-surface-1 inline-flex items-center rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2">
+              DATEV-Einstellungen
+            </Link>
+          </div>
         }
       />
 
