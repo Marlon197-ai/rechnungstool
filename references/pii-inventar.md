@@ -142,7 +142,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 
 ## `public.quotes`
 
-Vollständig `aufbewahren` (Spec 23 A/B, guidelines 035). Versendete Angebote sind Handelsbriefe (§257 HGB), Angebote mit Rechnung deren Grundlage. Seit Spec 23 B (Entscheidung B, guidelines 035 P. 12) löscht der Lauf **keine** Angebote mehr, auch keine Entwürfe — Schritt B3a entfällt; Angebote bleiben samt Positionen und abgelegtem PDF.
+Vollständig `aufbewahren` (Spec 23 A/B, guidelines 035). Versendete Angebote sind Handelsbriefe (§257 HGB), Angebote mit Rechnung deren Grundlage. Seit dem Security-Review Spec 23 (I1, Entscheidung des Betreibers 22.11.2026) löscht der Lauf in Schritt B3a **nur nie versendete Entwürfe ohne Nummer** samt Positionen — sie sind kein Handelsbrief und tragen Daten Dritter ohne Aufbewahrungspflicht. Versendete oder nummerierte Angebote bleiben samt Positionen und abgelegtem PDF; ebenso ein Entwurf, auf den ein bleibendes Angebot als Vorversion zeigt. Die Spaltenklassen bleiben `aufbewahren` — die Ausnahme regelt der Lauf (wie bei `invoices`).
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
