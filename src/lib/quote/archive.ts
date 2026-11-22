@@ -58,9 +58,12 @@ export async function storeQuotePdf({
     throw new Error(`Angebots-PDF konnte nicht reserviert werden: ${reserveError.message}`);
   }
 
-  const { error: uploadError } = await supabase.storage
-    .from(ARTIFACT_BUCKET)
-    .upload(path, bytes, { contentType: "application/pdf", upsert: false });
+  const upload = () =>
+    supabase.storage
+      .from(ARTIFACT_BUCKET)
+      .upload(path, bytes, { contentType: "application/pdf", upsert: false });
+
+  const { error: uploadError } = await upload();
 
   if (uploadError) {
     // Der einzige harmlose Grund: Es liegt schon da. Nachgesehen statt aus der
@@ -71,9 +74,19 @@ export async function storeQuotePdf({
     }
     const stored = digest(new Uint8Array(await data.arrayBuffer()));
     if (stored !== sha256) {
-      throw new QuotePdfMismatchError(
-        "Am Ablagepfad liegt ein anderes Dokument als das erzeugte. Es wird nicht überschrieben.",
-      );
+      // Review N2: Ein unbestaetigtes, abweichendes Objekt (z. B. im
+      // Reservierungsfenster untergeschoben) wird geraeumt und das erzeugte
+      // neu abgelegt. Das Loeschen erlaubt die Policy nur der reservierenden
+      // Person und nur vor der Bestaetigung. Verweigert die Policy, liefert
+      // `remove` eine leere Liste ohne Fehler — deshalb wird die Liste geprueft.
+      const { data: removed } = await supabase.storage.from(ARTIFACT_BUCKET).remove([path]);
+      const { error: retryError } =
+        removed && removed.length > 0 ? await upload() : { error: new Error("not removed") };
+      if (retryError) {
+        throw new QuotePdfMismatchError(
+          "Am Ablagepfad liegt ein anderes Dokument als das erzeugte. Es wird nicht überschrieben.",
+        );
+      }
     }
   }
 

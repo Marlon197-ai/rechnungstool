@@ -142,7 +142,7 @@ Vollständig `aufbewahren`. Das gilt ausdrücklich auch für die **Käuferdaten*
 
 ## `public.quotes`
 
-Vollständig `aufbewahren` (Spec 23 A/B, guidelines 035). Versendete Angebote sind Handelsbriefe (§257 HGB), Angebote mit Rechnung deren Grundlage. Seit Spec 23 B (Entscheidung B, guidelines 035 P. 12) löscht der Lauf **keine** Angebote mehr, auch keine Entwürfe — Schritt B3a entfällt; Angebote bleiben samt Positionen und abgelegtem PDF.
+Vollständig `aufbewahren` (Spec 23 A/B, guidelines 035). Versendete Angebote sind Handelsbriefe (§257 HGB), Angebote mit Rechnung deren Grundlage. Seit dem Security-Review Spec 23 (I1, Entscheidung des Betreibers 22.11.2026) löscht der Lauf in Schritt B3a **nur nie versendete Entwürfe ohne Nummer** samt Positionen — sie sind kein Handelsbrief und tragen Daten Dritter ohne Aufbewahrungspflicht. Versendete oder nummerierte Angebote bleiben samt Positionen und abgelegtem PDF; ebenso ein Entwurf, auf den ein bleibendes Angebot als Vorversion zeigt. Die Spaltenklassen bleiben `aufbewahren` — die Ausnahme regelt der Lauf (wie bei `invoices`).
 
 | Spalte | Klassifikation | Rechtsgrundlage / Begründung |
 |---|---|---|
@@ -220,6 +220,37 @@ Spec 23 B: Reservierung eines Angebots-PDF-Uploads samt erwartetem SHA-256 (Must
 | `reserved_by` | aufbewahren | Nutzerkennung der ausloesenden Person; pseudonym. Nachvollziehbarkeit der Ablage. |
 | `sha256` | keine pii | Pruefsumme des erzeugten Dokuments. |
 
+
+## `public.mail_settings`
+
+Spec 24 (guidelines 036): Mail-Vorlagen je Mandant. Keine Aufbewahrungspflicht; Vorlagentexte können Namen enthalten (Grußformel). Der Lauf löscht die Zeile hart (Schritt B4a).
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `default_way` | hart loeschen | Einstellung, faellt mit der Zeile. |
+| `invoice_body` | hart loeschen | Vorlagentext, kann Namen enthalten (Grussformel); keine Aufbewahrungspflicht. |
+| `invoice_subject` | hart loeschen | Vorlagentext, kann Namen enthalten; keine Aufbewahrungspflicht. |
+| `organization_id` | hart loeschen | Vorlagen ohne Aufbewahrungspflicht; der Loeschlauf entfernt die Zeile. |
+| `quote_body` | hart loeschen | Vorlagentext, kann Namen enthalten (Grussformel); keine Aufbewahrungspflicht. |
+| `quote_subject` | hart loeschen | Vorlagentext, kann Namen enthalten; keine Aufbewahrungspflicht. |
+| `updated_at` | hart loeschen | Zeitstempel, faellt mit der Zeile. |
+
+
+## `public.document_dispatch_log`
+
+Spec 24 (guidelines 036): Versandprotokoll je Beleg, nur Einfügen. Nachweis zum aufbewahrten Beleg; enthält weder Empfänger noch Betreff.
+
+| Spalte | Klassifikation | Rechtsgrundlage / Begründung |
+|---|---|---|
+| `created_at` | aufbewahren | Zeitpunkt des Versandereignisses, Nachweis zum Beleg. |
+| `created_by` | aufbewahren | Nutzerkennung der handelnden Person; pseudonym. Nachweis des Versands zum aufbewahrten Beleg. |
+| `event` | keine pii | Ereignisart. |
+| `format` | keine pii | Format des Anhangs. |
+| `id` | keine pii | Technischer Schluessel. |
+| `invoice_id` | keine pii | Technischer Schluessel des Belegs. |
+| `organization_id` | keine pii | Technischer Schluessel. |
+| `quote_id` | keine pii | Technischer Schluessel des Belegs. |
+| `way` | keine pii | Versandweg. |
 
 ## `public.import_jobs`
 

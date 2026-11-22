@@ -137,7 +137,8 @@ export const OUTGOING_PROFILE: ExtractionProfile<ExtractionResult> = {
   scalarFields: outgoingScalarFields,
   lineCount: (result) => result.lines.length,
   lineFieldKeys: ["description", "quantity", "unitPrice", "taxRate", "unitCode"],
-  injectionTargets: ["buyer.name"],
+  // Review Spec 24 N1: buyer.email ist seit dem Mail-Entwurf der Empfaenger.
+  injectionTargets: ["buyer.name", "buyer.email"],
 };
 
 export function extractOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): ExtractOptions {

@@ -41,6 +41,9 @@ import { createClient } from "@/lib/supabase/server";
  *    (`backlog.md`).
  *  - `po-import` — 10. Jeder Lauf schreibt bis zu 5000 Zeilen.
  *  - `datev-export` — 5. Laedt bis zu 200 Belegdateien und packt sie.
+ *  - `mail-draft` — 30 (Review Spec 24, M1). Laedt den Beleg aus dem Archiv
+ *    und schreibt ins Versandprotokoll; das Protokoll hat dieselbe Grenze
+ *    zusaetzlich in der Datenbank, weil PostgREST die Route umgeht.
  */
 
 export type RateLimitScope =
@@ -54,7 +57,8 @@ export type RateLimitScope =
   | "preview"
   | "export"
   | "po-import"
-  | "datev-export";
+  | "datev-export"
+  | "mail-draft";
 
 export type RateLimitResult = {
   allowed: boolean;

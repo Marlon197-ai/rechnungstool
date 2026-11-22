@@ -26,6 +26,14 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
   - Visual Loop (Playwright gegen `next start`, Hell + Dunkel): Kennzeichen, Filter, Dashboard-Zähler, leerer Zustand — keine Befunde.
 - **Entscheidungen:** guidelines 037 (A–C vom 21.11.2026); Nachtrag P. 5 zum Wiederanlauf.
 
+## 2026-11-20 — Versand als Mail-Entwurf (Spec 24) 🚧
+- **Gebaut** (guidelines 036):
+  - Migration `20261121090000_spec24_mail_draft.sql`: `mail_settings` (Vorlagen, Vorgabe `mailto`), `document_dispatch_log` (nur Einfügen, nur festgeschriebene Rechnung/Stornobeleg bzw. Angebot mit PDF); Löschlauf entfernt die Vorlagen (B4a).
+  - `src/lib/mail/`: `.eml` ohne Abhängigkeit (RFC 2047/2231, `X-Unsent`, `Message-ID`, Apple-Kennung), Vorlagen mit festen Platzhaltern, `mailto` mit Längengrenze; Routen `/api/invoices/[id]/mail-draft` und `/api/quotes/[id]/mail-draft`; Server Actions `prepareMailto`, `confirmSent`, `saveMailSettings`.
+  - UI: Dialog „Per E-Mail senden“, Versandprotokoll am Beleg, Hinweis „versendet“ in der Rechnungsliste, `/stammdaten/versand`.
+- **Verifiziert:** SQL-Test 27 + alle 39 SQL-Tests; `tsc`, `eslint`, 692/692 Unit-Tests, `npm run build`; `check-pii-inventar`; `scripts/e2e-mail-draft.ts` grün (Anhänge byte-identisch zum Archiv); Visual Loop Light + Dark. **Offen:** Outlook-Prüfung der `.eml`.
+- **Entscheidungen:** guidelines 036 (Nutzerentscheidungen A–C vom 20.11.2026).
+
 ## 2026-11-20 — Angebote: PDF und Statusablauf (Spec 23 B) ✅
 - **Gebaut** (guidelines 035 P. 7–12):
   - Migration `20261120120000_spec23b_quote_status.sql`: Spalten `sent_at`, `decided_at`, `pdf_path`, `pdf_sha256`; RPCs `issue_quote` (Nummer + Festschreiben, idempotent) und `set_quote_decision` (`accepted ↔ declined` umkehrbar); Übernahme jetzt aus `draft|sent|accepted`, nie aus `declined`; Rückfall auf `accepted`, wenn versendet; PDF-Ablage mit Reservierung (`reserve_quote_pdf_upload`/`confirm_quote_pdf`, Policy `quote_pdf_insert`, Muster Review B4); Löschlauf löscht keine Angebote mehr (B3a entfällt).

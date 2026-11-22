@@ -335,6 +335,64 @@ export type Database = {
         }
         Relationships: []
       }
+      document_dispatch_log: {
+        Row: {
+          created_at: string
+          created_by: string
+          event: string
+          format: string | null
+          id: number
+          invoice_id: string | null
+          organization_id: string
+          quote_id: string | null
+          way: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          event: string
+          format?: string | null
+          id?: never
+          invoice_id?: string | null
+          organization_id: string
+          quote_id?: string | null
+          way?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          event?: string
+          format?: string | null
+          id?: never
+          invoice_id?: string | null
+          organization_id?: string
+          quote_id?: string | null
+          way?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "dispatch_invoice_same_tenant"
+            columns: ["organization_id", "invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "dispatch_quote_same_tenant"
+            columns: ["organization_id", "quote_id"]
+            isOneToOne: false
+            referencedRelation: "quotes"
+            referencedColumns: ["organization_id", "id"]
+          },
+          {
+            foreignKeyName: "document_dispatch_log_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       import_jobs: {
         Row: {
           claimed_at: string | null
@@ -1246,6 +1304,44 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "invoices"
             referencedColumns: ["organization_id", "id"]
+          },
+        ]
+      }
+      mail_settings: {
+        Row: {
+          default_way: string
+          invoice_body: string | null
+          invoice_subject: string | null
+          organization_id: string
+          quote_body: string | null
+          quote_subject: string | null
+          updated_at: string
+        }
+        Insert: {
+          default_way?: string
+          invoice_body?: string | null
+          invoice_subject?: string | null
+          organization_id: string
+          quote_body?: string | null
+          quote_subject?: string | null
+          updated_at?: string
+        }
+        Update: {
+          default_way?: string
+          invoice_body?: string | null
+          invoice_subject?: string | null
+          organization_id?: string
+          quote_body?: string | null
+          quote_subject?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mail_settings_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: true
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
           },
         ]
       }

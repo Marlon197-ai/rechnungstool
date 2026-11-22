@@ -32,6 +32,7 @@ import { formToDraft } from "@/lib/invoice/adapters/form";
 import { quoteToInvoiceFormInput } from "@/lib/invoice/adapters/quote";
 import { invoiceDraftSchema } from "@/lib/invoice/draft/schema";
 import { todayIso } from "@/lib/invoice/format";
+import { gateToken } from "@/lib/invoice/gate";
 import { generateQuotePdf } from "@/lib/invoice/generate/pdf/build";
 import { invoiceRow, itemRows } from "@/lib/invoice/rows";
 import { calculateTotals } from "@/lib/invoice/tax/engine";
@@ -369,6 +370,54 @@ async function main(): Promise<void> {
   check("B wird von „Neue Version“ weggeleitet",
     foreignVersion.status === 307 && foreignVersion.location.endsWith("/angebote"),
     `${foreignVersion.status} ${foreignVersion.location}`);
+
+  // ==========================================================================
+  console.log("\n7 — Untergeschobene Datei im Reservierungsfenster (Review N2)");
+  // ==========================================================================
+  // Ein Mitglied legt zwischen Reservierung und Server-Upload mit dem eigenen
+  // JWT eine fremde Datei an den Pfad. Vorher blieb das PDF dann fuer immer
+  // blockiert; jetzt raeumt der Server das unbestaetigte Objekt und legt neu ab.
+  const { data: n2Row } = await a.supabase
+    .from("quotes")
+    .insert({ organization_id: organizationId, ...quoteRow(draft, totals) })
+    .select("id")
+    .single();
+  const n2Id = (n2Row as { id: string }).id;
+  await a.supabase.rpc("replace_quote_items", { p_quote_id: n2Id, p_items: quoteItemRows(n2Id, draft, totals) });
+  const n2Issue = await a.supabase.rpc("issue_quote", { p_quote_id: n2Id });
+  check("N2: Angebot versendet", !n2Issue.error, n2Issue.error?.message ?? "");
+
+  const n2 = await loadQuote(a, n2Id);
+  const genuine = await generateQuotePdf(quotePdfInput(n2.quote, n2.items, profile));
+  const reserve = await a.supabase.rpc("reserve_quote_pdf_upload", {
+    p_quote_id: n2Id,
+    p_sha256: sha(genuine),
+    p_gate_token: gateToken(),
+  });
+  check("N2: Reservierung (wie der Server)", !reserve.error, reserve.error?.message ?? "");
+
+  const forged = new TextEncoder().encode("%PDF-1.7\n% untergeschoben\n");
+  const { error: forgeError } = await a.supabase.storage
+    .from(ARTIFACT_BUCKET)
+    .upload(n2.quote.pdf_path ?? "", forged, { contentType: "application/pdf", upsert: false });
+  check("N2: Mitglied legt im Fenster eine fremde Datei ab", !forgeError, forgeError?.message ?? "");
+
+  try {
+    await storeQuotePdf({ supabase: client, profile, ...(await loadQuote(a, n2Id)) });
+    check("N2: Server legt trotzdem das echte PDF ab", true);
+  } catch (error) {
+    check("N2: Server legt trotzdem das echte PDF ab", false, error instanceof Error ? error.message : String(error));
+  }
+
+  const n2After = await loadQuote(a, n2Id);
+  const { data: n2Blob } = await a.supabase.storage.from(ARTIFACT_BUCKET).download(n2After.quote.pdf_path ?? "");
+  const n2Stored = n2Blob ? new Uint8Array(await n2Blob.arrayBuffer()) : new Uint8Array();
+  check("N2: abgelegt = erzeugt = bestaetigt",
+    n2After.quote.pdf_sha256 === sha(genuine) && sha(n2Stored) === sha(genuine),
+    n2After.quote.pdf_sha256?.slice(0, 12) ?? "kein PDF");
+
+  const { data: removed } = await a.supabase.storage.from(ARTIFACT_BUCKET).remove([n2After.quote.pdf_path ?? ""]);
+  check("N2: bestaetigtes PDF bleibt unloeschbar", (removed ?? []).length === 0);
 
   console.log(failures === 0 ? "\nAlles gruen." : `\n${failures} Pruefung(en) rot.`);
   process.exit(failures === 0 ? 0 : 1);
