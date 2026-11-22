@@ -28,7 +28,7 @@ declare
   ua uuid := 'c2601111-1111-4111-8111-111111111111';
   ub uuid := 'c2602222-2222-4222-8222-222222222222';
   org_a uuid; org_b uuid;
-  q1 uuid; q2 uuid; q3 uuid; q4 uuid; qe uuid; qb uuid;
+  q1 uuid; q2 uuid; q3 uuid; q4 uuid; qe uuid; qb uuid; qx uuid; qy uuid;
   inv1 uuid; inv2 uuid;
   blockiert boolean; ok boolean;
   cnt int; v_status text; v_number text; v_number2 text; v_path text;
@@ -372,10 +372,20 @@ begin
   if cnt <> 0 then raise exception 'FAIL 9a: % Spalte(n) ohne Inventar', cnt; end if;
 
   -- ==========================================================================
-  -- 10 — Loeschlauf loescht kein Angebot (Entscheidung B)
+  -- 10 — Loeschlauf: nur nie versendete Entwuerfe ohne Nummer (Review I1)
   -- ==========================================================================
   -- Stand Mandant A: q1 accepted, q2 sent, q3 sent mit PDF, q4 invoiced
-  -- (Rechnungsentwurf), qe nummernloser Entwurf. Alle fuenf bleiben.
+  -- (Rechnungsentwurf), qe nummernloser Entwurf. Seit Review Spec 23 I1
+  -- (22.11.2026) geht qe; die vier nummerierten bleiben. Dazu qx: nummernloser
+  -- Entwurf, auf den die versendete Version qy zeigt — er bleibt, und der Lauf
+  -- darf am Fremdschluessel nicht scheitern.
+  perform set_config('request.jwt.claims', json_build_object('sub', ua)::text, true);
+  set local role authenticated;
+  insert into public.quotes (organization_id, valid_until) values (org_a, '2026-12-20') returning id into qx;
+  insert into public.quotes (organization_id, valid_until, supersedes_quote_id) values (org_a, '2026-12-20', qx) returning id into qy;
+  perform public.update_quote_draft(qy, org_a, head, items);
+  perform public.issue_quote(qy);
+  reset role;
   perform set_config('request.jwt.claims', json_build_object('sub', ua)::text, true);
   set local role authenticated;
   insert into public.deletion_requests (user_id) values (ua);
@@ -385,7 +395,14 @@ begin
   perform private.execute_due_deletions();
 
   select count(*) into cnt from public.quotes where organization_id = org_a;
-  if cnt <> 5 then raise exception 'FAIL 10a: % statt 5 Angebote', cnt; end if;
+  -- q1..q4, qx, qy bleiben; qe geht.
+  if cnt <> 6 then raise exception 'FAIL 10a: % statt 6 Angebote', cnt; end if;
+  if exists (select 1 from public.quotes where id = qe) then
+    raise exception 'FAIL 10e: nummernloser Entwurf qe nicht geloescht (Review I1)';
+  end if;
+  if not exists (select 1 from public.quotes where id = qx) then
+    raise exception 'FAIL 10f: Vorversion qx einer versendeten Version geloescht';
+  end if;
   select count(*) into cnt from public.quote_items where quote_id in (q1, q2, q3, q4);
   if cnt <> 8 then raise exception 'FAIL 10b: % statt 8 Positionen', cnt; end if;
   -- q4 fiel mit dem geloeschten Rechnungsentwurf zurueck: nie versendet -> draft

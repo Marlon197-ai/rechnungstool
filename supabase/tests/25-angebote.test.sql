@@ -313,9 +313,10 @@ begin
   -- ==========================================================================
   -- Stand Mandant A: q1 invoiced (Rechnungsentwurf inv1), q2 nummeriert ohne
   -- Rechnung, q3 mit stornierter Rechnung + neuem Entwurf, q4 ohne Rechnung.
-  -- Seit Spec 23 B (Entscheidung B, guidelines 035 P. 12) loescht der Lauf
-  -- keine Angebote mehr: Die Rechnungsentwuerfe gehen, alle vier Angebote
-  -- bleiben samt Positionen; q1 und q3 fallen auf draft zurueck.
+  -- Seit Review Spec 23 I1 (22.11.2026): Nie versendete Entwuerfe ohne Nummer
+  -- (q4) loescht der Lauf samt Positionen; nummerierte (q1, q2, q3) bleiben
+  -- als Handelsbrief. Die Rechnungsentwuerfe gehen; q1 und q3 fallen auf
+  -- draft zurueck und behalten ihre Nummer.
   perform set_config('request.jwt.claims', json_build_object('sub', ua)::text, true);
   set local role authenticated;
   insert into public.deletion_requests (user_id) values (ua);
@@ -326,13 +327,17 @@ begin
 
   select count(*) into cnt from public.quotes where organization_id = org_a;
   select status, number into v_status, v_number from public.quotes where id = q3;
-  if cnt <> 4 or v_status <> 'draft' or v_number <> 'AN-2025-0001' then
+  if cnt <> 3 or v_status <> 'draft' or v_number <> 'AN-2025-0001' then
     raise exception 'FAIL 12a: % Angebote, q3 % / %', cnt, v_status, v_number;
   end if;
   select count(*) into cnt from public.quote_items qi where qi.quote_id in (q1, q2);
   if cnt <> 4 then raise exception 'FAIL 12b: % statt 4 Positionen', cnt; end if;
   select status into v_status from public.quotes where id = q1;
   if v_status <> 'draft' then raise exception 'FAIL 12d: q1 %', v_status; end if;
+  if exists (select 1 from public.quotes where id = q4)
+     or exists (select 1 from public.quote_items where quote_id = q4) then
+    raise exception 'FAIL 12e: nummernloser Entwurf q4 nicht geloescht (Review I1)';
+  end if;
   if not exists (select 1 from public.quote_counters where organization_id = org_a and year = 2026 and last_value = 2) then
     raise exception 'FAIL 12c: Zaehler nicht aufbewahrt';
   end if;
