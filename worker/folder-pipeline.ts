@@ -18,6 +18,12 @@ import type { Database } from "@/lib/supabase/types";
  *
  * Freigegeben oder gebucht wird nichts: Der Beleg wartet auf den Menschen.
  *
+ * **Review Spec 25, M1:** Fuer geschaetzte Belege (`pdf_llm`) ist die Pruefstufe
+ * hier **kein** Review. Die Freigabe verlangt in der Datenbank den Nachweis
+ * `reviewed_at`, den allein `save_incoming_review` setzt — also ein Mensch, der
+ * die gelesenen Werte mit dem Original verglichen und bestaetigt hat. Die
+ * Pruefstufe laeuft trotzdem frueh, damit die Befunde im Review schon da sind.
+ *
  * Idempotent und wiederholbar — auch fuer den Aufraeum-Lauf nach einem
  * Neustart. Nur Jobs mit `origin = 'folder'` werden angefasst.
  */
@@ -49,9 +55,9 @@ export async function driveFolderJob(supabase: Supabase, jobId: string, organiza
         .maybeSingle();
       if (!invoice || invoice.validated_at) return;
 
-      // Direkt Stufe 2, auch fuer geschaetzte Belege (`pdf_llm`): Der Beleg
-      // wartet ohnehin auf den Menschen; die Pruefstufe legt die Befunde vor
-      // dem Review ab, statt dass der Beleg ungeprueft liegt.
+      // Direkt Stufe 2, auch fuer geschaetzte Belege (`pdf_llm`): Die
+      // Pruefstufe legt die Befunde vor dem Review ab. Freigeben laesst sich
+      // ein `pdf_llm`-Beleg trotzdem erst nach dem Review (M1, DB-Guard).
       const checked = await validateIncomingInvoice(supabase, invoice.id, organizationId);
       if (checked.code) {
         logImportEvent({
@@ -82,20 +88,37 @@ export async function resumeFolderJobs(supabase: Supabase, organizationIds: stri
 
   const staleBefore = new Date(Date.now() - 60_000).toISOString();
 
-  const { data } = await supabase
+  // Zwei Fenster statt einem (Nebenbefund Review Spec 25): Ein fertiger Job
+  // bleibt auf `extracted`. Im gemeinsamen Fenster der 20 aeltesten bestand es
+  // ab 20 Ordner-Belegen nur noch aus erledigten Jobs, und ein spaeter
+  // liegengebliebener kam nie mehr dran. Erledigt heisst: Beleg geprueft.
+  const { data: early } = await supabase
     .from("import_jobs")
     .select("id, organization_id")
     .eq("kind", "incoming_invoice")
     .eq("origin", "folder")
     .in("organization_id", organizationIds)
-    .in("status", ["uploaded", "parsing", "extracted"])
+    .in("status", ["uploaded", "parsing"])
     .not("source_path", "is", null)
     .lt("created_at", staleBefore)
     .order("created_at", { ascending: true })
     .limit(20);
 
-  for (const job of data ?? []) {
+  const { data: unchecked } = await supabase
+    .from("import_jobs")
+    .select("id, organization_id, incoming_invoices!import_jobs_incoming_invoice_id_fkey!inner(validated_at)")
+    .eq("kind", "incoming_invoice")
+    .eq("origin", "folder")
+    .in("organization_id", organizationIds)
+    .eq("status", "extracted")
+    .is("incoming_invoices.validated_at", null)
+    .lt("created_at", staleBefore)
+    .order("created_at", { ascending: true })
+    .limit(20);
+
+  const jobs = [...(early ?? []), ...(unchecked ?? [])];
+  for (const job of jobs) {
     await driveFolderJob(supabase, job.id, job.organization_id);
   }
-  return data?.length ?? 0;
+  return jobs.length;
 }

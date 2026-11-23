@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
 
@@ -200,7 +200,7 @@ describe("Ordner-Durchlauf", () => {
 
   it("zu gross → abgelehnt/ ohne Lesen und ohne Intake", async () => {
     await writeFile(join(dir, "gross.pdf"), "0123456789");
-    const read = vi.spyOn(nodeFolderFs, "read");
+    const read = vi.spyOn(nodeFolderFs, "readExact");
 
     const result = await scanFolder(deps({ maxBytes: 5 }), folder());
 
@@ -301,6 +301,71 @@ describe("Ordner-Durchlauf", () => {
     expect(out).not.toContain("Mueller");
     expect(out).not.toContain(dir);
     spy.mockRestore();
+  });
+
+  // Review Spec 25, N1 (a): Wartende Dateien belegen keine Plaetze.
+  it("N1: wartende Dateien blockieren neuere nicht", async () => {
+    for (const n of [1, 2, 3]) {
+      const f = join(dir, `gesperrt${n}.pdf`);
+      await writeFile(f, "%PDF");
+      await utimes(f, new Date(2020, 0, n), new Date(2020, 0, n));
+    }
+    await writeFile(join(dir, "neu.pdf"), "%PDF");
+    const fs: FolderFs = { ...nodeFolderFs, isReady: async (file) => !file.includes("gesperrt") };
+    intake.mockResolvedValue(created());
+
+    const result = await scanFolder(deps({ fs, maxFiles: 2 }), folder());
+
+    expect(result.waiting).toBe(3);
+    expect(result.imported).toBe(1);
+    expect(await readdir(join(dir, "importiert"))).toEqual(["neu.pdf"]);
+  });
+
+  // Review Spec 25, N1 (b): Ein Fehler an einer Datei bricht den Durchlauf nicht ab.
+  it("N1: nicht verschiebbare Datei (EBUSY) haelt die naechste nicht auf", async () => {
+    const alt = join(dir, "alt.pdf");
+    await writeFile(alt, "%PDF");
+    await utimes(alt, new Date(2020, 0, 1), new Date(2020, 0, 1));
+    await writeFile(join(dir, "neu.pdf"), "%PDF");
+    const fs: FolderFs = {
+      ...nodeFolderFs,
+      move: async (from, to) => {
+        if (from.endsWith("alt.pdf")) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+        await nodeFolderFs.move(from, to);
+      },
+    };
+    intake.mockResolvedValue(created());
+
+    const result = await scanFolder(deps({ fs }), folder());
+
+    expect(result.failed).toBe(1);
+    expect(result.imported).toBe(1);
+    expect(await readdir(join(dir, "importiert"))).toEqual(["neu.pdf"]);
+  });
+
+  // Review Spec 25, N1 (c): Wiederholt haengende Dateien werden gemeldet, ohne Namen.
+  it("N1: meldet eine Datei, die drei Runden in Folge scheitert", async () => {
+    await writeFile(join(dir, "Lieferant-Mueller.pdf"), "%PDF");
+    intake.mockResolvedValue({ ok: false, reason: "failed", code: "storage_failed" });
+    const spy = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const d = deps({ strikes: new Map() });
+
+    for (let i = 0; i < 3; i++) await scanFolder(d, folder());
+
+    const out = spy.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(out.match(/folder_file_stuck/g)).toHaveLength(1);
+    expect(out).not.toContain("Mueller");
+    spy.mockRestore();
+  });
+
+  // Review Spec 25, I1: Gelesen wird am geprueften Handle, hoechstens die erwartete Groesse.
+  it("I1: readExact liest nie mehr als erwartet", async () => {
+    const f = join(dir, "a.pdf");
+    await writeFile(f, "%PDF-1.7 viel mehr Inhalt");
+    expect(await nodeFolderFs.readExact(f, 4)).toBeNull();
+    await writeFile(f, "%PDF");
+    expect(Buffer.from((await nodeFolderFs.readExact(f, 4)) ?? []).toString()).toBe("%PDF");
+    expect(await nodeFolderFs.readExact(join(dir, "fehlt.pdf"), 4)).toBeNull();
   });
 
   it("uniqueName zaehlt bei wiederholter Kollision weiter", async () => {

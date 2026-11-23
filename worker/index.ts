@@ -2,6 +2,7 @@ import { logImportEvent } from "@/lib/import/log";
 import { ollamaConfigFromEnv, ping } from "@/lib/llm/ollama-client";
 
 import { createWorkerClient, readWorkerEnv } from "./env";
+import { acquireFolderLock, type FolderLock } from "./folder-lock";
 import { driveFolderJob, resumeFolderJobs } from "./folder-pipeline";
 import { parseIncomingFolders, type IncomingFolder } from "./folders-config";
 import { claimAndProcess } from "./process";
@@ -171,7 +172,11 @@ function isWorkerJob(job: JobEvent): boolean {
  * Jeder Fehler schaltet nur den Ordner-Import ab — der Worker laeuft weiter.
  * Gemeldet wird der Grund, nie ein Pfad.
  */
-async function startFolderImport(): Promise<{ watcher: FolderWatcher; folders: IncomingFolder[] } | null> {
+async function startFolderImport(): Promise<{
+  watcher: FolderWatcher;
+  folders: IncomingFolder[];
+  locks: FolderLock[];
+} | null> {
   const config = parseIncomingFolders(env.incomingFolders);
   if (!config.ok) {
     console.error(`[worker] Ordner-Import aus: INCOMING_FOLDERS ungueltig (${config.code}, Eintrag ${config.entry}).`);
@@ -192,6 +197,23 @@ async function startFolderImport(): Promise<{ watcher: FolderWatcher; folders: I
     }
   }
 
+  // Review Spec 25, I2: ein Worker je Ordner. Haelt ein anderer Prozess die
+  // Sperre, bleibt nur dieser Ordner aus — laut gemeldet, ohne Pfad.
+  const locks: FolderLock[] = [];
+  const folders: IncomingFolder[] = [];
+  for (const folder of config.folders) {
+    const lock = await acquireFolderLock(folder.path).catch(() => null);
+    if (!lock) {
+      console.error(
+        `[worker] Ordner-Import aus fuer Mandant ${folder.organizationId}: ein anderer Worker ueberwacht den Ordner bereits (folder_locked).`,
+      );
+      continue;
+    }
+    locks.push(lock);
+    folders.push(folder);
+  }
+  if (folders.length === 0) return null;
+
   const watcher = startFolderWatchers(
     {
       supabase,
@@ -199,12 +221,13 @@ async function startFolderImport(): Promise<{ watcher: FolderWatcher; folders: I
       sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       now: () => new Date(),
       drive: (jobId, organizationId) => driveFolderJob(supabase, jobId, organizationId),
+      strikes: new Map(),
     },
-    config.folders,
+    folders,
     env.sweepIntervalMs,
   );
-  console.log(`[worker] Ordner-Import aktiv fuer ${config.folders.length} Mandant(en)`);
-  return { watcher, folders: config.folders };
+  console.log(`[worker] Ordner-Import aktiv fuer ${folders.length} Mandant(en)`);
+  return { watcher, folders, locks };
 }
 
 async function main(): Promise<void> {
@@ -265,6 +288,7 @@ async function main(): Promise<void> {
   const timer = setInterval(() => {
     void sweep();
     resume();
+    for (const lock of folderImport?.locks ?? []) void lock.refresh();
   }, env.sweepIntervalMs);
 
   const shutdown = async (): Promise<void> => {
@@ -275,6 +299,7 @@ async function main(): Promise<void> {
     clearInterval(timer);
     folderImport?.watcher.stop();
     await running;
+    for (const lock of folderImport?.locks ?? []) await lock.release();
     await supabase.removeChannel(channel);
     process.exit(0);
   };

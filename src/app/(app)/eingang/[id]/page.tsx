@@ -99,13 +99,13 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
               <Link
                 href={`/eingang/${invoice.id}/pruefen`}
                 className={
-                  invoice.validated_at
+                  invoice.reviewed_at
                     ? "border-border hover:border-border-hover bg-surface-1 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
                     : "bg-primary text-primary-foreground hover:bg-primary/90 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-100 focus-visible:outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
                 }
               >
                 <ScanSearch className="size-4" aria-hidden />
-                {invoice.validated_at ? "Daten prüfen" : "Daten prüfen und bestätigen"}
+                {invoice.reviewed_at ? "Daten prüfen" : "Daten prüfen und bestätigen"}
               </Link>
             )}
             <a
@@ -155,9 +155,14 @@ export default async function EingangDetailPage({ params }: { params: Promise<{ 
         <Field label="Empfänger">{invoice.buyer_name ?? "—"}</Field>
         {invoice.source === "pdf_llm" ? (
           <Field label="Erfassung">
-            {invoice.validated_at
-              ? `im Review bestätigt, geprüft ${formatDateTime(invoice.validated_at)}`
-              : "vom Modell gelesen — Bestätigung im Review steht aus"}
+            {/* Review Spec 25, M1: aus dem Review-Nachweis, nicht aus
+                `validated_at` — die Pruefstufe laeuft fuer Ordner-Belege auch
+                ohne Review. */}
+            {invoice.reviewed_at
+              ? `im Review bestätigt ${formatDateTime(invoice.reviewed_at)}`
+              : invoice.status === "approved" || invoice.status === "exported"
+                ? "vom Modell gelesen — freigegeben ohne Review-Nachweis"
+                : "vom Modell gelesen — Bestätigung im Review steht aus"}
           </Field>
         ) : (
           <Field label="KoSIT-Prüfung">
@@ -274,6 +279,10 @@ function approvalBlockers(invoice: IncomingDetail): string[] {
     (finding) => finding.severity === "warning" && !finding.acknowledged_at,
   ).length;
 
+  // Review Spec 25, M1: dieselbe Bedingung wie `guard_incoming_review_proof`.
+  if (invoice.source === "pdf_llm" && !invoice.reviewed_at) {
+    blockers.push("Die vom Modell gelesenen Daten sind noch nicht im Review bestätigt — „Daten prüfen und bestätigen“.");
+  }
   if (invoice.checks_stale) blockers.push("Der Beleg wurde nach der letzten Prüfung geändert — Prüfung erneut ausführen.");
   if (invoice.duplicate_of_id) blockers.push("Der Beleg ist als Duplikat erkannt.");
   // Review Spec 20 (G1): dieselbe Bedingung wie `guard_incoming_approval_validated`.
