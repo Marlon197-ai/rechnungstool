@@ -38,6 +38,18 @@ import { createClient } from "@/lib/supabase/server";
  * Das kann diese Funktion verlangen, weil die Erzeugung byte-stabil ist
  * (Spec 06: fachliches Datum statt „jetzt", kein Zufall). Ein Unterschied ist
  * deshalb nie Rauschen, sondern immer ein Befund.
+ *
+ * ## Bestaetigte Pruefsumme (Review A-M1, 23.11.2026)
+ *
+ * Die Reservierung oeffnet den Pfad fuer die **reservierende Person** —
+ * auch fuer deren eigenen Upload am Server vorbei. Deshalb gilt ein Objekt im
+ * Archiv erst dann als die Rechnung, wenn seine Pruefsumme **bestaetigt** ist
+ * (`invoice_artifact_confirmations`, nur ueber das Gate). Bestaetigt wird nur,
+ * was zu einer Reservierung des Servers passt. Ein fremdes Objekt wird
+ * markiert (`quarantine_invoice_artifact`), entfernt und durch das erzeugte
+ * ersetzt; die Datenbank laesst das nur fuer Objekte zu, die in einem
+ * Reservierungsfenster entstanden sind — der Altbestand bleibt unberuehrbar.
+ * Ausgeliefert wird nur Bestaetigtes (`ensureArtifact` in `finalize.ts`).
  */
 
 export const ARTIFACT_BUCKET = "invoices";
@@ -76,8 +88,11 @@ export type ArchivedArtifact = {
    * `uploaded` — in diesem Lauf abgelegt.
    * `verified` — lag bereits byte-gleich vor (Idempotenz, nachgewiesen statt
    * angenommen).
+   * `repaired` — lag als fremdes Objekt vor und wurde ersetzt (Review A-M1).
    */
-  state: "uploaded" | "verified";
+  state: "uploaded" | "verified" | "repaired";
+  /** Die bestaetigte Pruefsumme (Review A-M1). */
+  sha256: string;
 };
 
 /**
@@ -121,48 +136,131 @@ type UploadInput = {
    * das ist etwas anderes als kein Dokument.
    */
   xml: string | null;
+  /** Nur diese Artefakte (Review A-M1: Pruefung je Artefakt). Ohne: alle. */
+  kinds?: readonly ArtifactKind[];
 };
 
-function digest(bytes: Uint8Array): string {
+export function digest(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
 /**
- * Welche Artefakte dieser Rechnung **nicht** im Archiv liegen.
- *
- * Bewusst nur eine Anwesenheitspruefung und keine Byte-Gegenprobe: Die waere
- * nur zu haben, indem beide Dokumente neu erzeugt werden (drei JVM-Prozesse und
- * ein PDF-Bau), und das auf einem Aufruf, der im Normalfall ein No-op ist. Die
- * Gegenprobe passiert dort, wo tatsaechlich geschrieben wird —
- * `archiveArtifacts`.
+ * Review A-M1: ein Ereignis rund um die Integritaet des Archivs. Nur Codes und
+ * Kennungen — nie Pfade mit Inhalt, nie Dokumentbytes.
  */
-export async function missingArtifacts(
+export function logArtifactEvent(entry: {
+  code:
+    | "artifact_confirmed"
+    | "artifact_quarantined"
+    | "artifact_repaired"
+    | "artifact_mismatch_blocked"
+    | "artifact_legacy_mismatch"
+    | "artifact_integrity_failed";
+  organizationId: string;
+  invoiceId: string;
+  kind: ArtifactKind;
+}): void {
+  console.info(JSON.stringify({ scope: "artifact", ...entry }));
+}
+
+// ---------------------------------------------------------------------------
+// Review A-M1: Entscheidung, Referenz, Bestaetigung
+// ---------------------------------------------------------------------------
+
+export type ArtifactDecision =
+  | { action: "confirm"; sha256: string }
+  | { action: "regenerate" }
+  | { action: "archive" }
+  | { action: "block_legacy" };
+
+/**
+ * Was mit einem (noch nicht bestaetigten) Archiv-Objekt geschieht.
+ *
+ * - Passt es zu einer Reservierung des Servers, ist es dessen Dokument →
+ *   bestaetigen, ohne neu zu erzeugen.
+ * - Sonst braucht es die Neuerzeugung (`regeneratedHash`). Danach:
+ *   - Altbestand (keine Reservierung) mit abweichendem Objekt → **sperren**.
+ *     Eine Abweichung kann dort auch ein geaenderter Generator sein; das
+ *     Original wird nie automatisch ersetzt (GoBD).
+ *   - alles andere → `archiveArtifacts` (ablegen, gegenpruefen, fremdes Objekt
+ *     ersetzen, bestaetigen).
+ */
+export function decideArtifact(input: {
+  storedHash: string | null;
+  refs: readonly string[];
+  regeneratedHash?: string;
+}): ArtifactDecision {
+  const { storedHash, refs, regeneratedHash } = input;
+  if (storedHash && refs.includes(storedHash)) return { action: "confirm", sha256: storedHash };
+  if (regeneratedHash === undefined) return { action: "regenerate" };
+  if (refs.length === 0 && storedHash && storedHash !== regeneratedHash) return { action: "block_legacy" };
+  return { action: "archive" };
+}
+
+/** Die bestaetigte Pruefsumme eines Artefakts — oder `null`. */
+export async function confirmedArtifactHash(
+  supabase: SupabaseClient,
+  invoiceId: string,
+  kind: ArtifactKind,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("invoice_artifact_confirmations")
+    .select("sha256")
+    .eq("invoice_id", invoiceId)
+    .eq("kind", kind)
+    .maybeSingle();
+  if (error) throw new Error("Die Archiv-Bestaetigung liess sich nicht lesen.");
+  return data?.sha256 ?? null;
+}
+
+/** Die Pruefsummen, die der Server je fuer dieses Artefakt reserviert hat. */
+export async function artifactReferenceHashes(
+  supabase: SupabaseClient,
+  invoiceId: string,
+  kind: ArtifactKind,
+): Promise<string[]> {
+  const { data, error } = await supabase.rpc("invoice_artifact_reference_hashes", {
+    p_invoice_id: invoiceId,
+    p_kind: kind,
+  });
+  if (error) throw new Error("Die Archiv-Referenz liess sich nicht lesen.");
+  return data ?? [];
+}
+
+async function confirmArtifact(
+  supabase: SupabaseClient,
+  invoiceId: string,
+  kind: ArtifactKind,
+  sha256: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("confirm_invoice_artifact", {
+    p_invoice_id: invoiceId,
+    p_kind: kind,
+    p_sha256: sha256,
+    p_gate_token: gateToken(),
+  });
+  if (error) throw new Error(`Artefakt konnte nicht bestaetigt werden: ${error.message}`);
+}
+
+/**
+ * Bestaetigt ein Objekt, das zu einer Reservierung passt (Review A-M1). Fuer
+ * Aufrufer ausserhalb von `archiveArtifacts` — dort, wo das Objekt schon
+ * nachweislich vom Server stammt.
+ */
+export async function confirmMatchingArtifact(
   supabase: SupabaseClient,
   organizationId: string,
   invoiceId: string,
-  expected: readonly ArtifactKind[],
-): Promise<ArtifactKind[]> {
-  const { data, error } = await supabase.storage
-    .from(ARTIFACT_BUCKET)
-    .list(`${organizationId}/${invoiceId}`);
-
-  // Ein Fehler beim Auflisten ist kein Beleg fuer Abwesenheit. Beides als
-  // „fehlt" zu behandeln wuerde eine Reparatur ausloesen, die dann am Upload
-  // scheitert — die Meldung waere dieselbe, der Weg dahin teurer und
-  // irrefuehrender.
-  if (error) throw new Error(`Das Archiv liess sich nicht lesen: ${error.message}`);
-
-  const present = new Set((data ?? []).map((entry) => entry.name));
-
-  // Gefragt wird nur nach dem, was dieser Beleg ueberhaupt hat: Fuer `pdf_only`
-  // ist ein fehlendes XML kein Befund, sondern der Normalzustand. Ohne diesen
-  // Parameter meldete die Reparatur bei jedem Aufruf ein fehlendes Artefakt und
-  // versuchte, es herzustellen — dauerhaft.
-  return expected.filter((kind) => !present.has(ARTIFACT_FILE[kind]));
+  kind: ArtifactKind,
+  sha256: string,
+): Promise<void> {
+  await confirmArtifact(supabase, invoiceId, kind, sha256);
+  logArtifactEvent({ code: "artifact_confirmed", organizationId, invoiceId, kind });
 }
 
+
 /** Ein archiviertes Objekt als Bytes — oder `null`, wenn es nicht da ist. */
-async function readArtifact(
+export async function readArtifact(
   supabase: SupabaseClient,
   path: string,
 ): Promise<Uint8Array | null> {
@@ -190,8 +288,9 @@ export async function archiveArtifacts({
   invoiceId,
   pdf,
   xml,
+  kinds,
 }: UploadInput): Promise<ArchivedArtifact[]> {
-  const targets: Array<{ kind: ArtifactKind; body: Uint8Array; contentType: string }> = [
+  const all: Array<{ kind: ArtifactKind; body: Uint8Array; contentType: string }> = [
     { kind: "zugferd_pdf", body: pdf, contentType: "application/pdf" },
   ];
 
@@ -199,64 +298,65 @@ export async function archiveArtifacts({
   // Platzhalter, kein Objekt mit null Bytes — was es nicht gibt, bekommt auch
   // keinen Pfad im Storage.
   if (xml !== null) {
-    targets.push({
+    all.push({
       kind: "xrechnung_xml",
       body: new TextEncoder().encode(xml),
       contentType: "application/xml",
     });
   }
 
+  const targets = kinds ? all.filter((target) => kinds.includes(target.kind)) : all;
   const archived: ArchivedArtifact[] = [];
 
   for (const target of targets) {
     const path = artifactPath(organizationId, invoiceId, target.kind);
 
-    // Review B4: Die Storage-Policy nimmt ein Artefakt nur mit frischer
-    // Reservierung derselben Person an, und die setzt allein dieser Serverpfad
-    // (Gate). Vorher konnte jedes Mitglied den Archivpfad einer
-    // festgeschriebenen Rechnung belegen, solange dort noch nichts lag. Der
-    // erwartete Hash geht mit, damit ein untergeschobenes Objekt nachweisbar
-    // bleibt.
-    const { error: reserveError } = await supabase.rpc("reserve_invoice_artifact_upload", {
-      p_invoice_id: invoiceId,
-      p_kind: target.kind,
-      p_sha256: digest(target.body),
-      p_gate_token: gateToken(),
-    });
-    if (reserveError) {
-      throw new Error(`Artefakt ${path} konnte nicht reserviert werden: ${reserveError.message}`);
-    }
+    const expectedHash = digest(target.body);
+    let state: ArchivedArtifact["state"] | "foreign" = await placeArtifact(supabase, path, invoiceId, target);
 
-    const { error } = await supabase.storage.from(ARTIFACT_BUCKET).upload(path, target.body, {
-      contentType: target.contentType,
-      upsert: false,
-    });
-
-    let state: ArchivedArtifact["state"] = "uploaded";
-
-    if (error) {
-      // Es gibt genau einen harmlosen Grund, aus dem ein Upload scheitert: Das
-      // Objekt liegt schon da. Ob das der Fall ist, wird nachgesehen statt aus
-      // der Fehlermeldung gelesen — der Text ist ein Implementierungsdetail des
-      // Dienstes, der Inhalt des Buckets ist die Tatsache.
+    if (state === "foreign") {
+      // Review A-M1: Ein fremdes Objekt liegt am Pfad. Die Datenbank prueft,
+      // ob es markiert werden darf (nicht bestaetigt, nicht vom Server
+      // erzeugt, in einem Reservierungsfenster entstanden); erst dann oeffnet
+      // sie das Loeschen — fuer 10 Minuten und nur dieser Sitzung.
       const stored = await readArtifact(supabase, path);
-      if (!stored) {
-        throw new Error(`Artefakt ${path} konnte nicht archiviert werden: ${error.message}`);
-      }
+      const observed = stored ? digest(stored) : null;
+      const { error: flagError } = observed
+        ? await supabase.rpc("quarantine_invoice_artifact", {
+            p_invoice_id: invoiceId,
+            p_kind: target.kind,
+            p_observed_sha256: observed,
+            p_gate_token: gateToken(),
+          })
+        : { error: { message: "Objekt nicht lesbar" } };
 
-      const expectedHash = digest(target.body);
-      const storedHash = digest(stored);
-
-      if (storedHash !== expectedHash) {
+      if (flagError) {
+        logArtifactEvent({ code: "artifact_mismatch_blocked", organizationId, invoiceId, kind: target.kind });
         throw new ArtifactMismatchError(
           `Im Archiv liegt unter ${path} ein anderes Dokument als das erzeugte ` +
-            `(erwartet sha256 ${expectedHash}, vorgefunden ${storedHash}). ` +
-            `Das Objekt wird nicht überschrieben; der Vorgang wurde abgebrochen.`,
+            `(erwartet sha256 ${expectedHash}, vorgefunden ${observed ?? "unlesbar"}). ` +
+            `Es lässt sich nicht automatisch ersetzen; der Vorgang wurde abgebrochen.`,
         );
       }
+      logArtifactEvent({ code: "artifact_quarantined", organizationId, invoiceId, kind: target.kind });
 
-      state = "verified";
+      await supabase.storage.from(ARTIFACT_BUCKET).remove([path]);
+
+      // Genau ein zweiter Versuch: Schiebt jemand sofort wieder unter, bleibt
+      // es beim Abbruch — ohne Bestaetigung wird das Objekt nie ausgeliefert.
+      const second = await placeArtifact(supabase, path, invoiceId, target);
+      if (second === "foreign") {
+        logArtifactEvent({ code: "artifact_mismatch_blocked", organizationId, invoiceId, kind: target.kind });
+        throw new ArtifactMismatchError(
+          `Im Archiv liegt unter ${path} erneut ein anderes Dokument als das erzeugte. ` +
+            `Der Vorgang wurde abgebrochen; das Dokument wird nicht ausgeliefert.`,
+        );
+      }
+      state = "repaired";
+      logArtifactEvent({ code: "artifact_repaired", organizationId, invoiceId, kind: target.kind });
     }
+
+    await confirmArtifact(supabase, invoiceId, target.kind, expectedHash);
 
     archived.push({
       kind: target.kind,
@@ -264,10 +364,52 @@ export async function archiveArtifacts({
       contentType: target.contentType,
       size: target.body.byteLength,
       state,
+      sha256: expectedHash,
     });
   }
 
   return archived;
+}
+
+/**
+ * Reservieren, ablegen, bei vorhandenem Objekt gegenpruefen.
+ * `foreign` heisst: Am Pfad liegt ein anderes Dokument.
+ */
+async function placeArtifact(
+  supabase: SupabaseClient,
+  path: string,
+  invoiceId: string,
+  target: { kind: ArtifactKind; body: Uint8Array; contentType: string },
+): Promise<"uploaded" | "verified" | "foreign"> {
+  // Review B4: Die Storage-Policy nimmt ein Artefakt nur mit frischer
+  // Reservierung derselben Person an, und die setzt allein dieser Serverpfad
+  // (Gate). Der erwartete Hash geht mit — er ist die Referenz, gegen die das
+  // Archiv spaeter gehalten wird (Review A-M1).
+  const expectedHash = digest(target.body);
+  const { error: reserveError } = await supabase.rpc("reserve_invoice_artifact_upload", {
+    p_invoice_id: invoiceId,
+    p_kind: target.kind,
+    p_sha256: expectedHash,
+    p_gate_token: gateToken(),
+  });
+  if (reserveError) {
+    throw new Error(`Artefakt ${path} konnte nicht reserviert werden: ${reserveError.message}`);
+  }
+
+  const { error } = await supabase.storage.from(ARTIFACT_BUCKET).upload(path, target.body, {
+    contentType: target.contentType,
+    upsert: false,
+  });
+  if (!error) return "uploaded";
+
+  // Es gibt genau einen harmlosen Grund, aus dem ein Upload scheitert: Das
+  // Objekt liegt schon da. Ob das der Fall ist, wird nachgesehen statt aus
+  // der Fehlermeldung gelesen — der Inhalt des Buckets ist die Tatsache.
+  const stored = await readArtifact(supabase, path);
+  if (!stored) {
+    throw new Error(`Artefakt ${path} konnte nicht archiviert werden: ${error.message}`);
+  }
+  return digest(stored) === expectedHash ? "verified" : "foreign";
 }
 
 /**

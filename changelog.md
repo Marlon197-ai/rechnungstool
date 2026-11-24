@@ -11,6 +11,16 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 - Was sich an Entscheidungen geändert hat (Verweis auf guidelines.md)
 ```
 
+## 2026-11-24 — Bestätigte Prüfsumme für Rechnungs-Artefakte (Folgeprüfung Artefakte, A-M1) ✅
+- **Anlass:** Bericht `docs/security/security-review-2026-11-22-artefakte.md`. Ein Mitglied konnte im Reservierungsfenster mit eigenem JWT eine eigene `zugferd.pdf`/`xrechnung.xml` ablegen; am Beleg gab es keine Prüfsumme, Download, Vorschau, Mail-Anhang und ZIP lieferten ungeprüft aus, die Reparatur prüfte nur die Existenz.
+- **Gebaut:** Migration `20261123130000_review_artefakte_a_m1.sql`:
+  - `invoice_artifact_confirmations` (eine bestätigte Prüfsumme je Artefakt, unveränderbar), gesetzt nur über `confirm_invoice_artifact` (Gate, nur Prüfsummen aus einer Server-Reservierung).
+  - `invoice_artifact_reference_hashes` (Referenz aus den Reservierungen), `quarantine_invoice_artifact` + Delete-Policy: fremdes Objekt markieren und 10 min durch dieselbe Person löschbar — nie bestätigt, nie vom Server erzeugt, nie Altbestand vor der ersten Reservierung.
+  - `is_artifact_path`: nach der Bestätigung kein Ablegen mehr. PII-Inventar.
+- **App:** `archiveArtifacts` bestätigt jedes Objekt, ersetzt ein untergeschobenes (ein Versuch, sonst Abbruch); `ensureArtifact` (finalize.ts) vor Download, Vorschau und Mail-Anhang: bestätigt → ausliefern; reservierungsgleich → bestätigen; sonst deterministisch neu erzeugen und reparieren; Altbestand mit Abweichung → gesperrt, nie ersetzt (Nutzerentscheidung 23.11.). ZIP-Export prüft ohne Neuerzeugung (bestätigt oder reservierungsgleich), Rest unter „übersprungen“ mit Hinweis auf den Einzelabruf. `missingArtifacts` entfällt. Ereignisse als Codes geloggt (`artifact_*`), ohne Inhalte.
+- **Verifiziert:** SQL-Test 32 (Gate, Einmaligkeit, Quarantäne, Altbestand, zweiter Mandant) + alle SQL-Tests gegen die Testkopie grün (außer 20, den erst PR #46 anpasst); `tests/artifact-integrity.test.ts` 14/14, gesamt 739/739; typecheck, lint, build grün.
+- **Offen:** Live-Probe des Angriffs gegen die laufende App; Einspielen gehostet.
+
 ---
 
 ## 2026-11-22 — Eingang: Rechnungen aus überwachtem Ordner (Spec 25) ✅

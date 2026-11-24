@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const zip = await buildInvoiceZip(targets);
+  const zip = await buildInvoiceZip(targets, activeOrg.id);
 
   if (zip.fileCount === 0) {
     return Response.json(
