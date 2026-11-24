@@ -19,7 +19,8 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
   - `is_artifact_path`: nach der Bestätigung kein Ablegen mehr. PII-Inventar.
 - **App:** `archiveArtifacts` bestätigt jedes Objekt, ersetzt ein untergeschobenes (ein Versuch, sonst Abbruch); `ensureArtifact` (finalize.ts) vor Download, Vorschau und Mail-Anhang: bestätigt → ausliefern; reservierungsgleich → bestätigen; sonst deterministisch neu erzeugen und reparieren; Altbestand mit Abweichung → gesperrt, nie ersetzt (Nutzerentscheidung 23.11.). ZIP-Export prüft ohne Neuerzeugung (bestätigt oder reservierungsgleich), Rest unter „übersprungen“ mit Hinweis auf den Einzelabruf. `missingArtifacts` entfällt. Ereignisse als Codes geloggt (`artifact_*`), ohne Inhalte.
 - **Verifiziert:** SQL-Test 32 (Gate, Einmaligkeit, Quarantäne, Altbestand, zweiter Mandant) + alle SQL-Tests gegen die Testkopie grün (außer 20, den erst PR #46 anpasst); `tests/artifact-integrity.test.ts` 14/14, gesamt 739/739; typecheck, lint, build grün.
-- **Offen:** Live-Probe des Angriffs gegen die laufende App; Einspielen gehostet.
+- **Live-Probe (24.11.):** `scripts/e2e-artefakte-a-m1.ts` gegen `next dev` und eine lokale Testkopie — 25/25 grün: Fälschung mit eigenem JWT im Reservierungsfenster wird im ZIP übersprungen, beim Download repariert (echte Bytes, Quarantäne-Eintrag), danach weder lösch- noch markierbar; fremder Mandant 404; Altbestand mit Abweichung → Download/Vorschau/Mail 409, Objekt bleibt liegen; Altbestand byte-gleich → nachträglich bestätigt. Server-Log nur Codes und Kennungen.
+- **Offen:** Einspielen gehostet.
 
 ---
 
