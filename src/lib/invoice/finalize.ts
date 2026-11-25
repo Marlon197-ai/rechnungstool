@@ -19,14 +19,21 @@ import { placeholderNumber } from "@/lib/invoice/number";
 import {
   archiveArtifacts,
   artifactPath,
+  artifactReferenceHashes,
   ArtifactMismatchError,
+  confirmedArtifactHash,
+  confirmMatchingArtifact,
+  decideArtifact,
+  digest,
   expectedArtifacts,
-  missingArtifacts,
+  logArtifactEvent,
+  readArtifact,
   type ArtifactKind,
 } from "@/lib/invoice/archive";
 import { finalizedToDraft, ReconstructionError } from "@/lib/invoice/reconstruct";
 import { gateToken, GateSecretMissingError } from "@/lib/invoice/gate";
 import { numeric } from "@/lib/supabase/numeric";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { assertValidatorReady, getValidator } from "@/lib/validation";
 import { ValidatorUnavailableError, type ValidationResult } from "@/lib/validation/types";
 import type { Tables } from "@/lib/supabase/types";
@@ -711,45 +718,145 @@ async function repairArtifacts(
     };
   }
 
-  try {
-    const missing = await missingArtifacts(
-      context.supabase,
-      context.organizationId,
-      invoice.id,
-      kinds,
+  // Review A-M1: nicht nur „liegt etwas da?", sondern „liegt die Rechnung
+  // da?" — Existenz **und** Pruefsumme. Vorher galt eine Faelschung, die nach
+  // einem gescheiterten Upload im Fenster abgelegt wurde, still als
+  // vollstaendiges Archiv.
+  const checks = await ensureArtifacts(context, kinds);
+  return {
+    repaired: checks.filter((check) => check.ok && check.state === "repaired").map((check) => check.kind),
+    problems: checks.flatMap((check) => (check.ok ? [] : [{ source: "invoice" as const, message: check.message }])),
+  };
+}
+
+export type ArtifactCheck =
+  | { ok: true; kind: ArtifactKind; sha256: string; state: "confirmed" | "repaired" }
+  | { ok: false; kind: ArtifactKind; message: string };
+
+const LEGACY_MISMATCH_MESSAGE =
+  "Das archivierte Dokument weicht von einer Neuerzeugung ab. Es stammt aus der Zeit vor der Prüfsummen-Bestätigung " +
+  "und wird nicht automatisch ersetzt, damit kein Original verloren geht. Es wird bis zur Klärung nicht ausgeliefert.";
+
+/**
+ * Review A-M1: Liegt im Archiv nachweislich die Rechnung? Erst dann darf
+ * ausgeliefert werden (Download, Vorschau, Mail-Anhang, ZIP-Export).
+ *
+ * 1. Bestaetigte Pruefsumme vorhanden → fertig (das Objekt ist danach weder
+ *    ersetz- noch loeschbar).
+ * 2. Objekt passt zu einer Reservierung des Servers → bestaetigen.
+ * 3. Sonst deterministisch neu erzeugen (Nutzerentscheidung 23.11.2026):
+ *    fehlend oder untergeschoben → ablegen bzw. ersetzen und bestaetigen;
+ *    Altbestand mit Abweichung → sperren, nie ersetzen.
+ */
+export async function ensureArtifact(context: Context, kind: ArtifactKind): Promise<ArtifactCheck> {
+  const [check] = await ensureArtifacts(context, [kind]);
+  return check;
+}
+
+async function ensureArtifacts(context: Context, kinds: readonly ArtifactKind[]): Promise<ArtifactCheck[]> {
+  const { invoice, supabase, organizationId } = context;
+
+  // Hoechstens eine Neuerzeugung je Aufruf — sie baut PDF und XML zugleich.
+  let built: Promise<BuiltArtifacts | GateProblem[]> | null = null;
+  const build = async () => {
+    built ??= precedingRef(context).then((preceding) =>
+      buildArtifacts(finalizedToDraft(invoice, context.items, preceding), invoice.number ?? ""),
     );
-    if (missing.length === 0) return { repaired: [], problems: [] };
+    return built;
+  };
 
-    const draft = finalizedToDraft(invoice, context.items, await precedingRef(context));
-    const built = await buildArtifacts(draft, invoice.number);
-    if (Array.isArray(built)) return { repaired: [], problems: built };
-
-    await archiveArtifacts({
-      supabase: context.supabase,
-      organizationId: context.organizationId,
-      invoiceId: invoice.id,
-      pdf: built.pdf,
-      xml: built.xrechnungXml,
-    });
-
-    return { repaired: missing, problems: [] };
-  } catch (error: unknown) {
-    if (error instanceof ReconstructionError || error instanceof ArtifactMismatchError) {
-      return { repaired: [], problems: [{ source: "invoice", message: error.message }] };
+  const results: ArtifactCheck[] = [];
+  for (const kind of kinds) {
+    const path = kind === "zugferd_pdf" ? invoice.artifact_pdf_path : invoice.artifact_xml_path;
+    if (invoice.status === "draft" || !invoice.number || !path) {
+      results.push({ ok: false, kind, message: "Zu dieser Rechnung ist kein archiviertes Dokument vorhanden." });
+      continue;
     }
 
-    return {
-      repaired: [],
-      problems: [
-        {
-          source: "invoice",
-          message: `Die fehlenden Dokumente konnten nicht wiederhergestellt werden: ${
-            error instanceof Error ? error.message : "unbekannter Fehler"
-          }`,
-        },
-      ],
-    };
+    try {
+      const confirmed = await confirmedArtifactHash(supabase, invoice.id, kind);
+      if (confirmed) {
+        results.push({ ok: true, kind, sha256: confirmed, state: "confirmed" });
+        continue;
+      }
+
+      const stored = await readArtifact(supabase, path);
+      const storedHash = stored ? digest(stored) : null;
+      const refs = await artifactReferenceHashes(supabase, invoice.id, kind);
+
+      const first = decideArtifact({ storedHash, refs });
+      if (first.action === "confirm") {
+        await confirmMatchingArtifact(supabase, organizationId, invoice.id, kind, first.sha256);
+        results.push({ ok: true, kind, sha256: first.sha256, state: "confirmed" });
+        continue;
+      }
+
+      // Die Neuerzeugung kostet (PDF-Bau, Validatoren) und laeuft auch aus
+      // GET-Routen; sie zaehlt deshalb gegen dasselbe Limit wie die Vorschau.
+      const limit = await checkRateLimit("preview");
+      if (!limit.allowed) {
+        results.push({
+          ok: false,
+          kind,
+          message: `Zu viele Prüfungen in kurzer Folge. Bitte in ${limit.retryAfterSeconds} Sekunden erneut versuchen.`,
+        });
+        continue;
+      }
+
+      const artifacts = await build();
+      if (Array.isArray(artifacts)) {
+        results.push({ ok: false, kind, message: artifacts.map((problem) => problem.message).join(" ") });
+        continue;
+      }
+      const bytes =
+        kind === "zugferd_pdf"
+          ? artifacts.pdf
+          : artifacts.xrechnungXml === null
+            ? null
+            : new TextEncoder().encode(artifacts.xrechnungXml);
+      if (!bytes) {
+        results.push({ ok: false, kind, message: "Zu dieser Rechnung gehört kein XML." });
+        continue;
+      }
+
+      const second = decideArtifact({ storedHash, refs, regeneratedHash: digest(bytes) });
+      if (second.action === "block_legacy") {
+        logArtifactEvent({ code: "artifact_legacy_mismatch", organizationId, invoiceId: invoice.id, kind });
+        results.push({ ok: false, kind, message: LEGACY_MISMATCH_MESSAGE });
+        continue;
+      }
+
+      const [archived] = await archiveArtifacts({
+        supabase,
+        organizationId,
+        invoiceId: invoice.id,
+        pdf: artifacts.pdf,
+        xml: artifacts.xrechnungXml,
+        kinds: [kind],
+      });
+      results.push({
+        ok: true,
+        kind,
+        sha256: archived.sha256,
+        state: archived.state === "verified" ? "confirmed" : "repaired",
+      });
+    } catch (error: unknown) {
+      if (!(error instanceof ArtifactMismatchError)) {
+        logArtifactEvent({ code: "artifact_integrity_failed", organizationId, invoiceId: invoice.id, kind });
+      }
+      results.push({
+        ok: false,
+        kind,
+        message:
+          error instanceof ReconstructionError || error instanceof ArtifactMismatchError
+            ? error.message
+            : `Das archivierte Dokument ließ sich nicht prüfen: ${
+                error instanceof Error ? error.message : "unbekannter Fehler"
+              }`,
+      });
+    }
   }
+  return results;
 }
 
 /**

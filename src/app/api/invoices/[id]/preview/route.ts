@@ -1,5 +1,6 @@
 import {
   buildPreviewPdf,
+  ensureArtifact,
   FinalizeContextError,
   loadContext,
 } from "@/lib/invoice/finalize";
@@ -30,6 +31,14 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/invoices/[i
     const context = await loadContext(id);
 
     if (context.invoice.status !== "draft" && context.invoice.artifact_pdf_path) {
+      // Review A-M1: nur das bestaetigte Archiv-Objekt.
+      const check = await ensureArtifact(context, "zugferd_pdf");
+      if (!check.ok) {
+        return Response.json(
+          { error: `Das archivierte Dokument wird nicht angezeigt: ${check.message}` },
+          { status: 409 },
+        );
+      }
       const url = await signedArtifactUrl(context.invoice.artifact_pdf_path);
       if (!url) {
         return Response.json({ error: "Das archivierte Dokument ist nicht abrufbar." }, { status: 404 });

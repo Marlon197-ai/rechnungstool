@@ -1,5 +1,6 @@
 import {
   emlFileName,
+  invoiceAttachmentHash,
   logDispatch,
   readAttachment,
   renderEml,
@@ -44,7 +45,12 @@ export async function mailDraftResponse(draft: MailDraft, organizationId: string
   }
 
   // Review I1: Was angehaengt wird, muss das Festgeschriebene sein.
-  if (!attachmentMatches(bytes, draft.attachment.sha256)) {
+  // Review A-M1: bei Rechnungen die bestaetigte Pruefsumme des Archivs.
+  const expected =
+    draft.kind === "invoice" && draft.format !== "pdf"
+      ? await invoiceAttachmentHash(draft.documentId, draft.format)
+      : draft.attachment.sha256;
+  if (!attachmentMatches(bytes, expected)) {
     return Response.json(
       { error: "Der archivierte Beleg weicht von der festgeschriebenen Prüfsumme ab. Es wird kein Entwurf erzeugt." },
       { status: 409 },

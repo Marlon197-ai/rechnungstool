@@ -1036,6 +1036,93 @@ export type Database = {
           },
         ]
       }
+      invoice_artifact_confirmations: {
+        Row: {
+          confirmed_at: string
+          confirmed_by: string
+          invoice_id: string
+          kind: string
+          organization_id: string
+          sha256: string
+        }
+        Insert: {
+          confirmed_at?: string
+          confirmed_by: string
+          invoice_id: string
+          kind: string
+          organization_id: string
+          sha256: string
+        }
+        Update: {
+          confirmed_at?: string
+          confirmed_by?: string
+          invoice_id?: string
+          kind?: string
+          organization_id?: string
+          sha256?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_artifact_confirmations_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_artifact_confirmations_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      invoice_artifact_quarantine: {
+        Row: {
+          flagged_at: string
+          flagged_by: string
+          id: number
+          invoice_id: string
+          kind: string
+          observed_sha256: string
+          organization_id: string
+        }
+        Insert: {
+          flagged_at?: string
+          flagged_by: string
+          id?: never
+          invoice_id: string
+          kind: string
+          observed_sha256: string
+          organization_id: string
+        }
+        Update: {
+          flagged_at?: string
+          flagged_by?: string
+          id?: never
+          invoice_id?: string
+          kind?: string
+          observed_sha256?: string
+          organization_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoice_artifact_quarantine_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoice_artifact_quarantine_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoice_artifact_uploads: {
         Row: {
           id: number
@@ -2147,6 +2234,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      confirm_invoice_artifact: {
+        Args: {
+          p_gate_token: string
+          p_invoice_id: string
+          p_kind: string
+          p_sha256: string
+        }
+        Returns: undefined
+      }
       confirm_quote_pdf: {
         Args: { p_gate_token: string; p_quote_id: string; p_sha256: string }
         Returns: undefined
@@ -2184,6 +2280,10 @@ export type Database = {
           p_total_tax?: number
         }
         Returns: string
+      }
+      invoice_artifact_reference_hashes: {
+        Args: { p_invoice_id: string; p_kind: string }
+        Returns: string[]
       }
       invoice_fingerprint: { Args: { p_invoice_id: string }; Returns: string }
       issue_quote: { Args: { p_quote_id: string }; Returns: string }
@@ -2226,6 +2326,15 @@ export type Database = {
           p_export_id: string
           p_gate_token: string
           p_organization_id: string
+        }
+        Returns: undefined
+      }
+      quarantine_invoice_artifact: {
+        Args: {
+          p_gate_token: string
+          p_invoice_id: string
+          p_kind: string
+          p_observed_sha256: string
         }
         Returns: undefined
       }

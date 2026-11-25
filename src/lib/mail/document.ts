@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
 import { artifactFileName, type ArtifactFormat } from "@/lib/invoice/artifacts";
+import { ensureArtifact, FinalizeContextError, loadContext } from "@/lib/invoice/finalize";
 import { draftSellerSchema } from "@/lib/invoice/draft/schema";
 import { formatDate, formatEuro } from "@/lib/invoice/format";
 import { buildEml } from "@/lib/mail/eml";
@@ -130,11 +131,32 @@ export async function loadInvoiceMailDraft(
       filename: artifactFileName(invoice.number, format),
       contentType: format === "zugferd" ? "application/pdf" : "application/xml",
       path,
-      // Rechnungs-Artefakte haben noch keine gespeicherte Pruefsumme (A-M1).
+      // Review A-M1: Die bestaetigte Pruefsumme holt `mailDraftResponse`
+      // (`invoiceAttachmentHash`) erst, wenn der Anhang gebaut wird — nicht
+      // hier: Dieser Entwurf wird auch beim Anzeigen der Rechnungsseite
+      // geladen, und ein GET soll nichts bestaetigen oder neu erzeugen.
       sha256: null,
     },
     downloadHref: `/api/invoices/${invoice.id}/download?format=${format}`,
   };
+}
+
+/** Unpassbare Pruefsumme: sperrt den Anhang, wenn das Archiv nicht bestaetigt ist. */
+const BLOCKED_SHA256 = "0".repeat(64);
+
+/**
+ * Review A-M1: die bestaetigte Pruefsumme des Rechnungs-Anhangs. Ist das
+ * Archiv nicht bestaetigbar, eine Pruefsumme, zu der kein Anhang passt.
+ */
+export async function invoiceAttachmentHash(invoiceId: string, format: ArtifactFormat): Promise<string> {
+  try {
+    const context = await loadContext(invoiceId);
+    const check = await ensureArtifact(context, format === "zugferd" ? "zugferd_pdf" : "xrechnung_xml");
+    return check.ok ? check.sha256 : BLOCKED_SHA256;
+  } catch (error: unknown) {
+    if (error instanceof FinalizeContextError) return BLOCKED_SHA256;
+    throw error;
+  }
 }
 
 export async function loadQuoteMailDraft(

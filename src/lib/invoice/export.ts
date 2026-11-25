@@ -1,6 +1,14 @@
 import JSZip from "jszip";
 
-import { ARTIFACT_BUCKET } from "@/lib/invoice/archive";
+import {
+  ARTIFACT_BUCKET,
+  artifactReferenceHashes,
+  confirmMatchingArtifact,
+  decideArtifact,
+  digest,
+  logArtifactEvent,
+  type ArtifactKind,
+} from "@/lib/invoice/archive";
 import {
   ARTIFACT_FORMATS,
   artifactFileName,
@@ -85,10 +93,28 @@ export type InvoiceZip = {
  * Finalisieren gilt ausschliesslich, was archiviert wurde (Spec 07); ein
  * frisch erzeugtes Dokument waere ein anderes Dokument, auch wenn es
  * byte-gleich waere.
+ *
+ * Review A-M1: In das ZIP kommt nur, was nachweislich die Rechnung ist — die
+ * bestaetigte Pruefsumme, oder (noch unbestaetigt) eine Pruefsumme aus einer
+ * Reservierung des Servers, die dabei bestaetigt wird. Neu erzeugt wird hier
+ * bewusst nicht: bis zu `MAX_EXPORT_ROWS` Belege je Anfrage. Alles andere
+ * steht unter `skipped`; der Einzelabruf prueft und repariert es.
  */
-export async function buildInvoiceZip(targets: ExportTarget[]): Promise<InvoiceZip> {
+export async function buildInvoiceZip(targets: ExportTarget[], organizationId: string): Promise<InvoiceZip> {
   const supabase = await createClient();
   const zip = new JSZip();
+
+  const { data: confirmationRows, error: confirmationError } = await supabase
+    .from("invoice_artifact_confirmations")
+    .select("invoice_id, kind, sha256")
+    .in(
+      "invoice_id",
+      targets.map((target) => target.id),
+    );
+  if (confirmationError) throw new Error("Die Archiv-Bestaetigungen liessen sich nicht lesen.");
+  const confirmed = new Map(
+    (confirmationRows ?? []).map((row) => [`${row.invoice_id}/${row.kind}`, row.sha256] as const),
+  );
 
   const used = new Set<string>();
   const skipped: string[] = [];
@@ -114,7 +140,15 @@ export async function buildInvoiceZip(targets: ExportTarget[]): Promise<InvoiceZ
         continue;
       }
 
-      zip.file(uniqueName(used, artifactFileName(target.number, format)), await data.arrayBuffer(), {
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      const kind: ArtifactKind = format === "zugferd" ? "zugferd_pdf" : "xrechnung_xml";
+      const verdict = await verifyForZip(supabase, organizationId, target.id, kind, digest(bytes), confirmed);
+      if (!verdict) {
+        skipped.push(`${target.number ?? target.id} (${FORMAT_LABEL[format]})`);
+        continue;
+      }
+
+      zip.file(uniqueName(used, artifactFileName(target.number, format)), bytes, {
         // Festes Datum statt `new Date()`: Dieselbe Auswahl soll dasselbe
         // Archiv ergeben. Das Ausstellungsdatum ist dabei der fachlich
         // richtige Zeitstempel — denselben traegt das PDF selbst (Spec 06,
@@ -129,6 +163,35 @@ export async function buildInvoiceZip(targets: ExportTarget[]): Promise<InvoiceZ
   const bytes = await zip.generateAsync({ type: "uint8array" });
 
   return { bytes, fileCount, skipped };
+}
+
+/**
+ * Review A-M1: Darf dieses Objekt in das ZIP? Nur bei bestaetigter oder
+ * reservierungsgleicher Pruefsumme. Keine Neuerzeugung (siehe oben).
+ */
+async function verifyForZip(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  organizationId: string,
+  invoiceId: string,
+  kind: ArtifactKind,
+  observed: string,
+  confirmed: ReadonlyMap<string, string>,
+): Promise<boolean> {
+  const confirmedHash = confirmed.get(`${invoiceId}/${kind}`);
+  if (confirmedHash) {
+    if (confirmedHash === observed) return true;
+    logArtifactEvent({ code: "artifact_mismatch_blocked", organizationId, invoiceId, kind });
+    return false;
+  }
+
+  const decision = decideArtifact({
+    storedHash: observed,
+    refs: await artifactReferenceHashes(supabase, invoiceId, kind),
+  });
+  if (decision.action !== "confirm") return false;
+
+  await confirmMatchingArtifact(supabase, organizationId, invoiceId, kind, decision.sha256);
+  return true;
 }
 
 /**

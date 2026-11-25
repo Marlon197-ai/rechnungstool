@@ -146,7 +146,7 @@ export function InvoiceTable({
       const skipped = Number(response.headers.get("x-export-skipped") ?? "0");
       if (skipped > 0) {
         setError(
-          `${skipped} Dokument${skipped === 1 ? "" : "e"} konnte${skipped === 1 ? "" : "n"} nicht gelesen werden und fehlt${skipped === 1 ? "" : "en"} im Archiv.`,
+          `${skipped} Dokument${skipped === 1 ? "" : "e"} konnte${skipped === 1 ? "" : "n"} nicht gelesen oder nicht als unverändert bestätigt werden und fehlt${skipped === 1 ? "" : "en"} im ZIP. Einzeln öffnen prüft und stellt das Dokument wieder her.`,
         );
       }
     } catch {
