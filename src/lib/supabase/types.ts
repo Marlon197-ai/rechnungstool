@@ -843,6 +843,8 @@ export type Database = {
           rejection_reason:
             | Database["public"]["Enums"]["incoming_rejection_reason"]
             | null
+          reviewed_at: string | null
+          reviewed_by: string | null
           service_date: string | null
           service_period_end: string | null
           service_period_start: string | null
@@ -911,6 +913,8 @@ export type Database = {
           rejection_reason?:
             | Database["public"]["Enums"]["incoming_rejection_reason"]
             | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           service_date?: string | null
           service_period_end?: string | null
           service_period_start?: string | null
@@ -979,6 +983,8 @@ export type Database = {
           rejection_reason?:
             | Database["public"]["Enums"]["incoming_rejection_reason"]
             | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
           service_date?: string | null
           service_period_end?: string | null
           service_period_start?: string | null

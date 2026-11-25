@@ -74,6 +74,9 @@ export async function revalidateIncomingInvoice(
 /** Die Meldungen des Guards (Spec 20), uebersetzt. Unbekannte → allgemeiner Text. */
 function guardMessage(message: string | undefined): string {
   if (!message) return "Die Aktion wurde von der Datenbank abgewiesen.";
+  if (message.includes("im Review noch nicht bestaetigt")) {
+    return "Freigabe nicht möglich: Die vom Modell gelesenen Daten sind noch nicht im Review bestätigt. Bitte „Daten prüfen und bestätigen“.";
+  }
   if (message.includes("offene Fehlerbefunde")) return "Freigabe nicht möglich: Es gibt offene Fehlerbefunde.";
   if (message.includes("Bestellung waere ueberfakturiert")) {
     return "Freigabe nicht möglich: Zusammen mit bereits freigegebenen Rechnungen wäre mehr berechnet als bestellt.";
