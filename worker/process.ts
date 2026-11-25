@@ -14,12 +14,18 @@ import {
   extractInvoice,
   extractOptionsFromEnv,
   extractWithProfile,
+  markInjectionTargets,
   markInstructionRemoval,
   modelFor,
   OUTGOING_PROFILE,
   type DocumentInput,
 } from "@/lib/llm/extract";
-import { OllamaUnreachableError, type OllamaConfig } from "@/lib/llm/ollama-client";
+import {
+  OllamaAnswerError,
+  OllamaUnreachableError,
+  ping,
+  type OllamaConfig,
+} from "@/lib/llm/ollama-client";
 import type { Database, Json, Tables } from "@/lib/supabase/types";
 
 import { readPdfText, renderPdfPages, RenderError } from "./render";
@@ -44,6 +50,24 @@ import type { WorkerEnv } from "./env";
 type Job = Tables<"import_jobs">;
 
 export type ProcessOutcome = "extracted" | "failed" | "deferred" | "skipped";
+
+/**
+ * Was ein Betriebsfehler des Modells fuer den Job heisst (Review PR38 M2,
+ * Nutzerentscheidung 24.11.2026: Grenze 1).
+ *
+ * Vorher wurde **jeder** solche Fehler zurueckgestellt — auch der Abbruch
+ * mitten in der Antwort bei laufendem Dienst. Ein Dokument, das das
+ * zuverlaessig ausloest, kreiste damit ohne Ende (`retry_count` zaehlt nur
+ * abgelaufene Leases) und band die GPU fuer alle Mandanten.
+ *
+ * - Antwort begonnen und abgebrochen, Dienst laeuft weiter → am Dokument:
+ *   `failed`, mit Code; der Nutzer kann neu hochladen oder neu starten.
+ * - Dienst nicht erreichbar (vorher oder nachher) → Betriebszustand:
+ *   `deferred`, wie bisher und ohne Zaehler.
+ */
+export function modelFailureOutcome(error: OllamaUnreachableError, serviceUp: boolean): "failed" | "deferred" {
+  return error instanceof OllamaAnswerError && serviceUp ? "failed" : "deferred";
+}
 
 /**
  * Versucht den Job zu holen und zu verarbeiten.
@@ -148,10 +172,13 @@ async function processJob(
   // endet bei jedem Fehler in `null`, nie in einem Fehlschlag.
   // Punkt 9: Zeilen, die sich an ein Modell richten, gehen nicht ins Modell.
   // Gezaehlt wird nur ihre Anzahl, nie ihr Inhalt.
-  const rawText = await readPdfText(bytes);
-  const cleaned = rawText === null ? null : removeInstructionLines(rawText);
+  // Review PR38 M1: `readPdfText` liefert nur sichtbaren Text und zaehlt, was
+  // es unsichtbar vorfand.
+  const layer = await readPdfText(bytes);
+  const cleaned = layer === null ? null : removeInstructionLines(layer.text);
   const text = cleaned?.text ?? null;
   const instructionLinesRemoved = cleaned?.removed ?? 0;
+  const hiddenTextRemoved = (layer?.hiddenPieces ?? 0) > 0;
   let input: DocumentInput;
 
   if (text) {
@@ -181,6 +208,7 @@ async function processJob(
     model,
     source: text ? "text" : "image",
     ...(instructionLinesRemoved > 0 ? { instructionLinesRemoved } : {}),
+    ...(hiddenTextRemoved && text ? { hiddenPiecesRemoved: layer?.hiddenPieces } : {}),
   });
 
   try {
@@ -194,6 +222,7 @@ async function processJob(
         input,
         startedAt,
         instructionLinesRemoved > 0,
+        hiddenTextRemoved && text !== null,
       );
     }
 
@@ -233,10 +262,14 @@ async function processJob(
 
     // Punkt 9 (Anweisungszeilen) und Punkt 10 (Bruttopositionen), beides
     // deterministisch und vor dem Speichern — das Review sieht nur das Ergebnis.
-    const marked =
+    const withInstructions =
       instructionLinesRemoved > 0
         ? markInstructionRemoval(OUTGOING_PROFILE, outcome.confidence)
         : outcome.confidence;
+    const marked =
+      hiddenTextRemoved && text !== null
+        ? markInjectionTargets(OUTGOING_PROFILE, withInstructions, "hidden_text_removed")
+        : withInstructions;
     const stored = convertGrossOutgoing(outcome.result, marked) ?? {
       result: outcome.result,
       confidence: marked,
@@ -280,6 +313,27 @@ async function processJob(
     return "extracted";
   } catch (error) {
     if (!(error instanceof OllamaUnreachableError)) throw error;
+
+    // Review PR38 M2: Brach das Modell mitten in der Antwort ab und laeuft der
+    // Dienst weiter, lag es an diesem Dokument — Endzustand statt Schleife.
+    const serviceUp = error instanceof OllamaAnswerError ? await ping(ollama) : false;
+    if (modelFailureOutcome(error, serviceUp) === "failed") {
+      logImportEvent({
+        event: "stage_failed",
+        organizationId: job.organization_id,
+        jobId: job.id,
+        model,
+        reason: "model_failed",
+        durationMs: Date.now() - startedAt,
+      });
+      return fail(
+        supabase,
+        job,
+        "Das Lesemodell brach bei diesem Dokument ab (Zeitgrenze oder Absturz). Bitte die Datei prüfen und neu hochladen.",
+        "model_failed",
+        "model_answer_failed",
+      );
+    }
 
     // **Kein `failed`.** Ein nicht laufendes Ollama ist ein Betriebszustand,
     // kein Mangel am Dokument des Nutzers. Der Job faellt ueber die ablaufende
@@ -372,6 +426,7 @@ async function extractIncoming(
   input: DocumentInput,
   startedAt: number,
   instructionsRemoved: boolean,
+  hiddenRemoved: boolean,
 ): Promise<ProcessOutcome> {
   const model = modelFor(ollama, input);
   const outcome = await extractWithProfile(
@@ -410,9 +465,12 @@ async function extractIncoming(
     );
   }
 
+  const withInstructions = instructionsRemoved
+    ? markInstructionRemoval(INCOMING_PROFILE, outcome.confidence)
+    : outcome.confidence;
   const adapted = adaptLlmExtraction(
     outcome.result,
-    instructionsRemoved ? markInstructionRemoval(INCOMING_PROFILE, outcome.confidence) : outcome.confidence,
+    hiddenRemoved ? markInjectionTargets(INCOMING_PROFILE, withInstructions, "hidden_text_removed") : withInstructions,
   );
   if (!adapted.ok) {
     // `reason` ist ein fester Satz des Adapters bzw. eine zod-Meldung mit

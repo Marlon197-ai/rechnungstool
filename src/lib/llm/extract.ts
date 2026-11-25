@@ -442,11 +442,24 @@ export function markInstructionRemoval<T>(
   profile: ExtractionProfile<T>,
   confidence: FieldConfidenceMap,
 ): FieldConfidenceMap {
+  return markInjectionTargets(profile, confidence, "instruction_text_removed");
+}
+
+/**
+ * Markiert die Angriffsziele eines Profils mit einem Grund — Anweisungszeilen
+ * (Punkt 9) oder unsichtbarer Text (Review PR38 M1). Bestehende Gruende
+ * bleiben stehen; die Eingabe wird nicht veraendert.
+ */
+export function markInjectionTargets<T>(
+  profile: ExtractionProfile<T>,
+  confidence: FieldConfidenceMap,
+  reason: "instruction_text_removed" | "hidden_text_removed",
+): FieldConfidenceMap {
   const map: FieldConfidenceMap = structuredClone(confidence);
   for (const path of profile.injectionTargets) {
     const entry = map[path];
-    if (!entry) map[path] = { level: "unsure", reasons: ["instruction_text_removed"] };
-    else if (!entry.reasons.includes("instruction_text_removed")) entry.reasons.push("instruction_text_removed");
+    if (!entry) map[path] = { level: "unsure", reasons: [reason] };
+    else if (!entry.reasons.includes(reason)) entry.reasons.push(reason);
   }
   return map;
 }

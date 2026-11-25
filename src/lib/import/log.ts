@@ -48,6 +48,8 @@ export type ImportLogEvent = {
     | "schema_invalid"
     | "template_mismatch"
     | "model_unreachable"
+    /** Modell brach bei erreichbarem Dienst ab (Review PR38 M2). */
+    | "model_failed"
     | "storage_unreadable"
     | "render_failed"
     | "retries_exhausted"
@@ -67,6 +69,8 @@ export type ImportLogEvent = {
   source?: "text" | "image";
   /** Anzahl entfernter Anweisungszeilen (Punkt 9) — eine Zahl, nie der Text. */
   instructionLinesRemoved?: number;
+  /** Anzahl unsichtbarer Textstuecke, die nicht ans Modell gingen (Review PR38 M1) — eine Zahl, nie der Text. */
+  hiddenPiecesRemoved?: number;
 };
 
 export function logImportEvent(entry: ImportLogEvent): void {

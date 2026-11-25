@@ -182,6 +182,9 @@ export const CONFIDENCE_REASONS = [
   "line_rate_from_breakdown",
   // Anweisungszeilen wurden vor dem Lesen aus dem Text entfernt (Punkt 9).
   "instruction_text_removed",
+  // Unsichtbarer Text (Render-Modus 3, weiss auf weiss) wurde vor dem Lesen
+  // entfernt (Review PR38 M1, 24.11.2026).
+  "hidden_text_removed",
 ] as const;
 
 export type ConfidenceReason = (typeof CONFIDENCE_REASONS)[number];

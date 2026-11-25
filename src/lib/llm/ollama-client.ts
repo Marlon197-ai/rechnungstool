@@ -162,6 +162,17 @@ export type OllamaResult = {
 export class OllamaUnreachableError extends Error {}
 
 /**
+ * Der Dienst hat geantwortet und ist **dann** gescheitert: Fehlerzeile des
+ * llama-servers, unlesbare Zeile, Zeitgrenze oder Abbruch mitten im Strom
+ * (Review PR38 M2, 24.11.2026).
+ *
+ * Unterklasse, weil die Folge fuer die Extraktion dieselbe ist (kein Ergebnis,
+ * kein Retry). Der Worker behandelt sie aber anders: Laeuft Ollama danach noch,
+ * lag es an diesem Dokument — der Job endet, statt endlos zu kreisen.
+ */
+export class OllamaAnswerError extends OllamaUnreachableError {}
+
+/**
  * Ein Aufruf gegen `/api/chat`.
  *
  * Wirft `OllamaUnreachableError`, wenn der Dienst nicht antwortet — das ist ein
@@ -262,12 +273,12 @@ async function readChatStream(
     try {
       chunk = JSON.parse(line) as ChatChunk;
     } catch (cause) {
-      throw new OllamaUnreachableError("Ollama lieferte eine unlesbare Antwortzeile.", { cause });
+      throw new OllamaAnswerError("Ollama lieferte eine unlesbare Antwortzeile.", { cause });
     }
     if (chunk.error !== undefined) {
       // Die Meldung stammt vom Dienst, nicht aus dem Dokument — sie wird
       // trotzdem nicht weitergereicht, nur klassifiziert.
-      throw new OllamaUnreachableError("Ollama brach die Antwort mit einem Fehler ab.");
+      throw new OllamaAnswerError("Ollama brach die Antwort mit einem Fehler ab.");
     }
     content += chunk.message?.content ?? "";
     promptTokens = chunk.prompt_eval_count ?? promptTokens;
@@ -288,7 +299,8 @@ async function readChatStream(
     take(buffer + decoder.decode());
   } catch (cause) {
     if (cause instanceof OllamaUnreachableError) throw cause;
-    throw new OllamaUnreachableError("Die Antwort von Ollama brach ab.", { cause });
+    // Zeitgrenze oder Verbindungsabbruch **nach** den Headern (Review PR38 M2).
+    throw new OllamaAnswerError("Die Antwort von Ollama brach ab.", { cause });
   } finally {
     reader.releaseLock();
   }

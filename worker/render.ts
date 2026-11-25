@@ -3,7 +3,10 @@ import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import {
   documentTextFromPages,
+  backgroundLuma,
+  hasVisibleInk,
   isUsableDocumentText,
+  takeInvisibleText,
   type PdfTextPiece,
 } from "@/lib/import/pdf-text";
 
@@ -147,14 +150,39 @@ async function renderPage(page: PdfPage): Promise<string> {
 }
 
 /**
+ * Skala des Pruefbilds fuer die Sichtbarkeit (Review PR38 M1). Kleiner als
+ * `RENDER_SCALE`: Es geht nur darum, ob an der Stelle eines Textstuecks
+ * ueberhaupt Schrift erscheint, nicht um Lesbarkeit.
+ */
+const VISIBILITY_SCALE = 1.5;
+
+export type PdfTextLayer = {
+  text: string;
+  /** Textstuecke, die im Seitenbild keine sichtbare Schrift hinterlassen (Review PR38 M1). */
+  hiddenPieces: number;
+};
+
+/**
  * Die Textebene des PDF, wenn sie als Ersatz fuers Bild taugt — sonst `null`
  * (guidelines 034).
+ *
+ * **Nur, was ein Mensch sieht** (Review PR38 M1, 24.11.2026). Die Textebene
+ * enthaelt auch Text, der nie gezeichnet wird (Render-Modus 3, weiss auf
+ * weiss, ausserhalb der Seite). Auf dem Bildweg sah das Modell ihn nicht, auf
+ * dem Textweg schon — eine versteckte zweite IBAN erreichte das Modell, waehrend
+ * das Review links nur die sichtbare zeigte. Jede Seite wird deshalb einmal
+ * gerendert, und jedes Textstueck muss an seiner Stelle sichtbare Schrift
+ * hinterlassen. Was das nicht tut, geht nicht ans Modell; gezaehlt wird es,
+ * damit der Worker die Angriffsziele markiert.
+ *
+ * Gedrehte Stuecke werden nicht geprueft (ihr Rahmen ist hier nicht
+ * achsenparallel) und bleiben stehen — eine bekannte Grenze dieser Huerde.
  *
  * Jeder Fehler hier endet in `null`, nie in einem Fehlschlag: Die Textebene
  * ist ein Zusatzweg. Kann sie nicht gelesen werden, rendert der Worker die
  * Seiten wie seit Spec 10, und es geht nichts verloren.
  */
-export async function readPdfText(bytes: Uint8Array): Promise<string | null> {
+export async function readPdfText(bytes: Uint8Array): Promise<PdfTextLayer | null> {
   // pdf.js uebernimmt den Puffer (transfer) — eine Kopie, damit das
   // anschliessende Rendern noch dieselben Bytes hat. Aufgeraeumt wird ueber
   // den Lade-Task: In pdf.js 6 traegt nur er `destroy()`.
@@ -163,29 +191,148 @@ export async function readPdfText(bytes: Uint8Array): Promise<string | null> {
     const document = await loadingTask.promise;
     const pageCount = Math.min(document.numPages, MAX_PAGES);
     const pages: PdfTextPiece[][] = [];
+    let hiddenPieces = 0;
 
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
       const content = await page.getTextContent();
+      const { visible, background } = await visibilityCheck(page);
+      const { invisible, whiteFill } = await shownTextByVisibility(page);
       const pieces: PdfTextPiece[] = [];
       for (const item of content.items) {
         if (!("str" in item)) continue;
-        pieces.push({
+        const piece: PdfTextPiece = {
           str: item.str,
           x: Number(item.transform[4]) || 0,
           y: Number(item.transform[5]) || 0,
           width: item.width,
           height: item.height,
-        });
+        };
+        const rotated = Number(item.transform[1]) !== 0 || Number(item.transform[2]) !== 0;
+        // Drei Wege zu „unsichtbar": die Ausgabe selbst ist unsichtbar
+        // (Render-Modus 3/7), sie ist weiss auf hellem Untergrund (auch ueber
+        // sichtbarer Schrift), oder an der Stelle erscheint keine Schrift
+        // (ausserhalb der Seite, winzig, weiss auf weiss ohne Nachbarn).
+        const whiteOnPaper =
+          !rotated && takeInvisibleText(whiteFill, piece.str) && (background(piece) ?? 255) >= LIGHT_BACKGROUND;
+        if (
+          takeInvisibleText(invisible, piece.str) ||
+          whiteOnPaper ||
+          (piece.str.trim() !== "" && !rotated && !visible(piece))
+        ) {
+          hiddenPieces += 1;
+          continue;
+        }
+        pieces.push(piece);
       }
       pages.push(pieces);
     }
 
     const text = documentTextFromPages(pages);
-    return isUsableDocumentText(text) ? text : null;
+    return isUsableDocumentText(text) ? { text, hiddenPieces } : null;
   } catch {
     return null;
   } finally {
     await loadingTask.destroy().catch(() => undefined);
   }
+}
+
+/** Render-Modi ohne Fuellung und ohne Kontur: 3 (unsichtbar), 7 (nur Clip). */
+const INVISIBLE_RENDER_MODES: ReadonlySet<number> = new Set([3, 7]);
+
+/** Ab dieser Fuellhelligkeit (0–255) gilt Text als weiss. */
+const WHITE_FILL = 235;
+
+/** Ab dieser Untergrundhelligkeit ist weisser Text unsichtbar (Papier, heller Grund). */
+const LIGHT_BACKGROUND = 200;
+
+function lumaOfHex(color: unknown): number | null {
+  if (typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color)) return null;
+  const [r, g, b] = [1, 3, 5].map((offset) => parseInt(color.slice(offset, offset + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+/**
+ * Die Texte, die die Seite **unsichtbar** ausgibt — aus der Operatorliste,
+ * mit Inhalt (Review PR38 M1). Der Render-Modus gehoert zum Grafikzustand und
+ * wird deshalb mit `save`/`restore` mitgefuehrt.
+ */
+async function shownTextByVisibility(page: PdfPage): Promise<{ invisible: string[]; whiteFill: string[] }> {
+  const list = await page.getOperatorList();
+  const { OPS } = pdfjs;
+  const shows = new Set<number>([OPS.showText, OPS.showSpacedText, OPS.nextLineShowText, OPS.nextLineSetSpacingShowText]);
+  const stack: Array<{ mode: number; fill: number }> = [];
+  let mode = 0;
+  // Startwert der Fuellfarbe ist Schwarz (PDF 32000, 8.4.1).
+  let fill = 0;
+  const invisible: string[] = [];
+  const whiteFill: string[] = [];
+
+  list.fnArray.forEach((fn, index) => {
+    const args = list.argsArray[index] as unknown[] | null;
+    if (fn === OPS.save) stack.push({ mode, fill });
+    else if (fn === OPS.restore) ({ mode, fill } = stack.pop() ?? { mode: 0, fill: 0 });
+    else if (fn === OPS.setTextRenderingMode) mode = Number(args?.[0]) || 0;
+    else if (fn === OPS.setFillRGBColor) fill = lumaOfHex(args?.[0]) ?? fill;
+    else if (shows.has(fn)) {
+      const glyphs = args?.find(Array.isArray) as Array<{ unicode?: string } | number | null> | undefined;
+      const text = (glyphs ?? []).map((glyph) => (glyph && typeof glyph === "object" ? (glyph.unicode ?? "") : "")).join("");
+      if (text.trim() === "") return;
+      if (INVISIBLE_RENDER_MODES.has(mode)) invisible.push(text);
+      // Nur Modi mit Fuellung (0, 2, 4, 6) zeigen die Fuellfarbe.
+      else if (mode % 2 === 0 && fill >= WHITE_FILL) whiteFill.push(text);
+    }
+  });
+  return { invisible, whiteFill };
+}
+
+/**
+ * Rendert die Seite einmal und liefert die Frage „hinterlaesst dieses
+ * Textstueck sichtbare Schrift?" (Review PR38 M1).
+ */
+async function visibilityCheck(page: PdfPage): Promise<{
+  visible: (piece: PdfTextPiece) => boolean;
+  background: (piece: PdfTextPiece) => number | null;
+}> {
+  const base = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({
+    scale: Math.min(VISIBILITY_SCALE, renderScaleFor(base.width, base.height)),
+  });
+  const width = Math.max(1, Math.floor(viewport.width));
+  const height = Math.max(1, Math.floor(viewport.height));
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+  await page.render({
+    canvasContext: context as unknown as CanvasRenderingContext2D,
+    viewport,
+    canvas: canvas as unknown as HTMLCanvasElement,
+  }).promise;
+
+  const regionOf = (piece: PdfTextPiece) => {
+    // Rahmen von knapp unter der Grundlinie (Unterlaengen) bis zur Oberkante.
+    // pdf.js 6 kennt nur noch `convertToViewportPoint` — je Ecke einmal.
+    const [x1, y1] = viewport.convertToViewportPoint(piece.x, piece.y - piece.height * 0.25);
+    const [x2, y2] = viewport.convertToViewportPoint(piece.x + piece.width, piece.y + piece.height);
+    const left = Math.max(0, Math.floor(Math.min(x1, x2)));
+    const top = Math.max(0, Math.floor(Math.min(y1, y2)));
+    const right = Math.min(width, Math.ceil(Math.max(x1, x2)));
+    const bottom = Math.min(height, Math.ceil(Math.max(y1, y2)));
+    if (right - left < 1 || bottom - top < 1) return null;
+
+    const image = context.getImageData(left, top, right - left, bottom - top);
+    return { data: image.data, width: image.width, height: image.height };
+  };
+
+  return {
+    visible: (piece) => {
+      const region = regionOf(piece);
+      return region !== null && hasVisibleInk(region);
+    },
+    background: (piece) => {
+      const region = regionOf(piece);
+      return region === null ? null : backgroundLuma(region);
+    },
+  };
 }

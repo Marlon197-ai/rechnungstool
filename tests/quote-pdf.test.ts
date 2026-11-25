@@ -156,8 +156,12 @@ describe("generateQuotePdf", () => {
     expect(raw).not.toContain("/EmbeddedFiles");
     expect(raw).not.toContain("factur-x");
 
-    const text = await readPdfText(bytes);
-    expect(text).not.toBeNull();
+    const layer = await readPdfText(bytes);
+    expect(layer).not.toBeNull();
+    // Review PR38 M1: Die Sichtbarkeitspruefung darf an einem echten, vom
+    // Generator erzeugten Blatt (eingebettete Schriften) nichts entfernen.
+    expect(layer?.hiddenPieces).toBe(0);
+    const text = layer?.text;
     for (const expected of [
       "ANGEBOT",
       "AN-2026-0007",
