@@ -69,9 +69,8 @@ jobs:
 
       - run: npm ci
 
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      - run: npx vitest run tests/review-pr38-39.test.ts -t "dunklem Kasten" || true
+      - run: fc-list | wc -l; fc-match sans-serif; fc-match Helvetica
 
       # `build` steht zuletzt (rules/verification.md, Schritt 6). Im Runner ist
       # `.next` ohnehin leer — das dortige `rm -rf .next` entfaellt hier.

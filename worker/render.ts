@@ -196,7 +196,7 @@ export async function readPdfText(bytes: Uint8Array): Promise<PdfTextLayer | nul
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
       const page = await document.getPage(pageNumber);
       const content = await page.getTextContent();
-      const { visible, background } = await visibilityCheck(page);
+      const { visible, background, regionOf } = await visibilityCheck(page);
       const { invisible, whiteFill } = await shownTextByVisibility(page);
       const pieces: PdfTextPiece[] = [];
       for (const item of content.items) {
@@ -213,6 +213,17 @@ export async function readPdfText(bytes: Uint8Array): Promise<PdfTextLayer | nul
         // (Render-Modus 3/7), sie ist weiss auf hellem Untergrund (auch ueber
         // sichtbarer Schrift), oder an der Stelle erscheint keine Schrift
         // (ausserhalb der Seite, winzig, weiss auf weiss ohne Nachbarn).
+        if (piece.str.trim() !== "") {
+          const r = regionOf(piece);
+          const hist = new Map<number, number>();
+          if (r) for (let i = 0; i < r.width * r.height; i += 1) {
+            const o = i * 4;
+            const l = Math.round(0.299 * r.data[o] + 0.587 * r.data[o + 1] + 0.114 * r.data[o + 2]);
+            hist.set(l, (hist.get(l) ?? 0) + 1);
+          }
+          const top = [...hist.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+          console.log("DIAG " + JSON.stringify({ s: piece.str.slice(0, 20), y: piece.y, w: Math.round(piece.width), h: piece.height, rw: r?.width, rh: r?.height, bg: background(piece), vis: visible(piece), wf: whiteFill.includes(piece.str), inv: invisible.includes(piece.str), top }));
+        }
         const whiteOnPaper =
           !rotated && takeInvisibleText(whiteFill, piece.str) && (background(piece) ?? 255) >= LIGHT_BACKGROUND;
         if (
@@ -293,6 +304,7 @@ async function shownTextByVisibility(page: PdfPage): Promise<{ invisible: string
 async function visibilityCheck(page: PdfPage): Promise<{
   visible: (piece: PdfTextPiece) => boolean;
   background: (piece: PdfTextPiece) => number | null;
+  regionOf: (piece: PdfTextPiece) => { data: Uint8ClampedArray; width: number; height: number } | null;
 }> {
   const base = page.getViewport({ scale: 1 });
   const viewport = page.getViewport({
@@ -326,6 +338,7 @@ async function visibilityCheck(page: PdfPage): Promise<{
   };
 
   return {
+    regionOf,
     visible: (piece) => {
       const region = regionOf(piece);
       return region !== null && hasVisibleInk(region);
