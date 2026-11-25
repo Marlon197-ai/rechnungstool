@@ -1,5 +1,5 @@
-import { watch, type FSWatcher } from "node:fs";
-import { access, lstat, mkdir, open, readFile, readdir, rename, stat } from "node:fs/promises";
+import { constants, watch, type FSWatcher } from "node:fs";
+import { access, lstat, mkdir, open, readdir, rename, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -33,6 +33,15 @@ import type { IncomingFolder } from "./folders-config";
 export const OUTCOME_DIRS = { imported: "importiert", duplicate: "duplikat", rejected: "abgelehnt" } as const;
 export const FILES_PER_RUN = 20;
 export const STABILITY_MS = 5_000;
+/**
+ * Review Spec 25, N1: Wie viele Dateien ein Durchlauf hoechstens *ansieht*.
+ * Gezaehlt gegen `FILES_PER_RUN` werden nur bearbeitete Dateien; wartende
+ * (gesperrt, unlesbar, noch im Schreiben) kosten nur eine Stat-Abfrage, duerfen
+ * aber nicht unbegrenzt viele sein.
+ */
+export const INSPECT_PER_RUN = 200;
+/** Ab so vielen Fehlschlaegen in Folge wird eine Datei einmal gemeldet. */
+export const STUCK_AFTER = 3;
 
 // ---------------------------------------------------------------------------
 // Reine Funktionen
@@ -99,7 +108,13 @@ export interface FolderFs {
   stat(file: string): Promise<{ size: number; mtimeMs: number } | null>;
   /** Gelingt der exklusive Zugriff? Windows haelt eine Datei offen, in die noch geschrieben wird. */
   isReady(file: string): Promise<boolean>;
-  read(file: string): Promise<Uint8Array>;
+  /**
+   * Review Spec 25, I1: liest genau `size` Bytes **am selben Handle**, an dem
+   * Typ und Groesse geprueft werden. `null`, wenn die Datei keine regulaere
+   * Datei (mehr) ist, eine andere geworden ist oder nicht genau `size` Bytes hat
+   * — gelesen wird dann hoechstens `size + 1`.
+   */
+  readExact(file: string, size: number): Promise<Uint8Array | null>;
   exists(path: string): Promise<boolean>;
   isDirectory(path: string): Promise<boolean>;
   ensureDir(dir: string): Promise<void>;
@@ -142,8 +157,28 @@ export const nodeFolderFs: FolderFs = {
       return false;
     }
   },
-  async read(file) {
-    return new Uint8Array(await readFile(file));
+  async readExact(file, size) {
+    const before = await lstat(file).catch(() => null);
+    if (!before?.isFile()) return null;
+    // POSIX: einem in diesem Fenster getauschten Symlink nicht folgen. Windows
+    // kennt O_NOFOLLOW nicht; dort deckt der Vergleich von dev/ino unten ab.
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+    const handle = await open(file, flags).catch(() => null);
+    if (!handle) return null;
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size !== size || info.ino !== before.ino || info.dev !== before.dev) return null;
+      const buffer = new Uint8Array(size + 1);
+      let read = 0;
+      while (read < buffer.byteLength) {
+        const { bytesRead } = await handle.read(buffer, read, buffer.byteLength - read, read);
+        if (bytesRead === 0) break;
+        read += bytesRead;
+      }
+      return read === size ? buffer.subarray(0, size) : null;
+    } finally {
+      await handle.close();
+    }
   },
   async exists(path) {
     return access(path).then(
@@ -179,6 +214,13 @@ export type ScanDeps = {
   stabilityMs?: number;
   maxFiles?: number;
   maxBytes?: number;
+  maxInspect?: number;
+  /**
+   * Review Spec 25, N1: Fehlschlaege in Folge je Datei (Name, Groesse,
+   * Aenderungszeit). Lebt im Worker-Prozess ueber Durchlaeufe hinweg; ohne Map
+   * wird nicht gezaehlt.
+   */
+  strikes?: Map<string, number>;
 };
 
 export type ScanSummary = {
@@ -202,17 +244,77 @@ export async function scanFolder(deps: ScanDeps, folder: IncomingFolder): Promis
   const candidates = listed
     .filter((entry) => isCandidateName(entry.name))
     .sort((a, b) => a.mtimeMs - b.mtimeMs)
-    .slice(0, deps.maxFiles ?? FILES_PER_RUN);
+    .slice(0, deps.maxInspect ?? INSPECT_PER_RUN);
   if (candidates.length === 0) return summary;
 
   // Eine Wartezeit fuer alle Kandidaten statt einer je Datei.
   await deps.sleep(deps.stabilityMs ?? STABILITY_MS);
 
+  // Review Spec 25, N1 (a): Die Plaetze zaehlen erst nach der
+  // Bereitschaftspruefung. Vorher belegten 20 dauerhaft gesperrte Dateien
+  // jede Runde alle Plaetze, und eine neue Datei kam nie dran.
+  const maxFiles = deps.maxFiles ?? FILES_PER_RUN;
+  let handled = 0;
+  const seen = new Set<string>();
+
   for (const first of candidates) {
-    const result = await handleFile(deps, folder, first);
+    if (handled >= maxFiles) break;
+    const key = strikeKey(first);
+    seen.add(key);
+
+    let result: FileResult;
+    try {
+      result = await handleFile(deps, folder, first);
+    } catch (error) {
+      // Review Spec 25, N1 (b): Ein Fehler an einer Datei (EBUSY beim
+      // Verschieben, Netzlaufwerk weg) bricht nicht mehr den ganzen Durchlauf
+      // ab. Die Datei bleibt liegen; nur die Klasse geht ins Log.
+      result = "failed";
+      logImportEvent({
+        event: "folder_file",
+        kind: "incoming_invoice",
+        organizationId: folder.organizationId,
+        errorCode: `folder_file_${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`,
+      });
+    }
+
     summary[result] += 1;
+    if (result !== "waiting") handled += 1;
+    countStrike(deps, folder, key, result);
+  }
+
+  // Was nicht mehr im Ordner liegt (oder sich geaendert hat), vergessen.
+  if (deps.strikes) {
+    for (const key of deps.strikes.keys()) if (!seen.has(key)) deps.strikes.delete(key);
   }
   return summary;
+}
+
+function strikeKey(entry: FolderEntry): string {
+  return `${entry.name}|${entry.size}|${entry.mtimeMs}`;
+}
+
+/**
+ * Review Spec 25, N1 (c): Eine Datei, die mehrere Runden in Folge scheitert,
+ * wird einmal gemeldet — sonst liegt sie still im Ordner. Gemeldet wird nur ein
+ * Code, kein Name.
+ */
+function countStrike(deps: ScanDeps, folder: IncomingFolder, key: string, result: FileResult): void {
+  if (!deps.strikes) return;
+  if (result !== "failed") {
+    deps.strikes.delete(key);
+    return;
+  }
+  const count = (deps.strikes.get(key) ?? 0) + 1;
+  deps.strikes.set(key, count);
+  if (count === STUCK_AFTER) {
+    logImportEvent({
+      event: "folder_file",
+      kind: "incoming_invoice",
+      organizationId: folder.organizationId,
+      errorCode: "folder_file_stuck",
+    });
+  }
 }
 
 async function handleFile(deps: ScanDeps, folder: IncomingFolder, first: FolderEntry): Promise<FileResult> {
@@ -242,9 +344,10 @@ async function handleFile(deps: ScanDeps, folder: IncomingFolder, first: FolderE
     return "rejected";
   }
 
-  const bytes = await fs.read(file);
-  // Zwischen Stat und Lesen gewachsen: noch nicht fertig.
-  if (bytes.byteLength !== second.size) return "waiting";
+  // Review Spec 25, I1: am Handle geprueft und begrenzt gelesen. Gewachsen,
+  // geschrumpft oder getauscht: noch nicht fertig.
+  const bytes = await fs.readExact(file, second.size);
+  if (!bytes) return "waiting";
 
   let result: IntakeResult = await intakeIncomingFile({
     supabase,

@@ -324,6 +324,12 @@ begin
   values
     (org_a, 'zugferd', 'extracted', 'RE-6', 'RE6', 'DE123456789', date '2026-09-02', 100.00)
   returning id into inv;
+
+  -- Review Spec 25 M1: Review-Nachweis wie `save_incoming_review` (dessen
+  -- echten Weg prueft Test 31); Thema hier ist die Pruefstufe.
+  perform set_config('incoming.recording_review', inv::text, true);
+  update public.incoming_invoices set reviewed_at = now() where id = inv;
+  perform set_config('incoming.recording_review', '', true);
   perform public.apply_incoming_checks(inv, no_findings, null, tok);
 
   -- `checks_stale` laesst sich nicht von Hand zuruecksetzen.
@@ -364,6 +370,12 @@ begin
   select id into orig from public.incoming_invoices where external_number = 'RE-2026-0815';
   select id into dup  from public.incoming_invoices where external_number = 're 2026/0815';
   select id into dup2 from public.incoming_invoices where external_number = 'RE20260815' and source = 'pdf_llm';
+
+  -- Review Spec 25 M1: Review-Nachweis wie `save_incoming_review` (dessen
+  -- echten Weg prueft Test 31); Thema hier ist die Pruefstufe.
+  perform set_config('incoming.recording_review', dup2::text, true);
+  update public.incoming_invoices set reviewed_at = now() where id = dup2;
+  perform set_config('incoming.recording_review', '', true);
 
   perform public.apply_incoming_checks(orig, no_findings, null, tok);
 
@@ -537,6 +549,12 @@ begin
   values (org_a, 'xrechnung_ubl', 'extracted', 'G1-UNAVAILABLE') returning id into g1_unavail;
   insert into public.incoming_invoices (organization_id, source, status, external_number, validated_at)
   values (org_a, 'pdf_llm', 'extracted', 'G1-PDF', null) returning id into g1_pdf;
+
+  -- Review Spec 25 M1: Review-Nachweis wie `save_incoming_review` (dessen
+  -- echten Weg prueft Test 31); Thema hier ist die Pruefstufe.
+  perform set_config('incoming.recording_review', g1_pdf::text, true);
+  update public.incoming_invoices set reviewed_at = now() where id = g1_pdf;
+  perform set_config('incoming.recording_review', '', true);
 
   perform set_config('request.jwt.claims', json_build_object('sub', ua, 'role', 'authenticated')::text, true);
   set local role authenticated;
