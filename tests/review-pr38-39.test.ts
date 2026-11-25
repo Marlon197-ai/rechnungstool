@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { bulkAcknowledge, needsOwnAcknowledgement } from "@/lib/import/review";
 import { hasVisibleInk } from "@/lib/import/pdf-text";
@@ -130,6 +130,23 @@ describe("Review PR38 M1: readPdfText laesst unsichtbaren Text weg", () => {
     const result = await readPdfText(probePdf(false));
     expect(result!.hiddenPieces).toBe(0);
     expect(result!.text).toContain("Wartung Server");
+  });
+
+  // Ohne die mitgelieferten Standardschriften zeichnete pdf.js mit einer
+  // Ersatzschrift — auf dem CI-Runner fehlte weisse Schrift auf dunklem Kasten
+  // ganz (25.11.2026). Die Sichtbarkeitspruefung darf nicht davon abhaengen,
+  // welche Schriften auf der Maschine liegen.
+  it("Standardschriften kommen aus pdfjs-dist, nicht vom Rechner", async () => {
+    const log = vi.spyOn(console, "log");
+    const warn = vi.spyOn(console, "warn");
+    try {
+      await readPdfText(probePdf(false, false, true));
+      const messages = [...log.mock.calls, ...warn.mock.calls].map((call) => call.join(" "));
+      expect(messages.filter((message) => message.includes("standardFontDataUrl"))).toEqual([]);
+    } finally {
+      log.mockRestore();
+      warn.mockRestore();
+    }
   });
 });
 

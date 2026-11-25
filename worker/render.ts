@@ -1,3 +1,6 @@
+import { createRequire } from "node:module";
+import path from "node:path";
+
 import { createCanvas } from "@napi-rs/canvas";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -35,6 +38,27 @@ import {
  * der Auflösung.
  */
 const RENDER_SCALE = 2;
+
+/**
+ * Die 14 PDF-Standardschriften (Helvetica, Times, Courier …) als Dateien aus
+ * `pdfjs-dist/standard_fonts/`.
+ *
+ * Ein PDF darf diese Schriften verwenden, ohne sie einzubetten. Ohne diesen
+ * Pfad kann pdf.js sie in Node nicht laden („Ensure that the
+ * `standardFontDataUrl` API parameter is provided") und zeichnet mit einer
+ * Ersatzschrift — je nach Rechner verschieden. Auf dem CI-Runner fehlte so
+ * weisse Schrift auf dunklem Kasten ganz, schwarze erschien grau
+ * (Review PR38 M1, 25.11.2026): Die Sichtbarkeitspruefung haette auf jeder
+ * Installation anders entschieden. Mit den mitgelieferten Schriften rendert
+ * jede Maschine gleich.
+ *
+ * Node liest den Pfad per `fs.readFile`; pdf.js verlangt einen Schraegstrich
+ * am Ende, auch unter Windows.
+ */
+const STANDARD_FONT_DATA_URL = (() => {
+  const packageJson = createRequire(import.meta.url).resolve("pdfjs-dist/package.json");
+  return path.join(path.dirname(packageJson), "standard_fonts").replaceAll("\\", "/") + "/";
+})();
 
 /**
  * Obergrenze der gerenderten Seiten.
@@ -88,6 +112,7 @@ export async function renderPdfPages(bytes: Uint8Array): Promise<string[]> {
     document = await pdfjs.getDocument({
       data: bytes,
       useSystemFonts: false,
+      standardFontDataUrl: STANDARD_FONT_DATA_URL,
     }).promise;
   } catch (cause) {
     throw new RenderError("Das PDF liess sich nicht oeffnen.", { cause });
@@ -186,7 +211,11 @@ export async function readPdfText(bytes: Uint8Array): Promise<PdfTextLayer | nul
   // pdf.js uebernimmt den Puffer (transfer) — eine Kopie, damit das
   // anschliessende Rendern noch dieselben Bytes hat. Aufgeraeumt wird ueber
   // den Lade-Task: In pdf.js 6 traegt nur er `destroy()`.
-  const loadingTask = pdfjs.getDocument({ data: bytes.slice(), useSystemFonts: false });
+  const loadingTask = pdfjs.getDocument({
+    data: bytes.slice(),
+    useSystemFonts: false,
+    standardFontDataUrl: STANDARD_FONT_DATA_URL,
+  });
   try {
     const document = await loadingTask.promise;
     const pageCount = Math.min(document.numPages, MAX_PAGES);
