@@ -10,7 +10,9 @@ import { previewTotals } from "@/lib/invoice/preview";
 import { DEFAULT_UNIT_CODE } from "@/lib/invoice/draft/schema";
 import type { FieldConfidenceMap } from "@/lib/import/extraction";
 import {
+  bulkAcknowledge,
   canConfirm,
+  needsOwnAcknowledgement,
   pendingFields,
   resolvePending,
   type LineOrigins,
@@ -113,6 +115,7 @@ function MarkedInput({
   onChange,
   mark,
   acknowledged,
+  onAcknowledge,
   error,
   multiline,
   numeric,
@@ -125,6 +128,8 @@ function MarkedInput({
   onChange: (value: string) => void;
   mark?: PendingField;
   acknowledged: boolean;
+  /** Review PR38 N1: eigener Haken fuer Sicherheits-Markierungen. */
+  onAcknowledge?: (checked: boolean) => void;
   error?: string;
   multiline?: boolean;
   numeric?: boolean;
@@ -170,6 +175,7 @@ function MarkedInput({
       onUseAlternative={onChange}
       current={value}
       className={markClassName}
+      onAcknowledge={onAcknowledge}
     >
       {control}
     </ReviewField>
@@ -243,8 +249,19 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
    * (`canConfirm`) bleibt die Mengenprüfung aus Spec 11 und ist damit nicht
    * schwächer geworden, nur mit einem Klick erfüllbar.
    */
+  // Review PR38 N1: Sicherheits-Markierungen (Anweisungs-/unsichtbarer Text,
+  // IBAN) bleiben aussen vor und werden am Feld einzeln quittiert.
   const acknowledgeAll = (checked: boolean): void =>
-    setAcknowledged(checked ? new Set(pending.map((field) => field.path)) : new Set());
+    setAcknowledged((current) => bulkAcknowledge(pending, current, checked));
+  const acknowledgeOne = (path: string, checked: boolean): void =>
+    setAcknowledged((current) => {
+      const next = new Set(current);
+      if (checked) next.add(path);
+      else next.delete(path);
+      return next;
+    });
+  const routine = pending.filter((field) => !needsOwnAcknowledgement(field));
+  const routineDone = routine.every((field) => acknowledged.has(field.path));
 
   const errorOf = (field: string): string | undefined => state.fieldErrors?.[field];
 
@@ -254,6 +271,8 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
     return {
       mark,
       acknowledged: mark ? acknowledged.has(mark.path) : false,
+      onAcknowledge:
+        mark && needsOwnAcknowledgement(mark) ? (checked: boolean) => acknowledgeOne(mark.path, checked) : undefined,
       error: errorOf(field),
     };
   };
@@ -291,7 +310,7 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
           <p className="text-muted-foreground mt-1.5 text-sm">
             {ready
               ? "Sie können den Import jetzt als Entwurf übernehmen."
-              : "Diese Werte konnten nicht eindeutig gelesen werden. Bitte gegen das Dokument links prüfen und unten einmal bestätigen."}
+              : "Diese Werte konnten nicht eindeutig gelesen werden. Bitte gegen das Dokument links prüfen und unten einmal bestätigen — Werte mit Hinweis auf manipulierten Text oder an der IBAN einzeln am Feld."}
           </p>
 
           {!ready && (
@@ -439,8 +458,8 @@ export function ReviewForm({ jobId, initialValues, confidence, smallBusiness }: 
 
       {/* --- Confirm-Gate: Aktion -------------------------------------------- */}
       <div className="border-border bg-surface-1 ring-elevated flex flex-col gap-4 rounded-xl border p-4">
-        {pending.length > 0 && (
-          <ReviewAllCheckbox count={pending.length} checked={ready} onChange={acknowledgeAll} />
+        {routine.length > 0 && (
+          <ReviewAllCheckbox count={routine.length} checked={routineDone} onChange={acknowledgeAll} />
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3">

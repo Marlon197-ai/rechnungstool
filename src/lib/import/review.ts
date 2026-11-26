@@ -175,6 +175,43 @@ export function canConfirm(
 }
 
 /** Wie viele der markierten Felder sind erledigt? Fuer die Fortschrittsanzeige. */
+/**
+ * Gruende, die auf einen Manipulationsversuch am Dokument hindeuten
+ * (Review PR38 N1).
+ */
+const SECURITY_REASONS: ReadonlySet<string> = new Set(["instruction_text_removed", "hidden_text_removed"]);
+
+/**
+ * Muss diese Markierung **einzeln** bestaetigt werden? (Review PR38 N1,
+ * Nutzerentscheidung 24.11.2026)
+ *
+ * Der Sammelhaken (guidelines 034) bleibt fuer Lese- und Rundungshinweise.
+ * Eine Markierung wegen Anweisungs- oder unsichtbarem Text, und jede an der
+ * IBAN, gehoert nicht in denselben Klick wie siebzig Bruttohinweise: Dort
+ * entscheidet sich, wohin Geld fliesst.
+ */
+export function needsOwnAcknowledgement(entry: { path: string; reasons: readonly string[] }): boolean {
+  return entry.path === "supplier.iban" || entry.reasons.some((reason) => SECURITY_REASONS.has(reason));
+}
+
+/**
+ * Der Sammelhaken: setzt oder loescht nur Markierungen ohne eigene
+ * Bestaetigungspflicht. Einzeln bestaetigte bleiben, wie sie sind.
+ */
+export function bulkAcknowledge(
+  pending: ReadonlyArray<{ path: string; reasons: readonly string[] }>,
+  current: ReadonlySet<string>,
+  checked: boolean,
+): Set<string> {
+  const next = new Set(current);
+  for (const entry of pending) {
+    if (needsOwnAcknowledgement(entry)) continue;
+    if (checked) next.add(entry.path);
+    else next.delete(entry.path);
+  }
+  return next;
+}
+
 export function acknowledgedCount(
   pending: PendingField[],
   acknowledged: ReadonlySet<string>,
@@ -217,6 +254,8 @@ export const REASON_TEXT: Record<ConfidenceReason, string> = {
     "Die Positionen tragen keinen eigenen Steuersatz; der einzige Satz der Steueraufschlüsselung wurde für alle übernommen.",
   instruction_text_removed:
     "Im Dokument stand Text, der sich wie eine Anweisung an das Lesemodell richtete. Er wurde vor dem Lesen entfernt — diesen Wert bitte besonders sorgfältig gegen das Dokument prüfen.",
+  hidden_text_removed:
+    "Das Dokument enthält unsichtbaren Text (z. B. weiße Schrift auf weißem Grund). Er wurde vor dem Lesen entfernt — diesen Wert bitte besonders sorgfältig gegen das sichtbare Dokument prüfen.",
 };
 
 export function reasonText(entry: Pick<FieldConfidenceEntry, "reasons">): string {

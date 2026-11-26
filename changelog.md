@@ -24,6 +24,11 @@ Chronologisches Protokoll. Neueste Einträge oben. Ein Eintrag pro abgeschlossen
 
 ---
 
+## 2026-11-24 — Review PR #38/#39: versteckter Text, Giftpille, Einzelhaken, Prompt-Marke (M1, M2, N1, I1) ✅
+- **Anlass:** `docs/security/security-review-2026-11-24-pr38-39.md`. Der Textweg (PR #38) las unsichtbaren Text mit — Nemotron übernahm in einer Probe die versteckte Angreifer-IBAN; ein Modellabbruch bei laufendem Ollama ließ Jobs ohne Ende kreisen.
+- **Gebaut:** `readPdfText` lässt Render-Modus 3/7, weiß auf hellem Grund und Text ohne sichtbare Schrift weg und markiert die Angriffsziele (`hidden_text_removed`); `OllamaAnswerError` + Ping → Job sofort `failed` (`model_answer_failed`); Sicherheits-Markierungen (Anweisungs-/versteckter Text, IBAN) mit eigenem Haken statt Sammelhaken; zufällige Prompt-Marke.
+- **Verifiziert:** 742/742 Unit-Tests (+17), typecheck, lint; Nemotron gegen zwei Probe-PDFs (vorher `DE02` erreichbar, nachher `DE89`); Giftpillen-Probe gegen Testkopie (Runde 1 `failed`, Dienst weg → `deferred`).
+
 ## 2026-11-22 — Eingang: Rechnungen aus überwachtem Ordner (Spec 25) ✅
 - **Gebaut** (guidelines 037):
   - Migration `20261121120000_spec25_folder_origin.sql`: `import_jobs.origin` (`upload | folder`), unveränderbar, `folder` nur ohne angemeldeten Nutzer; `route_incoming_job_to_worker` ohne Nutzer nur für die Service-Rolle und `origin = 'folder'`.

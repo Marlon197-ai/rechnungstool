@@ -45,6 +45,12 @@ type Props = {
   current: string;
   /** Platzierung in der Umgebung — Positionsfelder brauchen die ganze Zeile. */
   className?: string;
+  /**
+   * Review PR38 N1: Markierungen mit Sicherheitsbezug (Anweisungs- oder
+   * unsichtbarer Text, jede an der IBAN) quittiert der Nutzer hier einzeln —
+   * nicht mit dem Sammelhaken.
+   */
+  onAcknowledge?: (checked: boolean) => void;
   children: React.ReactNode;
 };
 
@@ -54,6 +60,7 @@ export function ReviewField({
   onUseAlternative,
   current,
   className,
+  onAcknowledge,
   children,
 }: Props) {
   const alternative = pending.alternative;
@@ -102,6 +109,27 @@ export function ReviewField({
             2. Leseversuch: <span className="font-medium tabular-nums">{alternative}</span>
           </button>
         </div>
+      )}
+
+      {onAcknowledge && (
+        <label className="focus-within:ring-ring/50 hover:bg-surface-2 mt-2 flex cursor-pointer items-start gap-2 rounded-md p-1.5 text-xs font-medium transition-colors duration-100 focus-within:ring-2">
+          <input
+            type="checkbox"
+            checked={acknowledged}
+            onChange={(event) => onAcknowledge(event.target.checked)}
+            className="sr-only"
+          />
+          <span
+            aria-hidden
+            className={cn(
+              "mt-px flex size-4 shrink-0 items-center justify-center rounded border transition-colors duration-100",
+              acknowledged ? "border-final bg-final/15 text-final" : "border-destructive",
+            )}
+          >
+            {acknowledged && <Check className="size-3" />}
+          </span>
+          <span>Diesen Wert einzeln gegen das sichtbare Dokument geprüft.</span>
+        </label>
       )}
     </div>
   );

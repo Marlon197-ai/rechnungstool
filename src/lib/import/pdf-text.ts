@@ -124,6 +124,103 @@ export function isUsableDocumentText(text: string): boolean {
 }
 
 /**
+ * Ein Ausschnitt des gerenderten Seitenbilds (RGBA, wie `getImageData`).
+ */
+export type InkRegion = { data: Uint8ClampedArray; width: number; height: number };
+
+/** Helligkeitsabstand, ab dem ein Pixel als Schrift und nicht als Grund zaehlt. */
+const INK_CONTRAST = 48;
+
+/**
+ * Traegt dieser Bildausschnitt sichtbare Schrift? (Review PR38 M1)
+ *
+ * Gemessen wird gegen die **haeufigste** Helligkeit im Ausschnitt — das ist
+ * der Grund, gleich ob weiss, farbig oder dunkel. Sichtbar ist, was davon
+ * deutlich abweicht. Text im Render-Modus 3, weisse Schrift auf weissem Grund
+ * und Text ausserhalb der Seite hinterlassen keine solchen Pixel.
+ *
+ * Bewusst grob: Es geht um die Frage „sieht ein Mensch hier etwas?", nicht um
+ * Lesbarkeit. Schwarz auf schwarzem Kasten erkennt diese Pruefung nicht — eine
+ * Huerde gegen das Naheliegende, kein Beweis (wie der Anweisungsfilter).
+ */
+export function hasVisibleInk(region: InkRegion): boolean {
+  const measured = measureRegion(region);
+  if (measured === null) return false;
+  const { luma, background } = measured;
+
+  let ink = 0;
+  for (let i = 0; i < luma.length; i += 1) {
+    if (Math.abs(luma[i] - background) >= INK_CONTRAST) ink += 1;
+  }
+  // Mindestens zwei Pixel und ein halbes Prozent der Flaeche: Ein einzelner
+  // Kantenpixel eines Nachbarstuecks macht ein unsichtbares Stueck nicht sichtbar.
+  return ink >= Math.max(2, luma.length * 0.005);
+}
+
+/**
+ * Die Helligkeit des Untergrunds (haeufigste Helligkeit, 0–255) — oder `null`
+ * fuer einen leeren Ausschnitt (Review PR38 M1).
+ *
+ * Fuer weiss ausgegebenen Text: Auf hellem Untergrund (Papier) sieht ihn
+ * niemand, auf einem dunklen Tabellenkopf schon. Das gilt auch dann, wenn der
+ * weisse Text ueber sichtbarer Schrift liegt — die Schrift ist im Ausschnitt
+ * die Minderheit, der Untergrund bleibt das Papier.
+ */
+export function backgroundLuma(region: InkRegion): number | null {
+  return measureRegion(region)?.background ?? null;
+}
+
+/** Leuchtdichte je Pixel und haeufigster Wert (der Untergrund). */
+function measureRegion(region: InkRegion): { luma: Uint8Array; background: number } | null {
+  const pixels = region.width * region.height;
+  if (pixels <= 0 || region.data.length < pixels * 4) return null;
+
+  const luma = new Uint8Array(pixels);
+  const histogram = new Uint32Array(256);
+  for (let i = 0; i < pixels; i += 1) {
+    const offset = i * 4;
+    const value = Math.round(
+      0.299 * region.data[offset] + 0.587 * region.data[offset + 1] + 0.114 * region.data[offset + 2],
+    );
+    luma[i] = value;
+    histogram[value] += 1;
+  }
+
+  let background = 0;
+  for (let value = 1; value < 256; value += 1) {
+    if (histogram[value] > histogram[background]) background = value;
+  }
+  return { luma, background };
+}
+
+/** Leerraum vereinheitlichen — Operatorliste und Textebene trennen Woerter verschieden. */
+function normalizeShown(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Stammt dieses Textstueck aus einer unsichtbaren Textausgabe? (Review PR38 M1)
+ *
+ * `pool` sind die Texte, die die Seite im Render-Modus 3/7 ausgibt (aus der
+ * Operatorliste). Zugeordnet wird ueber den **Inhalt**, nicht ueber die Lage —
+ * deshalb hilft es nicht, den versteckten Text genau ueber sichtbaren zu legen.
+ * Ein Treffer wird verbraucht: Zwei gleiche Stuecke, von denen nur eins
+ * versteckt ist, verlieren nur eins. Teilstuecke zaehlen erst ab sechs
+ * Zeichen, damit eine sichtbare „1" nicht in einem versteckten Satz aufgeht.
+ */
+export function takeInvisibleText(pool: string[], str: string): boolean {
+  const value = normalizeShown(str);
+  if (value === "") return false;
+
+  const exact = pool.findIndex((shown) => normalizeShown(shown) === value);
+  if (exact >= 0) {
+    pool.splice(exact, 1);
+    return true;
+  }
+  return value.length >= 6 && pool.some((shown) => normalizeShown(shown).includes(value));
+}
+
+/**
  * Zeilen, die sich erkennbar an ein Sprachmodell richten (guidelines 034,
  * Punkt 9).
  *

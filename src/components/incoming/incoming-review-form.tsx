@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ReviewAllCheckbox, ReviewField } from "@/components/import/review-field";
+import { bulkAcknowledge, needsOwnAcknowledgement } from "@/lib/import/review";
 import { saveIncomingReview, type IncomingReviewState } from "@/lib/incoming/actions";
 import { DOCUMENT_TYPE_LABEL } from "@/lib/incoming/labels";
 import {
@@ -81,9 +82,23 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
   const ready = pending.every((entry) => acknowledged.has(entry.path));
   const errors = state.errors ?? {};
 
-  // Ein Haken fuer alle Markierungen (guidelines 034) statt einer Quittung je Feld.
+  // Ein Haken fuer alle Markierungen (guidelines 034) statt einer Quittung je
+  // Feld — ausser Sicherheits-Markierungen (Anweisungs-/unsichtbarer Text, jede
+  // an der IBAN): die quittiert der Nutzer am Feld einzeln (Review PR38 N1).
   const acknowledgeAll = (checked: boolean) =>
-    setAcknowledged(checked ? new Set(pending.map((entry) => entry.path)) : new Set());
+    setAcknowledged((current) => bulkAcknowledge(pending, current, checked));
+  const routine = pending.filter((entry) => !needsOwnAcknowledgement(entry));
+  const routineDone = routine.every((entry) => acknowledged.has(entry.path));
+  const ownAcknowledge = (entry: { path: string; reasons: readonly string[] }) =>
+    needsOwnAcknowledgement(entry)
+      ? (checked: boolean) =>
+          setAcknowledged((current) => {
+            const next = new Set(current);
+            if (checked) next.add(entry.path);
+            else next.delete(entry.path);
+            return next;
+          })
+      : undefined;
 
   const setHead = (key: HeadKey, value: string) =>
     setValues((current) => ({ ...current, head: { ...current.head, [key]: value } }));
@@ -130,6 +145,7 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
         acknowledged={acknowledged.has(mark.path)}
         onUseAlternative={onChange}
         current={value}
+        onAcknowledge={ownAcknowledge(mark)}
       >
         {control}
       </ReviewField>
@@ -171,6 +187,7 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
           acknowledged={acknowledged.has(mark.path)}
           onUseAlternative={() => undefined}
           current={values.head[key]}
+          onAcknowledge={ownAcknowledge(mark)}
         >
           {control}
         </ReviewField>
@@ -210,7 +227,7 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
           <p className="text-muted-foreground mt-1.5 text-sm">
             {ready
               ? "Sie können speichern. Danach laufen Pflichtangaben-, Rechen- und Duplikatprüfung."
-              : "Diese Werte hat das lokale Modell nicht eindeutig gelesen. Bitte gegen das Dokument links prüfen und unten einmal bestätigen."}
+              : "Diese Werte hat das lokale Modell nicht eindeutig gelesen. Bitte gegen das Dokument links prüfen und unten einmal bestätigen — Werte mit Hinweis auf manipulierten Text oder an der IBAN einzeln am Feld."}
           </p>
           {!ready && (
             <ul className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -234,6 +251,7 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
                 acknowledged={acknowledged.has(entry.path)}
                 onUseAlternative={() => undefined}
                 current=""
+                onAcknowledge={ownAcknowledge(entry)}
               >
                 <p className="text-sm font-medium">{entry.label}</p>
               </ReviewField>
@@ -388,8 +406,8 @@ export function IncomingReviewForm({ invoiceId, initialValues, confidence }: Pro
       )}
 
       <div className="border-border bg-surface-1 ring-elevated flex flex-col gap-4 rounded-xl border p-4">
-        {pending.length > 0 && (
-          <ReviewAllCheckbox count={pending.length} checked={ready} onChange={acknowledgeAll} />
+        {routine.length > 0 && (
+          <ReviewAllCheckbox count={routine.length} checked={routineDone} onChange={acknowledgeAll} />
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-muted-foreground text-sm">
