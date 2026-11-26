@@ -25,7 +25,7 @@ Arbeitspakete und Status: `implementierungsplan.md` + `specs/NN-<feature>.md`.
 ## Tools
 - **Supabase MCP** (`--scope project`, full-access) — Schema, Migrationen, RLS, Types.
 - **Context7 MCP** — aktuelle Docs. Pflicht bei API-/Format-Details (Supabase, Next.js, XRechnung/ZUGFeRD), nie aus dem Gedächtnis ableiten.
-- **browser-use --headed** — Design-Exploration und Visual Verification Loop.
+- **browser-harness** (Skill `browser-harness`, nur lokal, eigenes Automations-Chrome) — Design-Exploration und Visual Verification Loop.
 
 ## Kernprinzipien
 1. **`InvoiceDraft` ist die einzige normalisierte Zwischenform.** Jede Quelle liefert über einen Adapter genau dieses Objekt. Nur `InvoiceDraft` geht in den Generator. Für **Eingangsrechnungen** gilt dasselbe mit `IncomingInvoice` (`src/lib/incoming/`) — ein eigenes Modell, nie `invoices`/`InvoiceDraft` (guidelines 027).

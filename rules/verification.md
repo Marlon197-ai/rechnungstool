@@ -23,7 +23,7 @@ Die Schritte 3–6 laufen zusätzlich in der Pipeline (`.github/workflows/ci.yml
 
 **Auth-Flow** — Sign-Up, Sign-In, Sign-Out, Session-Refresh nach Ablauf, geschützte Route ohne Session. Middleware- und Cookie-Handling explizit prüfen — das ist der häufigste Fehlerpunkt.
 
-**UI-Komponente** — Visual Verification Loop via `browser-use --headed`: **Light und Dark Mode**, Hover- und Focus-States, Empty State, Ladezustand, Fehlerzustand. Screenshot gegen `rules/design-system.md` prüfen.
+**UI-Komponente** — Visual Verification Loop via `browser-harness` (Automations-Chrome, siehe `rules/tech-stack.md`): **Light und Dark Mode**, Hover- und Focus-States, Empty State, Ladezustand, Fehlerzustand. Screenshot gegen `rules/design-system.md` prüfen.
 
 **E-Rechnung-Erzeugung** — echter Testlauf mit echten Daten. Erzeugte Datei **gegen das KOSIT-Prüftool validieren** — Ausgabe zeigen, nicht zusammenfassen. Beträge gegen eine unabhängig gerechnete Referenz prüfen. Bei ZUGFeRD zusätzlich: PDF/A-3-Konformität und tatsächlich eingebettetes XML.
 

@@ -21,8 +21,10 @@ supabase gen types typescript --project-id <id> > src/lib/supabase/types.ts
 ollama pull <model>                # Extraktions-Modell laden
 ollama serve                       # Endpoint starten (nur intern erreichbar)
 
-browser-use --headed               # Design-Exploration, Visual Verification
+BU_CDP_URL=http://127.0.0.1:9222 BH_OWNER=main browser-harness   # Visual Verification (Automations-Chrome, nur lokal)
 ```
+
+Browser Harness läuft nur gegen ein eigenes Chrome-Profil (`--remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --user-data-dir=<eigener Ordner>`), nie gegen das persönliche Profil. `BROWSER_USE_OFFLINE=1` bleibt gesetzt (stoppt Feedback-Versand, der sonst trotz abgeschalteter Telemetrie läuft); kein `BROWSER_USE_API_KEY`, keine Cloud-Browser — die Seiten enthalten PII und Beträge.
 
 ## MCPs
 - **Supabase MCP** (`--scope project`, full-access) — Schema, Migrationen, RLS-Policies, Typgenerierung.
