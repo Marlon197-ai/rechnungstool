@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { FormInvoiceInput } from "@/lib/invoice/adapters/form";
 import type { ExportTarget } from "@/lib/invoice/export";
 import { PAGE_SIZE, type InvoiceFilter, type StatusKey } from "@/lib/invoice/filters";
+import { toGermanDecimalInput } from "@/lib/invoice/format";
 import type { Tables } from "@/lib/supabase/types";
 
 /**
@@ -342,7 +343,7 @@ export async function getRelatedInvoice(
  *
  * Die Gegenrichtung zum Adapter. Betraege kommen als `numeric` aus PostgREST
  * und damit in JS bereits als `number` an — sie werden hier nur noch zu String
- * gemacht, nicht gerechnet. Der Wert stammt aus der DB, ist dort mit voller
+ * mit Dezimalkomma gemacht (wie eingegeben), nicht gerechnet. Der Wert stammt aus der DB, ist dort mit voller
  * Praezision abgelegt und geht unveraendert zurueck ins Feld.
  */
 export function draftToFormInput(draft: DraftWithItems): FormInvoiceInput {
@@ -364,9 +365,9 @@ export function draftToFormInput(draft: DraftWithItems): FormInvoiceInput {
     outputMode: invoice.output_mode,
     lines: items.map((item) => ({
       description: item.description,
-      quantity: String(item.quantity),
-      unitPrice: String(item.unit_price),
-      taxRate: String(item.tax_rate),
+      quantity: toGermanDecimalInput(item.quantity),
+      unitPrice: toGermanDecimalInput(item.unit_price),
+      taxRate: toGermanDecimalInput(item.tax_rate),
       unitCode: item.unit_code,
     })),
   };

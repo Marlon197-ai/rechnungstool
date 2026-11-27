@@ -5,6 +5,7 @@ import {
   smallBusinessFromProfile,
   type FormInvoiceInput,
 } from "@/lib/invoice/adapters/form";
+import { toGermanDecimalInput as toInputDecimal } from "@/lib/invoice/format";
 import type { Tables } from "@/lib/supabase/types";
 
 /**
@@ -58,15 +59,6 @@ export function formDataToQuoteInput(formData: FormData): FormQuoteInput {
   };
 
   return { ...shared, validUntil: text("validUntil"), intro: text("intro") };
-}
-
-/**
- * `numeric` aus PostgREST -> Eingabeschreibweise mit deutschem Komma
- * (`249.9` -> `"249,9"`). Kein Rechnen, nur das Trennzeichen; ohne
- * Tausenderpunkt, damit `parseGermanDecimal` den Wert unveraendert zurueckliest.
- */
-function toInputDecimal(value: number | string): string {
-  return String(value).replace(".", ",");
 }
 
 /**

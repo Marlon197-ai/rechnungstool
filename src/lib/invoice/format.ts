@@ -128,3 +128,15 @@ export function parseGermanDecimal(input: string): string {
 
   return normalized;
 }
+
+/**
+ * Gespeicherter Dezimalwert -> Formularfeld, Gegenstueck zu
+ * `parseGermanDecimal`: `98.33` -> `"98,33"`.
+ *
+ * Kein Runden, kein Tausenderpunkt — nur das Trennzeichen wird getauscht,
+ * damit der Wert so zurueckkommt, wie er eingegeben wurde, und beim erneuten
+ * Speichern unveraendert bleibt.
+ */
+export function toGermanDecimalInput(value: number | string): string {
+  return String(value).replace(".", ",");
+}
